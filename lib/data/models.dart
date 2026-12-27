@@ -153,10 +153,22 @@ class Episode {
   final int season, number, seconds;
 }
 
+/// A trailer or another short video about a title, on YouTube.
+class ClipInfo {
+  const ClipInfo(this.id, this.name, this.type);
+  final String id, name, type;
+  String get picture => 'https://i.ytimg.com/vi/$id/hqdefault.jpg';
+}
+
 class Details {
   const Details({this.plot = '', this.genres = const [], this.director = '', this.crew = const [], this.cast = const [], this.trailer = '',
       this.backdrop = '', this.tall = '', this.poster = '', this.logo = '', this.minutes = 0, this.year, this.rating = 0,
-      this.age = '', this.episodes = const [], this.similar = const [], this.tmdbId, this.originalName = ''});
+      this.age = '', this.episodes = const [], this.similar = const [], this.tmdbId, this.originalName = '',
+      this.clips = const [], this.language = '', this.released = '', this.status = ''});
+  final List<ClipInfo> clips;
+
+  /// Facts for the foot of the page, already in words.
+  final String language, released, status;
   final String plot, director, trailer, backdrop, poster, logo, age;
 
   /// An upright picture with no words on it.
@@ -197,6 +209,10 @@ class Details {
         similar: t.similar,
         tmdbId: t.tmdbId,
         originalName: t.originalName,
+        clips: t.clips,
+        language: t.language,
+        released: t.released,
+        status: t.status,
       );
 }
 

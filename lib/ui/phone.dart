@@ -4,10 +4,13 @@ import 'package:flutter/material.dart';
 
 /// Whether to use the layout made for a hand-held screen. Tablets get the one for computers.
 abstract final class Phone {
+  /// A real phone or tablet, whatever its size.
+  static final bool device = Platform.isAndroid || Platform.isIOS;
+
   /// Set by tests, which run on a computer.
   static bool pretend = false;
   static bool of(BuildContext context) =>
-      (pretend || Platform.isAndroid || Platform.isIOS) && MediaQuery.sizeOf(context).shortestSide < 600;
+      (pretend || device) && MediaQuery.sizeOf(context).shortestSide < 600;
 }
 
 /// Room at the sides of a page.

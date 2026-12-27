@@ -79,6 +79,7 @@ class Btn extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = FilledButton.styleFrom(
       minimumSize: Size(wide ? double.infinity : 64, height),
+      shape: Phone.of(context) ? const StadiumBorder() : null,
       padding: EdgeInsets.symmetric(horizontal: height > 46 ? 24 : 18),
       backgroundColor: tone == Tone.red ? C.red : C.raised,
       foregroundColor: tone == Tone.danger ? C.redText : Colors.white,

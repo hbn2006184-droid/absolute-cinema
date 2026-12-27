@@ -14,6 +14,8 @@ import 'ui/first_run.dart';
 import 'ui/login_page.dart';
 import 'ui/shell.dart';
 import 'ui/logo.dart';
+import 'ui/phone.dart';
+import 'ui/phone_player.dart';
 import 'ui/widgets.dart';
 import 'ui/window.dart';
 import 'state/prefs.dart';
@@ -34,6 +36,9 @@ Future<void> main(List<String> args) async {
       await windowManager.focus();
     });
   }
+  final view = WidgetsBinding.instance.platformDispatcher.views.first;
+  // Tablets turn freely; phones stay upright outside the players.
+  if (Phone.device && view.physicalSize.shortestSide / view.devicePixelRatio < 600) await PhoneScreen.stand();
   final state = AppState(store);
   runApp(CinemaApp(state: state));
   // For a shortcut that opens straight into full screen.

@@ -124,6 +124,19 @@ class TmdbClient {
     return j == null ? null : parseDetails(kind, j);
   }
 
+  static const _clipTypes = {
+    'Trailer': 'تريلر', 'Teaser': 'برومو', 'Clip': 'مشهد', 'Featurette': 'لقاء', 'Behind the Scenes': 'كواليس', //
+  };
+  static const _languages = {
+    'ar': 'العربية', 'en': 'الإنكليزية', 'tr': 'التركية', 'ko': 'الكورية', 'ja': 'اليابانية', 'hi': 'الهندية',
+    'fr': 'الفرنسية', 'es': 'الإسبانية', 'de': 'الألمانية', 'it': 'الإيطالية', 'fa': 'الفارسية', 'zh': 'الصينية',
+    'ru': 'الروسية', 'ku': 'الكردية', 'pt': 'البرتغالية',
+  };
+  static const _statuses = {
+    'Released': 'نازل', 'Returning Series': 'مستمر', 'Ended': 'منتهي', 'Canceled': 'ملغي', 'In Production': 'قيد الإنتاج',
+    'Post Production': 'قريباً',
+  };
+
   static Details parseDetails(TitleKind kind, Map<String, dynamic> j) {
     Map<String, dynamic> sub(String k) => j[k] is Map<String, dynamic> ? j[k] as Map<String, dynamic> : const {};
     var plot = '${j['overview'] ?? ''}';
@@ -145,7 +158,14 @@ class TmdbClient {
     final ratings = kind == TitleKind.movie
         ? _maps(sub('release_dates')['results']).where((r) => r['iso_3166_1'] == 'US').expand((r) => _maps(r['release_dates'])).map((r) => '${r['certification'] ?? ''}')
         : _maps(sub('content_ratings')['results']).where((r) => r['iso_3166_1'] == 'US').map((r) => '${r['rating'] ?? ''}');
+    final when = DateTime.tryParse('${j['release_date'] ?? j['first_air_date'] ?? ''}');
     return Details(
+      clips: [
+        for (final v in videos.take(8)) ClipInfo('${v['key']}', '${v['name'] ?? ''}', _clipTypes['${v['type']}'] ?? 'مقطع'),
+      ],
+      language: _languages['${j['original_language']}'] ?? '${j['original_language'] ?? ''}',
+      released: when == null ? '' : '${when.day}/${when.month}/${when.year}',
+      status: _statuses['${j['status']}'] ?? '',
       plot: plot,
       genres: [for (final g in _maps(j['genres'])) '${g['name']}'],
       director: directors.take(2).map((c) => '${c['name']}').join('، '),

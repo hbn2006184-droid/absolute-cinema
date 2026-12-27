@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:window_manager/window_manager.dart';
@@ -14,6 +15,8 @@ import '../state/prefs.dart';
 import '../state/tuning.dart' as tuning;
 import 'logo.dart';
 import 'motion.dart';
+import 'phone.dart';
+import 'phone_player.dart';
 import 'widgets.dart' show Btn, Tone;
 import 'window.dart';
 
@@ -45,7 +48,19 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
   double subDelay = 0, audioDelay = 0;
   double _lastVolume = 100;
 
+  /// A phone lies down for the picture and hides its own bars.
+  void enterPhone() {
+    if (!Phone.device) return;
+    unawaited(SystemChrome.setPreferredOrientations(
+        const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]));
+    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky));
+  }
+
   void disposeHost() {
+    if (Phone.device) {
+      unawaited(PhoneScreen.stand());
+      unawaited(PhoneScreen.restoreLight());
+    }
     _hide?.cancel();
     focus.dispose();
     if (mini) unawaited(_restoreWindow());
@@ -166,6 +181,7 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
           required FocusOnKeyEventCallback onKey,
           required VoidCallback onTap,
           required bool shown,
+          void Function(int seconds)? onJump,
           required List<Widget> layers}) =>
       Scaffold(
         backgroundColor: Colors.black,
@@ -187,10 +203,22 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
                     fit: fit,
                     fill: Colors.black,
                     subtitleViewConfiguration: _subtitleLook),
-                GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: onTap,
-                    onDoubleTap: () => unawaited(toggleFull())),
+                if (Phone.of(context))
+                  PhoneGestures(
+                    onTap: () {
+                      if (!controls) return wake();
+                      _hide?.cancel();
+                      setState(() => controls = side = false);
+                    },
+                    onJump: onJump,
+                    volume: () => player.state.volume,
+                    setVolume: (v) => unawaited(player.setVolume(v)),
+                  )
+                else
+                  GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onTap,
+                      onDoubleTap: () => unawaited(toggleFull())),
                 ...layers,
               ]),
             ),
@@ -407,7 +435,7 @@ class _SideListState extends State<SideList> {
         end: 0,
         top: 0,
         bottom: 0,
-        width: 390,
+        width: Phone.of(context) ? 330 : 390,
         child: Material(
           color: const Color(0xF20A0A0C),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

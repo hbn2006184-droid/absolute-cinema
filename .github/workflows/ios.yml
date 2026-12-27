@@ -1,0 +1,50 @@
+# Builds the iPhone app, opens it in a simulator, and keeps the installable file on the "ios" release.
+# Runs only when installer/ios.txt changes, because Mac machines use up the free minutes ten times as fast.
+name: iPhone
+on:
+  push:
+    branches: [main, phone]
+    paths: [installer/ios.txt]
+permissions:
+  contents: write
+jobs:
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter pub get
+      - name: Build
+        env:
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
+        run: |
+          set -o pipefail
+          flutter build ios --release --no-codesign --dart-define=TMDB_KEY="$TMDB_KEY" 2>&1 | tee build.txt || { grep -iE 'error|failed' build.txt | head -40 | sed 's/^ */::error::/'; exit 1; }
+          mkdir -p out/Payload && cp -R build/ios/iphoneos/Runner.app out/Payload/
+          (cd out && zip -qry -9 AbsoluteCinema.ipa Payload)
+          echo "::notice::$(stat -f %z out/AbsoluteCinema.ipa) bytes, needs iOS $(/usr/libexec/PlistBuddy -c 'Print MinimumOSVersion' out/Payload/Runner.app/Info.plist)"
+      - name: Keep the file
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view ios >/dev/null 2>&1 || gh release create ios --prerelease --target "$GITHUB_SHA" --title "iPhone" --notes "آخر نسخة آيفون للتجربة"
+          gh release upload ios out/AbsoluteCinema.ipa --clobber
+      - name: Open it in a simulator
+        run: |
+          flutter build ios --simulator --debug > sim.txt 2>&1 || { grep -iE 'error|failed' sim.txt | head -20 | sed 's/^ */::error::/'; exit 1; }
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices[][]|select(.name|test("^iPhone"))]|last|.udid')
+          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b > /dev/null
+          xcrun simctl install "$id" build/ios/iphonesimulator/Runner.app
+          mkdir -p smoke
+          xcrun simctl launch "$id" com.hbn.absoluteCinema; sleep 25
+          xcrun simctl io "$id" screenshot smoke/iphone.png
+          xcrun simctl spawn "$id" launchctl list | grep -q absoluteCinema && echo "::notice::The app is running" || { echo "::error::The app closed by itself"; exit 1; }
+      - if: always()
+        run: |
+          [ -d smoke ] || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan iphone-pictures && git rm -rfq --cached . && git add -f smoke
+          git commit -qm "iPhone $GITHUB_SHA" && git push -qf origin iphone-pictures

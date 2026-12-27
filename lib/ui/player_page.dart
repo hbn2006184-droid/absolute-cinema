@@ -8,6 +8,7 @@ import '../data/models.dart';
 import '../state/app_state.dart';
 import '../state/playback.dart';
 import 'logo.dart';
+import 'phone.dart';
 import 'player_host.dart';
 import 'widgets.dart' show ChannelLogo;
 
@@ -41,6 +42,7 @@ class _PlayerPageState extends State<PlayerPage> with PlayerHost<PlayerPage> {
       if (mounted && widget.playing == null) unawaited(_play.openGroup(widget.groups[_index]));
     });
     _play.addListener(_watch);
+    enterPhone();
     wake();
   }
 
@@ -141,6 +143,8 @@ class _PlayerPageState extends State<PlayerPage> with PlayerHost<PlayerPage> {
   Widget _bars(BuildContext context) {
     final g = widget.groups[_index];
     final fav = AppScope.of(context).favorites.contains(g.key);
+    final phone = Phone.of(context);
+    final cut = MediaQuery.paddingOf(context);
     return Stack(children: [
       Positioned(
         top: 0,
@@ -148,7 +152,9 @@ class _PlayerPageState extends State<PlayerPage> with PlayerHost<PlayerPage> {
         right: 0,
         child: Container(
           decoration: topShade,
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
+          padding: phone
+              ? EdgeInsets.fromLTRB(16 + cut.left, 10, 16 + cut.right, 24)
+              : const EdgeInsets.fromLTRB(20, 16, 20, 40),
           child: Row(children: [
             BarIcon(Icons.arrow_back, 'رجوع', () => unawaited(Navigator.of(context).maybePop())),
             const SizedBox(width: 16),
@@ -156,11 +162,10 @@ class _PlayerPageState extends State<PlayerPage> with PlayerHost<PlayerPage> {
                 child: Text(g.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700))),
+                    style: TextStyle(fontSize: phone ? 17 : 22, fontWeight: FontWeight.w700))),
             BarIcon(fav ? Icons.favorite : Icons.favorite_border, fav ? 'شيل من المفضلة' : 'أضف للمفضلة',
                 () => widget.state.toggleFavorite(g)),
-            const SizedBox(width: 8),
-            volumeControl(),
+            if (!phone) ...[const SizedBox(width: 8), volumeControl()],
           ]),
         ),
       ),
@@ -170,7 +175,9 @@ class _PlayerPageState extends State<PlayerPage> with PlayerHost<PlayerPage> {
         right: 0,
         child: Container(
           decoration: bottomShade,
-          padding: const EdgeInsets.fromLTRB(20, 50, 20, 20),
+          padding: phone
+              ? EdgeInsets.fromLTRB(16 + cut.left, 24, 16 + cut.right, 12 + cut.bottom * .5)
+              : const EdgeInsets.fromLTRB(20, 50, 20, 20),
           child: Row(children: [
             playButton(size: 58, filled: true),
             const SizedBox(width: 10),

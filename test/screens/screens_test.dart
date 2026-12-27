@@ -67,13 +67,14 @@ class _SampleState extends AppState {
   _SampleState(super.store);
   @override
   Future<Details> details(Title t) => SynchronousDetails(Details(
+        clips: const [ClipInfo('a', 'التريلر الرسمي', 'تريلر'), ClipInfo('b', 'مشهد المحطة', 'مشهد')], language: 'العربية', released: '14/3/2025', status: 'نازل', director: 'مخرج تجريبي',
         plot: 'سائق قطار برحلته الأخيرة، وراكب ما موجود اسمه بالقائمة. كل محطة تكشف جزء من الحقيقة، والطريق يصير أطول كل ما قربوا من النهاية.',
         genres: const ['دراما', 'إثارة'], crew: const [Person('مخرج تجريبي', role: 'المخرج', photo: 'face0', id: 99)], minutes: 108, year: 2025, rating: 7.8, age: 'PG-13', trailer: 'abcdefghijk',
         backdrop: 'wide-${t.name}', poster: t.poster,
         cast: [for (var i = 1; i < 11; i++) Person('ممثل $i', role: 'شخصية $i', id: i, photo: i % 4 == 3 ? '' : 'face$i')],
         episodes: t.kind == TitleKind.movie ? const [] : [
           for (var s = 1; s < 4; s++)
-            for (var e = 1; e < 9; e++) Episode(id: '$s-$e', season: s, number: e, title: 'عنوان الحلقة', image: 'ep$s$e', plot: 'أحداث الحلقة باختصار'),
+            for (var e = 1; e < 9; e++) Episode(id: '$s-$e', season: s, number: e, title: 'عنوان الحلقة', image: 'ep$s$e', seconds: 2700, plot: 'أحداث الحلقة باختصار'),
         ],
       ));
 

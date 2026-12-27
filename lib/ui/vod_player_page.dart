@@ -11,6 +11,7 @@ import '../state/app_state.dart';
 import '../state/prefs.dart';
 import '../state/tuning.dart';
 import 'logo.dart';
+import 'phone.dart';
 import 'player_host.dart';
 import 'vod_chrome.dart';
 import 'widgets.dart' show Btn, SeenMark;
@@ -91,6 +92,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     _tick = Timer.periodic(const Duration(seconds: 1), (_) => _check());
     unawaited(_open(widget.fromStart ? Duration.zero : _savedPlace()));
     unawaited(app.details(_title).then((d) => _tmdbId = d.tmdbId));
+    enterPhone();
     wake();
   }
 
@@ -256,12 +258,15 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     wake();
   }
 
-  void _seek(Duration to) {
+  /// [quiet] leaves the controls as they are.
+  void _seek(Duration to, {bool quiet = false}) {
     final end = _duration - const Duration(seconds: 2);
     final at = to < Duration.zero ? Duration.zero : (end > Duration.zero && to > end ? end : to);
     _movedAt = DateTime.now();
+    // Two jumps in a row count from the first one's place.
+    if (_started) setState(() => _position = at);
     unawaited(player.seek(at));
-    wake();
+    if (!quiet) wake();
   }
 
   KeyEventResult _key(FocusNode _, KeyEvent e) {
@@ -301,7 +306,8 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
   @override
   Widget build(BuildContext context) {
     final e = _episode;
-    final show = controls || (_started && !player.state.playing);
+    // On a computer a pause keeps the controls up; on a phone a tap decides.
+    final show = controls || (!Phone.of(context) && _started && !player.state.playing);
     return stage(
       video: _video,
       onKey: _key,
@@ -310,11 +316,12 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
         wake();
       },
       shown: show || _failed,
+      onJump: (by) => _seek(_position + Duration(seconds: by), quiet: true),
       layers: [
         if (app.prefs.on(Flag.skipButton) && !mini && _nextIn == null)
           if (_intro case final i?)
             PositionedDirectional(
-                end: 30, bottom: 170, child: Btn('تخطي المقدمة', () => _seek(i.$2), icon: Icons.fast_forward_rounded)),
+                end: 30, bottom: Phone.of(context) ? 96 : 170, child: Btn('تخطي المقدمة', () => _seek(i.$2), icon: Icons.fast_forward_rounded)),
         if (!_started && !_failed) const IgnorePointer(child: Center(child: Loading(width: 80))),
         if (show && mini) ExcludeFocus(child: miniBar()),
         if ((show || _failed) && !mini)
@@ -368,7 +375,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
         if (_nextIn case final n?)
           PositionedDirectional(
             end: 30,
-            bottom: 170,
+            bottom: Phone.of(context) ? 80 : 170,
             child: Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(color: const Color(0xF217171A), borderRadius: BorderRadius.circular(16)),

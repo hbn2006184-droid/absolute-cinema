@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
@@ -17,6 +16,7 @@ import 'logo.dart';
 import 'motion.dart';
 import 'notice.dart';
 import 'phone.dart';
+import 'phone_tabs.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
 import 'widgets.dart';
@@ -40,6 +40,9 @@ class Shell extends StatefulWidget {
 
   /// The page to open on; the settings decide when this is null.
   final Section? start;
+
+  /// The section on screen. Pages opened over it can move it too.
+  static final now = ValueNotifier(Section.home);
   final SettingsTab settings;
   @override
   State<Shell> createState() => _ShellState();
@@ -48,7 +51,25 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   late Section _at = widget.start ??
       Section.values.byName(AppScope.read(context).prefs.get(Pick.startPage));
-  void _go(Section s) => setState(() => _at = s);
+
+  @override
+  void initState() {
+    super.initState();
+    Shell.now.value = _at;
+    Shell.now.addListener(_moved);
+  }
+
+  @override
+  void dispose() {
+    Shell.now.removeListener(_moved);
+    super.dispose();
+  }
+
+  void _moved() {
+    if (_at != Shell.now.value) setState(() => _at = Shell.now.value);
+  }
+
+  void _go(Section s) => Shell.now.value = s;
 
   @override
   Widget build(BuildContext context) {
@@ -73,7 +94,9 @@ class _ShellState extends State<Shell> {
           return KeyEventResult.handled;
         },
         child: Scaffold(
-          body: Stack(children: [
+          resizeToAvoidBottomInset: false,
+          body: PhoneFrame(
+              child: Stack(children: [
             Positioned.fill(
               child: AnimatedSwitcher(
                 duration: motion(context, 200),
@@ -95,7 +118,6 @@ class _ShellState extends State<Shell> {
             else ...[
               if (_at != Section.settings)
                 Positioned(top: 0, left: 0, right: 0, child: _PhoneTop(at: _at, onSettings: () => _go(Section.settings))),
-              Positioned(bottom: 0, left: 0, right: 0, child: _PhoneTabs(at: _at, onGo: _go)),
             ],
             if (s.refreshing)
               const Positioned(top: 0, left: 0, right: 0, child: LinearProgressIndicator(minHeight: 2)),
@@ -103,7 +125,7 @@ class _ShellState extends State<Shell> {
               const UpdateNotice()
             else if (days != null && _at != Section.settings)
               Notice(expiryText(days), [TextButton(onPressed: s.hushExpiry, child: const Text('ذكرني باچر'))]),
-          ]),
+          ])),
         ),
     );
   }
@@ -166,79 +188,6 @@ class _PhoneTop extends StatelessWidget {
       ]),
     );
   }
-}
-
-/// The phone's tabs float over the page like a pane of dark glass, with search beside them.
-class _PhoneTabs extends StatelessWidget {
-  const _PhoneTabs({required this.at, required this.onGo});
-  final Section at;
-  final void Function(Section) onGo;
-
-  static const _height = 64.0;
-
-  Widget _glass({required Widget child, double? width}) => ClipRRect(
-        borderRadius: BorderRadius.circular(_height / 2),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-          child: Container(
-            width: width,
-            height: _height,
-            decoration: BoxDecoration(
-                color: const Color(0xA61A1A1E),
-                borderRadius: BorderRadius.circular(_height / 2),
-                border: Border.all(color: const Color(0x2EFFFFFF))),
-            child: child,
-          ),
-        ),
-      );
-
-  Widget _tab(BuildContext context, Section x) {
-    final on = x == at;
-    final color = on ? const Color(0xFFFF5A63) : C.text;
-    return Expanded(
-      child: Semantics(
-        selected: on,
-        button: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => onGo(x),
-          child: AnimatedContainer(
-            duration: motion(context, 180),
-            margin: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-                color: on ? const Color(0x33FFFFFF) : const Color(0x00FFFFFF), borderRadius: BorderRadius.circular(28)),
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(x.icon, size: 23, color: color),
-              const SizedBox(height: 2),
-              Text(x.label,
-                  maxLines: 1,
-                  style: TextStyle(fontSize: 10.5, height: 1.4, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: color)),
-            ]),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.fromLTRB(16, 0, 16, barOf(context)),
-        child: Row(children: [
-          Expanded(
-              child: _glass(
-                  child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: Row(children: [for (final x in Section.tabs) _tab(context, x)])))),
-          const SizedBox(width: 9),
-          _glass(
-            width: _height,
-            child: IconButton(
-                tooltip: 'بحث',
-                onPressed: () => unawaited(openSearch(context)),
-                icon: const Icon(Icons.search_rounded, size: 27)),
-          ),
-        ]),
-      );
 }
 
 class _TopBar extends StatelessWidget {

@@ -8,6 +8,7 @@ import '../state/app_state.dart';
 import 'logo.dart';
 import 'open.dart';
 import 'phone.dart';
+import 'phone_tabs.dart';
 import 'widgets.dart';
 
 enum _Order { known, newest }
@@ -45,7 +46,7 @@ class _PersonPageState extends State<PersonPage> {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     return Scaffold(
-      body: FutureBuilder<PersonInfo?>(
+      body: PhoneFrame(child: FutureBuilder<PersonInfo?>(
         future: _info,
         builder: (context, snap) => Stack(children: [
           if (snap.connectionState != ConnectionState.done && !snap.hasData)
@@ -67,7 +68,7 @@ class _PersonPageState extends State<PersonPage> {
               child: RoundButton(Icons.arrow_back, 'رجوع', () => unawaited(Navigator.of(context).maybePop()),
                   color: C.raised)),
         ]),
-      ),
+      )),
     );
   }
 
@@ -133,6 +134,7 @@ class _PersonPageState extends State<PersonPage> {
             child: Padding(
                 padding: EdgeInsets.all(60),
                 child: Center(child: Text('ماكو أعمال بهذا الاختيار', style: TextStyle(color: C.muted))))),
+      SliverToBoxAdapter(child: SizedBox(height: tabsOf(context))),
     ]);
   }
 
