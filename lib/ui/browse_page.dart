@@ -7,6 +7,7 @@ import '../state/app_state.dart';
 import '../state/prefs.dart';
 import 'home_page.dart';
 import 'open.dart';
+import 'phone.dart';
 import 'side_list.dart';
 import 'widgets.dart';
 
@@ -87,9 +88,29 @@ class _BrowsePageState extends State<BrowsePage> {
     );
   }
 
-  Widget _filters() => Padding(
-        padding: const EdgeInsets.fromLTRB(28, 0, pagePad, 8),
-        child: Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+  /// Room at the start of the page, beside the categories on a computer.
+  double get _start => Phone.of(context) ? padOf(context) : 28;
+
+  Widget _filters() {
+    final list = _filterList();
+    if (Phone.of(context)) {
+      return SizedBox(
+        height: 48,
+        child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: EdgeInsets.symmetric(horizontal: padOf(context), vertical: 2),
+            itemCount: list.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (_, i) => Center(child: list[i])),
+      );
+    }
+    return Padding(
+        padding: EdgeInsets.fromLTRB(28, 0, padOf(context), 8),
+        child: Wrap(
+            spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: list));
+  }
+
+  List<Widget> _filterList() => [
           DropPill<Genre?>(
               name: 'النوع',
               value: _genre,
@@ -123,8 +144,7 @@ class _BrowsePageState extends State<BrowsePage> {
                       _unseen = false;
                     }),
                 child: const Text('شيل الفلاتر')),
-        ]),
-      );
+        ];
 
   Widget _shelf(String title, List<Title> list, {bool ranked = false, VoidCallback? onMore}) {
     if (list.isEmpty) return const SizedBox.shrink();
@@ -132,9 +152,9 @@ class _BrowsePageState extends State<BrowsePage> {
     return Shelf(
         title: title,
         onMore: onMore,
-        inset: 28,
+        inset: _start,
         height: w * 1.5,
-        itemWidth: ranked ? w + 76 : w,
+        itemWidth: ranked ? w + rankWidth(context) : w,
         count: list.length,
         item: (c, i) => PosterCard(list[i], rank: ranked ? i + 1 : null, onTap: () => openTitle(c, list[i])));
   }
@@ -144,10 +164,10 @@ class _BrowsePageState extends State<BrowsePage> {
     var trending = s.trending;
     if (app.prefs.on(Flag.onlyMine)) trending = trending.where((t) => t.available).toList();
     return ListView.builder(
-      padding: const EdgeInsets.only(top: 10, bottom: 30),
+      padding: EdgeInsets.only(top: 10, bottom: 30 + tabsOf(context)),
       itemCount: 3 + s.categories.length,
       itemBuilder: (context, i) => switch (i) {
-        0 => started.isEmpty ? const SizedBox.shrink() : ResumeShelf(items: started, inset: 28),
+        0 => started.isEmpty ? const SizedBox.shrink() : ResumeShelf(items: started, inset: _start),
         1 => _shelf('مضاف حديثاً', s.newest.take(30).toList()),
         2 => _shelf(trending.isNotEmpty ? 'الرائج هذا الأسبوع' : 'الأعلى تقييماً',
             (trending.isNotEmpty ? trending : s.top).take(20).toList(),
@@ -166,18 +186,17 @@ class _BrowsePageState extends State<BrowsePage> {
     final w = posterWidth(context);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(28, 6, pagePad, 0),
+        padding: EdgeInsets.fromLTRB(_start, 6, padOf(context), 0),
         child: Text('${s.categoryNames[_cat] ?? 'النتائج'} (${list.length})',
-            maxLines: 1, overflow: TextOverflow.ellipsis, style: heading),
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: headingOf(context)),
       ),
       Expanded(
         child: list.isEmpty
             ? const Center(child: Text('ماكو شي بهذي الاختيارات', style: TextStyle(color: C.muted)))
             : GridView.builder(
                 key: ValueKey((_cat, _sort, _genre, _years, _rating, _unseen)),
-                padding: const EdgeInsets.fromLTRB(28, 20, pagePad, 40),
-                gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: w + 24, childAspectRatio: 2 / 3, crossAxisSpacing: 18, mainAxisSpacing: 20),
+                padding: EdgeInsets.fromLTRB(_start, 14, padOf(context), 40 + tabsOf(context)),
+                gridDelegate: posterGrid(context, w),
                 itemCount: list.length,
                 itemBuilder: (c, i) => PosterCard(list[i], onTap: () => openTitle(c, list[i])),
               ),

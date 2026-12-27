@@ -11,10 +11,9 @@ import '../state/prefs.dart';
 import 'logo.dart';
 import 'motion.dart';
 import 'open.dart';
+import 'phone.dart';
 import 'seen_menu.dart';
 
-const heading = TextStyle(fontSize: 23, fontWeight: FontWeight.w700);
-const pagePad = 48.0;
 
 /// A network picture with a quiet stand-in while it loads or when it is missing.
 class Art extends StatelessWidget {
@@ -136,13 +135,16 @@ class Shelf extends StatefulWidget {
       this.onMore,
       this.trailing,
       this.startAt = 0,
-      this.inset = pagePad});
+      this.inset});
 
   /// The card to open at.
   final int startAt;
   final String title;
   final String? subtitle;
-  final double height, itemWidth, inset;
+  final double height, itemWidth;
+
+  /// Room at the sides; the page's own when null.
+  final double? inset;
   final int count;
   final IndexedWidgetBuilder item;
   final VoidCallback? onMore;
@@ -154,10 +156,18 @@ class Shelf extends StatefulWidget {
 class _ShelfState extends State<Shelf> {
   late final _scroll = ScrollController(
       initialScrollOffset: widget.startAt <= 1 ? 0 : (widget.startAt - 1) * (widget.itemWidth + _gap));
+  late double _room, _gap, _inset;
   bool _hover = false;
 
   /// Room above and below for a card that pops out, with its light.
-  static const _room = 26.0, _gap = 18.0;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final phone = Phone.of(context);
+    _room = phone ? 12 : 26;
+    _gap = phone ? 11 : 18;
+    _inset = widget.inset ?? padOf(context);
+  }
 
   @override
   void dispose() {
@@ -176,7 +186,7 @@ class _ShelfState extends State<Shelf> {
         padding: const EdgeInsets.only(bottom: 14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: widget.inset),
+            padding: EdgeInsets.symmetric(horizontal: _inset),
             child: Row(children: [
               Expanded(
                 child: Align(
@@ -184,7 +194,7 @@ class _ShelfState extends State<Shelf> {
                   child: InkWell(
                     onTap: widget.onMore,
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Flexible(child: Text(widget.title, style: heading, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                      Flexible(child: Text(widget.title, style: headingOf(context), maxLines: 1, overflow: TextOverflow.ellipsis)),
                       if (widget.onMore != null) const Icon(Icons.chevron_right, color: C.muted),
                     ]),
                   ),
@@ -195,7 +205,7 @@ class _ShelfState extends State<Shelf> {
           ),
           if (widget.subtitle != null)
             Padding(
-              padding: EdgeInsets.fromLTRB(widget.inset, 2, widget.inset, 0),
+              padding: EdgeInsets.fromLTRB(_inset, 2, _inset, 0),
               child: Text(widget.subtitle!, style: const TextStyle(color: C.muted, fontSize: 14)),
             ),
           MouseRegion(
@@ -205,14 +215,14 @@ class _ShelfState extends State<Shelf> {
             child: SizedBox(
               height: widget.height + 2 * _room,
               child: LayoutBuilder(builder: (context, box) {
-                final overflows = widget.count * (widget.itemWidth + _gap) - _gap > box.maxWidth - 2 * widget.inset;
+                final overflows = widget.count * (widget.itemWidth + _gap) - _gap > box.maxWidth - 2 * _inset;
                 return Stack(children: [
                   ListView.separated(
                     controller: _scroll,
                     scrollDirection: Axis.horizontal,
-                    padding: EdgeInsets.symmetric(horizontal: widget.inset, vertical: _room),
+                    padding: EdgeInsets.symmetric(horizontal: _inset, vertical: _room),
                     itemCount: widget.count,
-                    separatorBuilder: (_, __) => const SizedBox(width: _gap),
+                    separatorBuilder: (_, __) => SizedBox(width: _gap),
                     itemBuilder: (c, i) => SizedBox(width: widget.itemWidth, child: widget.item(c, i)),
                   ),
                   if (_hover && overflows) ...[
@@ -234,14 +244,16 @@ class _ShelfState extends State<Shelf> {
 }
 
 class Tag extends StatelessWidget {
-  const Tag({super.key, required this.child, this.color = const Color(0xE60A0A0C)});
+  const Tag({super.key, required this.child, this.color = const Color(0xE60A0A0C), this.small = false});
   Tag.text(String text, {super.key, this.color = C.red})
-      : child = Text(text, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white));
+      : small = false,
+        child = Text(text, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white));
   final Widget child;
   final Color color;
+  final bool small;
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        padding: EdgeInsets.symmetric(horizontal: small ? 6 : 9, vertical: small ? 2 : 4),
         decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(6)),
         child: child,
       );
@@ -264,11 +276,23 @@ class SeenMark extends StatelessWidget {
       );
 }
 
-double posterWidth(BuildContext context) => switch (AppScope.of(context).prefs.get(Pick.posterSize)) {
-      's' => 144,
-      'l' => 212,
-      _ => 176,
-    };
+double posterWidth(BuildContext context) {
+  final phone = Phone.of(context);
+  return switch (AppScope.of(context).prefs.get(Pick.posterSize)) {
+    's' => phone ? 98 : 144,
+    'l' => phone ? 140 : 212,
+    _ => phone ? 116 : 176,
+  };
+}
+
+SliverGridDelegate posterGrid(BuildContext context, double w) => Phone.of(context)
+    ? SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: w + 14, childAspectRatio: 2 / 3, crossAxisSpacing: 10, mainAxisSpacing: 10)
+    : SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: w + 24, childAspectRatio: 2 / 3, crossAxisSpacing: 18, mainAxisSpacing: 20);
+
+/// Room for the large number beside a ranked poster.
+double rankWidth(BuildContext context) => Phone.of(context) ? 46 : 76;
 
 class PosterCard extends StatelessWidget {
   const PosterCard(this.title, {super.key, required this.onTap, this.rank, this.badge, this.dim = false});
@@ -284,6 +308,8 @@ class PosterCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final watched = title.available ? s.watchedOf(title) : const Watched();
+    final small = Phone.of(context);
+    final edge = small ? 6.0 : 9.0;
     final part = !watched.all && watched.done > 0 && watched.total > 0;
     final card = Pop(
       label: '${title.kind.label} ${title.name}${watched.all ? '، شفته' : ''}',
@@ -306,19 +332,20 @@ class PosterCard extends StatelessWidget {
           Art(title.poster, label: title.name),
           if (title.rating > 0)
             PositionedDirectional(
-              top: 9,
-              end: 9,
+              top: edge,
+              end: edge,
               child: Tag(
+                small: small,
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.star_rounded, size: 14, color: Color(0xFFF2C230)),
+                  Icon(Icons.star_rounded, size: small ? 12 : 14, color: const Color(0xFFF2C230)),
                   const SizedBox(width: 3),
                   Text(title.rating.toStringAsFixed(1),
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                      style: TextStyle(fontSize: small ? 11 : 12, fontWeight: FontWeight.w600)),
                 ]),
               ),
             ),
           if (watched.all)
-            const PositionedDirectional(top: 9, start: 9, child: SeenMark())
+            PositionedDirectional(top: edge, start: edge, child: SeenMark(size: small ? 22 : 28))
           else if (badge != null)
             PositionedDirectional(top: 9, start: 9, child: Tag.text(badge!)),
           if (part)
@@ -346,23 +373,30 @@ class PosterCard extends StatelessWidget {
         ]),
       ),
     );
+    final phone = Phone.of(context);
     final shown = dim ? Opacity(opacity: .5, child: card) : card;
     if (rank == null) return shown;
     return Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
       SizedBox(
-        width: 72,
+        width: phone ? 44 : 72,
         child: FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.bottomCenter,
           child: Text('$rank',
-              style: const TextStyle(fontSize: 112, height: .95, fontWeight: FontWeight.w700, color: C.red)),
+              style: TextStyle(fontSize: phone ? 76 : 112, height: .95, fontWeight: FontWeight.w700, color: C.red)),
         ),
       ),
-      const SizedBox(width: 4),
+      SizedBox(width: phone ? 2 : 4),
       Expanded(child: shown),
     ]);
   }
 }
+
+/// Sizes of the rows that both the home page and the others show.
+({double width, double height}) channelSize(BuildContext context) =>
+    Phone.of(context) ? (width: 216, height: 124) : (width: 262, height: 148);
+({double width, double height}) peopleSize(BuildContext context) =>
+    Phone.of(context) ? (width: 86, height: 142) : (width: 124, height: 188);
 
 /// Asks for a channel's programme once the widget stays on screen, not while scrolling past.
 class GuideOf extends StatefulWidget {
@@ -441,7 +475,7 @@ class ChannelTile extends StatelessWidget {
         scale: 1.05,
         child: Container(
           color: C.panel,
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.all(Phone.of(context) ? 12 : 16),
           child: GuideOf(
             group: group,
             builder: (context, guide) {
@@ -522,17 +556,19 @@ class ResumeCard extends StatelessWidget {
                 alignment: Alignment.bottomCenter,
                 child: Container(
                   color: const Color(0xDB0A0A0C),
-                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 13),
+                  padding: Phone.of(context)
+                      ? const EdgeInsets.fromLTRB(11, 7, 11, 10)
+                      : const EdgeInsets.fromLTRB(14, 10, 14, 13),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
                     Row(children: [
                       Expanded(
                         child: Text(title.name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                            style: TextStyle(fontSize: Phone.of(context) ? 13 : 16, fontWeight: FontWeight.w700)),
                       ),
                       const SizedBox(width: 8),
-                      Text(timeLeft(progress), style: const TextStyle(fontSize: 13, color: Color(0xFFD5D1CD))),
+                      Text(timeLeft(progress), style: TextStyle(fontSize: Phone.of(context) ? 11 : 13, color: const Color(0xFFD5D1CD))),
                     ]),
                     const SizedBox(height: 9),
                     ClipRRect(
@@ -591,11 +627,12 @@ class Ratings extends StatelessWidget {
 }
 
 class PersonCard extends StatelessWidget {
-  const PersonCard(this.person, {super.key, this.size = 104});
+  const PersonCard(this.person, {super.key});
   final Person person;
-  final double size;
   @override
   Widget build(BuildContext context) {
+    final phone = Phone.of(context);
+    final size = phone ? 78.0 : 104.0;
     final art = person.photo.isEmpty
         ? const ColoredBox(color: C.raised, child: Center(child: Icon(Icons.person_rounded, size: 46, color: C.muted)))
         : Art(person.photo, cacheWidth: 200, align: const Alignment(0, -.6));
@@ -616,10 +653,10 @@ class PersonCard extends StatelessWidget {
           maxLines: 2,
           textAlign: TextAlign.center,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 14, height: 1.35, fontWeight: FontWeight.w600)),
+          style: TextStyle(fontSize: phone ? 12 : 14, height: 1.35, fontWeight: FontWeight.w600)),
       if (person.role.isNotEmpty)
         Text(person.role,
-            maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: C.muted)),
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: phone ? 11 : 13, color: C.muted)),
     ]);
   }
 }
@@ -641,14 +678,14 @@ class TitleFacts extends StatelessWidget {
       if (m >= 60) '${m ~/ 60} س ${m % 60} د' else if (m > 0) '$m دقيقة',
       if (d.seasons.length > 1) '${d.seasons.length} مواسم',
     ];
-    return Wrap(spacing: 16, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+    return Wrap(spacing: Phone.of(context) ? 11 : 16, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
       if (rating > 0)
         Row(mainAxisSize: MainAxisSize.min, children: [
           const Icon(Icons.star_rounded, size: 20, color: Color(0xFFF2C230)),
           const SizedBox(width: 4),
           Text(rating.toStringAsFixed(1), style: const TextStyle(fontWeight: FontWeight.w700)),
         ]),
-      for (final f in facts) Text(f, style: const TextStyle(fontSize: 16, color: Color(0xFFDDD9D5))),
+      for (final f in facts) Text(f, style: TextStyle(fontSize: Phone.of(context) ? 14 : 16, color: const Color(0xFFDDD9D5))),
       if (d.age.isNotEmpty)
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -755,8 +792,9 @@ class LibraryStatus extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
         child: state.refreshing
-            ? SizedBox(
-                width: 520,
+            ? Container(
+                constraints: const BoxConstraints(maxWidth: 568),
+                padding: const EdgeInsets.symmetric(horizontal: 24),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   const Loading(width: 104),
                   const SizedBox(height: 30),
@@ -786,7 +824,7 @@ class LibraryStatus extends StatelessWidget {
 
 void say(BuildContext context, String text) => ScaffoldMessenger.maybeOf(context)
   ?..hideCurrentSnackBar()
-  ..showSnackBar(SnackBar(content: Text(text), width: 460));
+  ..showSnackBar(SnackBar(content: Text(text), width: Phone.of(context) ? null : 460));
 
 /// Lets a mouse drag rows, not only touch.
 class DragScroll extends MaterialScrollBehavior {

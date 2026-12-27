@@ -7,6 +7,7 @@ import '../core/theme.dart';
 import '../data/account_client.dart';
 import '../state/app_state.dart';
 import 'logo.dart';
+import 'phone.dart';
 import 'widgets.dart';
 
 enum AccountStep { email, code, subscription }
@@ -95,7 +96,7 @@ class _AccountPageState extends State<AccountPage> {
       });
 
   Widget _head(String title, String note) => Column(children: [
-        Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w700)),
+        Text(title, textAlign: TextAlign.center, style: TextStyle(fontSize: Phone.of(context) ? 26 : 32, fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
         Text(note, textAlign: TextAlign.center, style: const TextStyle(color: C.muted, fontSize: 16, height: 1.7)),
         const SizedBox(height: 30),
@@ -201,8 +202,8 @@ class _AccountPageState extends State<AccountPage> {
           ),
         ),
         PositionedDirectional(
-            top: 22,
-            start: 26,
+            top: Phone.of(context) ? topOf(context) + 6 : 22,
+            start: Phone.of(context) ? 12 : 26,
             child: RoundButton(Icons.arrow_back, 'رجوع', () => unawaited(Navigator.of(context).maybePop()), color: C.raised)),
       ]),
     );

@@ -7,6 +7,7 @@ import '../data/models.dart';
 import '../state/app_state.dart';
 import 'logo.dart';
 import 'open.dart';
+import 'phone.dart';
 import 'widgets.dart';
 
 enum _Order { known, newest }
@@ -54,15 +55,15 @@ class _PersonPageState extends State<PersonPage> {
           else
             Center(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Text(widget.person.name, style: heading),
+                Text(widget.person.name, style: headingOf(context)),
                 const SizedBox(height: 10),
                 Text(s.tmdb == null ? 'اربط TMDB من الإعدادات حتى تطلع أعماله' : 'ما لقينا معلومات عنه',
                     style: const TextStyle(color: C.muted)),
               ]),
             ),
           PositionedDirectional(
-              top: 22,
-              start: 26,
+              top: Phone.of(context) ? topOf(context) + 6 : 22,
+              start: Phone.of(context) ? 12 : 26,
               child: RoundButton(Icons.arrow_back, 'رجوع', () => unawaited(Navigator.of(context).maybePop()),
                   color: C.raised)),
         ]),
@@ -87,12 +88,11 @@ class _PersonPageState extends State<PersonPage> {
     }
     final both = p.works.any((w) => w.acted) && p.works.any((w) => w.directed);
     final w = posterWidth(context);
-    final grid = SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: w + 24, childAspectRatio: 2 / 3, crossAxisSpacing: 18, mainAxisSpacing: 20);
+    final grid = posterGrid(context, w);
     SliverToBoxAdapter head(String text) => SliverToBoxAdapter(
-        child: Padding(padding: const EdgeInsets.fromLTRB(pagePad, 18, pagePad, 20), child: Text(text, style: heading)));
+        child: Padding(padding: EdgeInsets.fromLTRB(padOf(context), 18, padOf(context), Phone.of(context) ? 12 : 20), child: Text(text, style: headingOf(context))));
     SliverPadding cards(List<Title> list, {bool dim = false}) => SliverPadding(
-          padding: const EdgeInsets.fromLTRB(pagePad, 0, pagePad, 26),
+          padding: EdgeInsets.fromLTRB(padOf(context), 0, padOf(context), 26),
           sliver: SliverGrid.builder(
               gridDelegate: grid,
               itemCount: list.length,
@@ -102,7 +102,7 @@ class _PersonPageState extends State<PersonPage> {
       SliverToBoxAdapter(child: _about(context, s, p)),
       SliverToBoxAdapter(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(pagePad, 0, pagePad, 6),
+          padding: EdgeInsets.fromLTRB(padOf(context), 0, padOf(context), 6),
           child: Wrap(spacing: 10, runSpacing: 10, children: [
             Choice('الكل', on: _kind == null, onTap: () => setState(() => _kind = null)),
             Choice('أفلام', on: _kind == TitleKind.movie, onTap: () => setState(() => _kind = TitleKind.movie)),
@@ -143,8 +143,42 @@ class _PersonPageState extends State<PersonPage> {
       if (p.place.isNotEmpty) p.place,
     ];
     final followed = s.isFollowed(p.id);
+    final follow = Btn(followed ? 'تتابعه' : 'متابعة', () => s.toggleFollow(Person(p.name, id: p.id, photo: p.photo)),
+        icon: followed ? Icons.check_rounded : Icons.add_rounded, tone: followed ? Tone.quiet : Tone.red);
+    if (Phone.of(context)) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(24, topOf(context) + 18, 24, 22),
+        child: Column(children: [
+          SizedBox.square(
+              dimension: 136,
+              child: ClipOval(
+                  child: p.photo.isEmpty
+                      ? const ColoredBox(
+                          color: C.raised, child: Center(child: Icon(Icons.person_rounded, size: 60, color: C.muted)))
+                      : Art(p.photo, cacheWidth: 400, align: const Alignment(0, -.6)))),
+          const SizedBox(height: 14),
+          Text(p.name, textAlign: TextAlign.center, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
+          if (facts.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(facts.join('، '), textAlign: TextAlign.center, style: const TextStyle(color: C.muted, fontSize: 14)),
+          ],
+          const SizedBox(height: 16),
+          follow,
+          if (p.about.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            GestureDetector(
+              onTap: () => setState(() => _whole = !_whole),
+              child: Text(p.about,
+                  maxLines: _whole ? null : 4,
+                  overflow: _whole ? null : TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 15, height: 1.75)),
+            ),
+          ],
+        ]),
+      );
+    }
     return Padding(
-      padding: const EdgeInsets.fromLTRB(pagePad, 96, pagePad, 34),
+      padding: EdgeInsets.fromLTRB(padOf(context), 96, padOf(context), 34),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(16),
@@ -165,9 +199,7 @@ class _PersonPageState extends State<PersonPage> {
               Text(facts.join('، '), style: const TextStyle(color: C.muted, fontSize: 16)),
             ],
             const SizedBox(height: 18),
-            Btn(followed ? 'تتابعه' : 'متابعة',
-                () => s.toggleFollow(Person(p.name, id: p.id, photo: p.photo)),
-                icon: followed ? Icons.check_rounded : Icons.add_rounded, tone: followed ? Tone.quiet : Tone.red),
+            follow,
             if (p.about.isNotEmpty) ...[
               const SizedBox(height: 20),
               ConstrainedBox(

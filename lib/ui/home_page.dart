@@ -10,6 +10,7 @@ import '../state/prefs.dart';
 import 'arrange_dialogs.dart';
 import 'motion.dart';
 import 'open.dart';
+import 'phone.dart';
 import 'pick_dialog.dart';
 import 'widgets.dart';
 
@@ -24,8 +25,8 @@ class HomePage extends StatelessWidget {
     final s = AppScope.of(context);
     if (s.groups.isEmpty && s.movies.titles.isEmpty && s.series.titles.isEmpty) return LibraryStatus(state: s);
     final hero = s.prefs.on(Flag.hero) ? s.heroTitles : const <Title>[];
-    return ListView(padding: const EdgeInsets.only(bottom: 40), children: [
-      if (hero.isNotEmpty) HeroBanner(titles: hero) else const SizedBox(height: 100),
+    return ListView(padding: EdgeInsets.only(bottom: 40 + tabsOf(context)), children: [
+      if (hero.isNotEmpty) HeroBanner(titles: hero) else SizedBox(height: topOf(context) + (Phone.of(context) ? 64 : 100)),
       const SizedBox(height: 14),
       for (final r in s.rowOrder)
         if (!s.hiddenRows.contains(r)) _row(context, s, r) ?? const SizedBox.shrink(),
@@ -42,19 +43,19 @@ class HomePage extends StatelessWidget {
       subtitle: subtitle,
       onMore: onMore,
       height: w * 1.5,
-      itemWidth: ranked ? w + 76 : w,
+      itemWidth: ranked ? w + rankWidth(context) : w,
       count: list.length,
       item: (c, i) =>
           PosterCard(list[i], rank: ranked ? i + 1 : null, badge: badge, onTap: () => openTitle(c, list[i])),
     );
   }
 
-  Widget? _channels(String title, List<ChannelGroup> list) => list.isEmpty
+  Widget? _channels(BuildContext context, String title, List<ChannelGroup> list) => list.isEmpty
       ? null
       : Shelf(
           title: title,
-          height: 148,
-          itemWidth: 262,
+          height: channelSize(context).height,
+          itemWidth: channelSize(context).width,
           count: list.length,
           item: (c, i) => ChannelTile(list[i], onTap: () => unawaited(openChannel(c, list, i))),
         );
@@ -78,7 +79,7 @@ class HomePage extends StatelessWidget {
       case HomeRow.pick:
         return s.movies.titles.isEmpty && s.series.titles.isEmpty ? null : const _PickCard();
       case HomeRow.tv:
-        return _channels(r.label, s.favoriteGroups);
+        return _channels(context, r.label, s.favoriteGroups);
       case HomeRow.newEpisodes:
         return _posters(context, r.label, s.newEpisodes, badge: 'جديد');
       case HomeRow.followed:
@@ -109,7 +110,7 @@ class HomePage extends StatelessWidget {
           },
         );
       case HomeRow.recentChannels:
-        return _channels(r.label, s.recentGroups);
+        return _channels(context, r.label, s.recentGroups);
       case HomeRow.myList:
         return _posters(context, r.label, s.myTitles);
       case HomeRow.topMovies:
@@ -125,21 +126,21 @@ class HomePage extends StatelessWidget {
         return _posters(context, r.label, s.series.newest.take(30).toList(),
             onMore: () => onSection(TitleKind.series));
       case HomeRow.newChannels:
-        return _channels(r.label, s.newChannels);
+        return _channels(context, r.label, s.newChannels);
     }
   }
 }
 
 class ResumeShelf extends StatelessWidget {
-  const ResumeShelf({super.key, required this.items, this.inset = pagePad});
+  const ResumeShelf({super.key, required this.items, this.inset});
   final List<(Title, Progress)> items;
-  final double inset;
+  final double? inset;
   @override
   Widget build(BuildContext context) => Shelf(
         title: HomeRow.resume.label,
         inset: inset,
-        height: 182,
-        itemWidth: 322,
+        height: Phone.of(context) ? 134 : 182,
+        itemWidth: Phone.of(context) ? 238 : 322,
         count: items.length,
         item: (c, i) {
           final (t, p) = items[i];
@@ -157,8 +158,10 @@ class _PickCard extends StatelessWidget {
   const _PickCard();
   @override
   Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.fromLTRB(pagePad, 4, pagePad, 40),
-        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 22),
+        margin: EdgeInsets.fromLTRB(padOf(context), 4, padOf(context), Phone.of(context) ? 26 : 40),
+        padding: Phone.of(context)
+            ? const EdgeInsets.all(18)
+            : const EdgeInsets.symmetric(horizontal: 28, vertical: 22),
         decoration: BoxDecoration(color: C.panel, borderRadius: BorderRadius.circular(16)),
         child: Wrap(
             alignment: WrapAlignment.spaceBetween,
@@ -166,7 +169,7 @@ class _PickCard extends StatelessWidget {
             spacing: 24,
             runSpacing: 14,
             children: [
-              const Text('شنو أشوف؟', style: heading),
+              Text('شنو أشوف؟', style: headingOf(context)),
               Wrap(spacing: 10, runSpacing: 10, children: [
                 Btn('اختارلي', () => showPickForMe(context), height: 44),
                 for (final g in PickForMe.moods.nonNulls.take(6))
@@ -210,6 +213,7 @@ class _HeroBannerState extends State<HeroBanner> {
   Widget build(BuildContext context) {
     final at = _at % widget.titles.length;
     final t = widget.titles[at];
+    if (Phone.of(context)) return _phone(context, at, t);
     final h = (MediaQuery.sizeOf(context).height * .68).clamp(440.0, 860.0);
     return MouseRegion(
       onEnter: (_) => _hold = true,
@@ -226,7 +230,7 @@ class _HeroBannerState extends State<HeroBanner> {
             ),
           ),
           PositionedDirectional(
-            end: pagePad - 8,
+            end: padOf(context) - 8,
             bottom: 44,
             child: Row(children: [
               for (var i = 0; i < widget.titles.length; i++)
@@ -254,6 +258,67 @@ class _HeroBannerState extends State<HeroBanner> {
     );
   }
 
+  /// On a phone the banner stands tall, is swiped by hand, and keeps to the name and one large button.
+  Widget _phone(BuildContext context, int at, Title t) => GestureDetector(
+        onTap: () => openTitle(context, t),
+        onHorizontalDragEnd: (e) {
+          final v = e.primaryVelocity ?? 0;
+          // Right to left reading: a swipe to the right brings the next one.
+          if (v.abs() > 120) _go(v > 0 ? 1 : widget.titles.length - 1);
+        },
+        child: SizedBox(
+          height: (MediaQuery.sizeOf(context).height * .64).clamp(400.0, 620.0),
+          child: AnimatedSwitcher(
+            duration: motion(context, 400),
+            child: FutureBuilder<Details>(
+              key: ValueKey(t.key),
+              future: AppScope.read(context).details(t),
+              builder: (context, snap) {
+                final s = AppScope.of(context);
+                final d = snap.data ?? const Details();
+                final p = s.lastProgress(t);
+                final going = p != null && (p.resumable || p.upNext);
+                return Stack(fit: StackFit.expand, children: [
+                  BackPicture(title: t, details: d),
+                  Positioned(
+                    left: 24,
+                    right: 24,
+                    bottom: 4,
+                    child: Column(children: [
+                      TitleName(title: t, details: d),
+                      const SizedBox(height: 10),
+                      TitleFacts(title: t, details: d),
+                      const SizedBox(height: 16),
+                      Row(children: [
+                        Expanded(
+                          child: Btn(going ? 'كمّل، ${timeLeft(p)}' : 'شوف هسه', () => unawaited(playTitle(context, t)),
+                              icon: Icons.play_arrow_rounded, height: 48),
+                        ),
+                        const SizedBox(width: 10),
+                        RoundButton(s.inMyList(t) ? Icons.check_rounded : Icons.add_rounded,
+                            s.inMyList(t) ? 'شيل من قائمتي' : 'أضف لقائمتي', () => s.toggleMyList(t),
+                            color: C.raised, size: 48),
+                      ]),
+                      const SizedBox(height: 14),
+                      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        for (var i = 0; i < widget.titles.length; i++)
+                          Container(
+                            width: i == at ? 18 : 6,
+                            height: 6,
+                            margin: const EdgeInsets.symmetric(horizontal: 3),
+                            decoration: BoxDecoration(
+                                color: i == at ? C.text : const Color(0xFF77747A), borderRadius: BorderRadius.circular(3)),
+                          ),
+                      ]),
+                    ]),
+                  ),
+                ]);
+              },
+            ),
+          ),
+        ),
+      );
+
   Widget _slide(BuildContext context, Title t, Details d) {
     final s = AppScope.of(context);
     final p = s.lastProgress(t);
@@ -261,9 +326,9 @@ class _HeroBannerState extends State<HeroBanner> {
     return Stack(fit: StackFit.expand, children: [
       BackPicture(title: t, details: d),
       PositionedDirectional(
-        start: pagePad,
+        start: padOf(context),
         bottom: 44,
-        width: (MediaQuery.sizeOf(context).width - 2 * pagePad).clamp(0.0, 640.0),
+        width: (MediaQuery.sizeOf(context).width - 2 * padOf(context)).clamp(0.0, 640.0),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           TitleName(title: t, details: d),
           const SizedBox(height: 12),
@@ -298,14 +363,18 @@ class TitleName extends StatelessWidget {
       ? Semantics(
           label: title.name,
           child: SizedBox(
-              height: 124,
-              width: 440,
-              child: Art(details.logo, fit: BoxFit.contain, cacheWidth: 500, align: Alignment.bottomRight)),
+              height: Phone.of(context) ? 92 : 124,
+              width: Phone.of(context) ? 300 : 440,
+              child: Art(details.logo,
+                  fit: BoxFit.contain,
+                  cacheWidth: Phone.of(context) ? 900 : 500,
+                  align: Phone.of(context) ? Alignment.bottomCenter : Alignment.bottomRight)),
         )
       : Text(title.name,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 52, height: 1.3, fontWeight: FontWeight.w700));
+          textAlign: Phone.of(context) ? TextAlign.center : null,
+          style: TextStyle(fontSize: Phone.of(context) ? 32 : 52, height: 1.3, fontWeight: FontWeight.w700));
 }
 
 /// The wide picture of a title, darkened where the words stand.
@@ -317,10 +386,13 @@ class BackPicture extends StatelessWidget {
   Widget build(BuildContext context) {
     final wide = details.backdrop.isNotEmpty;
     final poster = details.poster.isNotEmpty ? details.poster : title.poster;
+    final phone = Phone.of(context);
     return Stack(fit: StackFit.expand, children: [
       const ColoredBox(color: C.bg),
       if (wide)
-        Art(details.backdrop, cacheWidth: 1600, align: const Alignment(0, -.6))
+        Art(details.backdrop, cacheWidth: phone ? 1280 : 1600, align: const Alignment(0, -.6))
+      else if (phone)
+        Art(poster, cacheWidth: 900, align: const Alignment(0, -.8))
       else if (poster.isNotEmpty) ...[
         // Without a wide picture the poster stands whole, over a blur of itself.
         ClipRect(
@@ -335,7 +407,8 @@ class BackPicture extends StatelessWidget {
               aspectRatio: 2 / 3, child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Art(poster))),
         ),
       ],
-      const DecoratedBox(
+      if (!phone)
+        const DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(
               begin: AlignmentDirectional.centerStart,
@@ -344,10 +417,13 @@ class BackPicture extends StatelessWidget {
               colors: [Color(0xE00A0A0C), C.clear]),
         ),
       ),
-      const DecoratedBox(
+      DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(
-              begin: Alignment.bottomCenter, end: Alignment.topCenter, stops: [0, .4, .7], colors: [C.bg, Color(0x660A0A0C), C.clear]),
+              begin: Alignment.bottomCenter,
+              end: Alignment.topCenter,
+              stops: phone ? const [0, .3, .62] : const [0, .4, .7],
+              colors: [C.bg, Color(phone ? 0xB30A0A0C : 0x660A0A0C), C.clear]),
         ),
       ),
     ]);

@@ -11,6 +11,8 @@ import 'package:absolute_cinema/data/store.dart';
 import 'package:absolute_cinema/data/xtream_client.dart';
 import 'package:absolute_cinema/state/app_state.dart';
 import 'package:absolute_cinema/ui/account_page.dart';
+import 'package:absolute_cinema/ui/live_page.dart';
+import 'package:absolute_cinema/ui/phone.dart';
 import 'package:absolute_cinema/ui/pick_dialog.dart';
 import 'package:absolute_cinema/ui/player_host.dart';
 import 'package:absolute_cinema/ui/login_page.dart';
@@ -25,6 +27,7 @@ import 'package:absolute_cinema/ui/widgets.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/foundation.dart' show SynchronousFuture;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -160,9 +163,12 @@ _SampleState sample() {
   return s;
 }
 
-Future<void> shoot(WidgetTester tester, String name, Widget page, {double height = 900, double width = 1440, Finder? over, void Function(AppState)? before}) async {
-  tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = Size(width, height);
+Future<void> shoot(WidgetTester tester, String name, Widget page, {double height = 900, double width = 1440, Finder? over, void Function(AppState)? before, FakeViewPadding? pad, bool dense = false}) async {
+  const dots = 1.0;
+  debugDisableShadows = false;
+  tester.view.devicePixelRatio = dots;
+  tester.view.physicalSize = Size(width * dots, height * dots);
+  if (pad != null) tester.view.padding = FakeViewPadding(left: pad.left * dots, top: pad.top * dots, right: pad.right * dots, bottom: pad.bottom * dots);
   addTearDown(tester.view.reset);
   final s = sample();
   before?.call(s);
@@ -192,10 +198,28 @@ Future<void> shoot(WidgetTester tester, String name, Widget page, {double height
   }
   await tester.pump(const Duration(milliseconds: 700));
   final broken = tester.takeException();
-  await expectLater(find.byType(MaterialApp), matchesGoldenFile('images/$name.png'));
+  if (dense) {
+    // Sharp enough to be looked at on a real phone.
+    final page = tester.renderObject<RenderRepaintBoundary>(find.ancestor(of: find.byType(MaterialApp), matching: find.byType(RepaintBoundary)).first);
+    final picture = await tester.runAsync(() => page.toImage(pixelRatio: 3));
+    await expectLater(picture, matchesGoldenFile('images/$name.png'));
+  } else {
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('images/$name.png'));
+  }
+  debugDisableShadows = true;
   await tester.pumpWidget(const SizedBox());
   await tester.pump(const Duration(seconds: 1));
   expect(broken, isNull, reason: name);
+}
+
+/// The same page as an iPhone shows it, with the room its clock and home line take.
+Future<void> phone(WidgetTester tester, String name, Widget page, {double? height, bool lying = false, void Function(AppState)? before}) async {
+  Phone.pretend = true;
+  addTearDown(() => Phone.pretend = false);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPadding);
+  await shoot(tester, 'phone_$name', MediaQuery.withClampedTextScaling(child: page), pad: lying ? const FakeViewPadding(left: 47, right: 47, bottom: 21) : const FakeViewPadding(top: 47, bottom: 34),
+      width: lying ? 844 : 390, height: height ?? (lying ? 390 : 844), dense: true, before: before);
 }
 
 void main() {
@@ -245,10 +269,33 @@ void main() {
   testWidgets('movie page', (t) => shoot(t, 'movie', TitlePage(title: sample().movies.titles.first), height: 1300));
   testWidgets('series page', (t) => shoot(t, 'series', TitlePage(title: sample().series.titles[1]), height: 1500));
   testWidgets('pick for me', (t) => shoot(t, 'pick', const Scaffold(body: Dialog(backgroundColor: C.panel, child: PickForMe()))));
-  testWidgets('player', (t) => shoot(
-      t,
-      'player',
-      Scaffold(
+  testWidgets('player', (t) => shoot(t, 'player', _player));
+
+  testWidgets('phone, home', (t) => phone(t, 'home', const Shell()));
+  testWidgets('phone, home, whole page', (t) => phone(t, 'home_long', const Shell(), height: 3300));
+  testWidgets('phone, movies', (t) => phone(t, 'movies', const Shell(start: Section.movies)));
+  testWidgets('phone, live', (t) => phone(t, 'live', const Shell(start: Section.live)));
+  testWidgets('phone, live picture', (t) => phone(t, 'live_frame', Scaffold(body: Padding(
+      padding: const EdgeInsets.only(top: 50),
+      child: LiveFrame(name: 'رياضة 1', picture: CustomPaint(painter: _Scene('live')), onEnlarge: () {}, onClose: () {}))), height: 330));
+  testWidgets('phone, movie', (t) => phone(t, 'movie', TitlePage(title: sample().movies.titles.first), height: 1500));
+  testWidgets('phone, series', (t) => phone(t, 'series', TitlePage(title: sample().series.titles[1]), height: 1700));
+  testWidgets('phone, person', (t) => phone(t, 'person', const PersonPage(person: Person('مخرج تجريبي', id: 99))));
+  testWidgets('phone, settings', (t) => phone(t, 'settings', const Shell(start: Section.settings)));
+  testWidgets('phone, playback settings', (t) => phone(t, 'settings_playback', const Scaffold(body: SettingsPage(start: SettingsTab.playback, open: true))));
+  testWidgets('phone, account', (t) => phone(t, 'account', const Scaffold(body: SettingsPage(open: true)), before: (s) => s.cloud.pose(
+      Session(access: '', refresh: '', until: DateTime(2100), user: 'x', email: 'name@example.com'),
+      [Device(id: '1', name: 'iPhone', platform: 'ios', seen: DateTime.now()), Device(id: '2', name: 'HBN-PC', platform: 'windows', seen: DateTime.now().subtract(const Duration(hours: 3)))],
+      {s.source})));
+  testWidgets('phone, search', (t) => phone(t, 'search', const Stack(children: [
+        Shell(), Positioned.fill(child: ColoredBox(color: Color(0xB3000000))), SearchPanel(start: 'سوق'),
+      ])));
+  testWidgets('phone, first subscription', (t) => phone(t, 'login', const LoginPage()));
+  testWidgets('phone, code', (t) => phone(t, 'code', const AccountPage(step: AccountStep.code, email: 'name@example.com')));
+  testWidgets('phone, player', (t) => phone(t, 'player', _player, lying: true));
+}
+
+final _player = Scaffold(
         body: Stack(fit: StackFit.expand, children: [
           CustomPaint(painter: _Scene('film')),
           VodChrome(
@@ -261,6 +308,4 @@ void main() {
                 BarIcon(i, '', () {}),
             ],
           ),
-        ]),
-      )));
-}
+        ]));

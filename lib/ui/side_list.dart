@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
 import '../data/models.dart' as m;
-import 'widgets.dart' show pagePad;
+import 'phone.dart';
 
 /// A page with its categories down the side, or along the top on a narrow window.
 class SideLayout extends StatelessWidget {
@@ -20,12 +20,12 @@ class SideLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 92),
+        padding: EdgeInsets.only(top: Phone.of(context) ? topOf(context) + 58 : 92),
         child: LayoutBuilder(builder: (context, box) {
           if (box.maxWidth < 860) {
             return Column(children: [
-              SizedBox(height: 56, child: _list(Axis.horizontal)),
-              const SizedBox(height: 10),
+              SizedBox(height: Phone.of(context) ? 46 : 56, child: _list(Axis.horizontal)),
+              SizedBox(height: Phone.of(context) ? 6 : 10),
               Expanded(child: child),
             ]);
           }
@@ -34,7 +34,7 @@ class SideLayout extends StatelessWidget {
               width: 300,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(pagePad, 0, 0, 14),
+                  padding: EdgeInsetsDirectional.fromSTEB(padOf(context), 0, 0, 14),
                   child: Text(title, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
                 ),
                 Expanded(child: _list(Axis.vertical)),
@@ -51,7 +51,7 @@ class SideLayout extends StatelessWidget {
       scrollDirection: axis,
       padding: down
           ? const EdgeInsetsDirectional.fromSTEB(34, 0, 8, 24)
-          : const EdgeInsets.symmetric(horizontal: 20),
+          : const EdgeInsets.symmetric(horizontal: 14),
       itemCount: items.length,
       itemBuilder: (context, i) {
         final on = items[i].id == selected;

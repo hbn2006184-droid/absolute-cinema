@@ -11,6 +11,7 @@ import 'account_page.dart';
 import 'logo.dart';
 import 'notice.dart';
 import 'open.dart' show push;
+import 'phone.dart';
 import 'widgets.dart';
 
 /// Adds a subscription: the first one, or one more from the settings.
@@ -149,7 +150,7 @@ class _LoginPageState extends State<LoginPage> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 520),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                const Center(child: Logo(width: 104)),
+                Center(child: Logo(width: Phone.of(context) ? 76 : 104)),
                 const SizedBox(height: 18),
                 const Text(appName,
                     textAlign: TextAlign.center,
@@ -157,7 +158,7 @@ class _LoginPageState extends State<LoginPage> {
                     style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 28),
                 Text(widget.another ? 'ضيف اشتراك ثاني' : 'ضيف اشتراكك',
-                    textAlign: TextAlign.center, style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w700)),
+                    textAlign: TextAlign.center, style: TextStyle(fontSize: Phone.of(context) ? 26 : 32, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 8),
                 const Text('اكتب معلومات Xtream اللي وصلتك من صاحب الاشتراك',
                     textAlign: TextAlign.center, style: TextStyle(color: C.muted, fontSize: 16)),
@@ -166,11 +167,16 @@ class _LoginPageState extends State<LoginPage> {
                     hint: 'http://example.com:8080',
                     bad: _problem == XtreamProblem.badAddress || _problem == XtreamProblem.unreachable),
                 const SizedBox(height: 20),
-                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Expanded(child: _field('اسم المستخدم', _user, bad: login)),
-                  const SizedBox(width: 16),
-                  Expanded(child: _field('كلمة السر', _pass, secret: true, bad: login)),
-                ]),
+                if (Phone.of(context)) ...[
+                  _field('اسم المستخدم', _user, bad: login),
+                  const SizedBox(height: 18),
+                  _field('كلمة السر', _pass, secret: true, bad: login),
+                ] else
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(child: _field('اسم المستخدم', _user, bad: login)),
+                    const SizedBox(width: 16),
+                    Expanded(child: _field('كلمة السر', _pass, secret: true, bad: login)),
+                  ]),
                 if (_error != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 16),
@@ -212,8 +218,8 @@ class _LoginPageState extends State<LoginPage> {
         if (UpdateNotice.due(AppScope.of(context))) const UpdateNotice(),
         if (widget.another)
           PositionedDirectional(
-              top: 22,
-              start: 26,
+              top: Phone.of(context) ? topOf(context) + 6 : 22,
+              start: Phone.of(context) ? 12 : 26,
               child: RoundButton(Icons.arrow_back, 'رجوع', () => unawaited(Navigator.of(context).maybePop()),
                   color: C.raised)),
       ]),

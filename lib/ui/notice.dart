@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
 import '../state/app_state.dart';
+import 'phone.dart';
 import 'widgets.dart';
 import 'window.dart';
 
@@ -14,7 +15,7 @@ class Notice extends StatelessWidget {
   final List<Widget> actions;
   @override
   Widget build(BuildContext context) => Positioned(
-        bottom: 20,
+        bottom: 20 + tabsOf(context),
         left: 0,
         right: 0,
         child: Center(

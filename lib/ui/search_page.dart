@@ -7,6 +7,7 @@ import '../data/models.dart';
 import '../state/app_state.dart';
 import 'motion.dart';
 import 'open.dart';
+import 'phone.dart';
 import 'widgets.dart';
 
 /// Opens the search box over whatever page the viewer is on.
@@ -223,7 +224,9 @@ class _SearchPanelState extends State<SearchPanel> {
     return Align(
       alignment: Alignment.topCenter,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 84, 20, 40),
+        padding: Phone.of(context)
+            ? EdgeInsets.fromLTRB(10, topOf(context) + 6, 10, 10 + MediaQuery.viewInsetsOf(context).bottom)
+            : const EdgeInsets.fromLTRB(20, 84, 20, 40),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),
           child: Material(
@@ -239,7 +242,7 @@ class _SearchPanelState extends State<SearchPanel> {
                 TextField(
                   controller: _text,
                   autofocus: true,
-                  style: const TextStyle(fontSize: 19),
+                  style: TextStyle(fontSize: Phone.of(context) ? 17 : 19),
                   onChanged: (v) {
                     _typing?.cancel();
                     _typing = Timer(const Duration(milliseconds: 220), () => _run(v));

@@ -9,6 +9,7 @@ import 'home_page.dart' show BackPicture, TitleName;
 import 'logo.dart';
 import 'motion.dart';
 import 'open.dart';
+import 'phone.dart';
 import 'seen_menu.dart';
 import 'trailer.dart';
 import 'widgets.dart';
@@ -31,10 +32,10 @@ class _TitlePageState extends State<TitlePage> {
       body: FutureBuilder<Details>(
         future: s.details(_t),
         builder: (context, snap) => Stack(children: [
-          ListView(padding: const EdgeInsets.only(bottom: 40), children: _body(context, s, snap.data)),
+          ListView(padding: const EdgeInsets.only(bottom: 40), children: Phone.of(context) ? _phone(context, s, snap.data) : _body(context, s, snap.data)),
           PositionedDirectional(
-              top: 22,
-              start: 26,
+              top: Phone.of(context) ? topOf(context) + 6 : 22,
+              start: Phone.of(context) ? 12 : 26,
               child: RoundButton(Icons.arrow_back, 'رجوع', () => unawaited(Navigator.of(context).maybePop()))),
         ]),
       ),
@@ -44,10 +45,8 @@ class _TitlePageState extends State<TitlePage> {
   List<Widget> _body(BuildContext context, AppState s, Details? got) {
     final d = got ?? const Details();
     final versions = s.versions(_t);
-    final movie = _t.kind == TitleKind.movie;
     final similar = got == null ? const <Title>[] : s.similarTo(_t, d);
     final people = [...d.crew, ...d.cast.where((c) => !d.crew.any((m) => m.name == c.name))];
-    final w = posterWidth(context);
     final screen = MediaQuery.sizeOf(context);
     return [
       ConstrainedBox(
@@ -55,7 +54,7 @@ class _TitlePageState extends State<TitlePage> {
         child: Stack(children: [
           Positioned.fill(child: BackPicture(title: _t, details: d)),
           Padding(
-            padding: const EdgeInsets.fromLTRB(pagePad, 120, pagePad, 30),
+            padding: EdgeInsets.fromLTRB(padOf(context), 120, padOf(context), 30),
             child: Align(
               alignment: AlignmentDirectional.bottomStart,
               child: ConstrainedBox(
@@ -100,11 +99,20 @@ class _TitlePageState extends State<TitlePage> {
       ),
       const SizedBox(height: 10),
       if (d.episodes.isNotEmpty) ..._episodes(context, s, d),
+      ..._rest(context, s, d, got, people, similar),
+    ];
+  }
+
+  /// Cast and similar titles, the same on every screen.
+  List<Widget> _rest(BuildContext context, AppState s, Details d, Details? got, List<Person> people, List<Title> similar) {
+    final movie = _t.kind == TitleKind.movie;
+    final w = posterWidth(context);
+    return [
       if (people.isNotEmpty)
         Shelf(
           title: 'طاقم العمل',
-          height: 188,
-          itemWidth: 124,
+          height: peopleSize(context).height,
+          itemWidth: peopleSize(context).width,
           count: people.length,
           item: (_, i) => PersonCard(people[i]),
         ),
@@ -118,7 +126,7 @@ class _TitlePageState extends State<TitlePage> {
         ),
       if (_t.available && s.tmdb != null && got != null)
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: pagePad - 12),
+          padding: EdgeInsets.symmetric(horizontal: padOf(context) - 12),
           child: Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton(
@@ -130,7 +138,8 @@ class _TitlePageState extends State<TitlePage> {
     ];
   }
 
-  Widget _buttons(BuildContext context, AppState s, Details d) {
+  /// What the main button says and does.
+  (String, VoidCallback?) _main(BuildContext context, AppState s, Details d) {
     final p = s.lastProgress(_t);
     final going = p != null && (p.resumable || p.upNext);
     final movie = _t.kind == TitleKind.movie;
@@ -147,10 +156,7 @@ class _TitlePageState extends State<TitlePage> {
       playEpisode(context, _t, d.episodes, next < 0 ? 0 : next);
     }
 
-    return Wrap(spacing: 14, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
-      if (_t.available) ...[
-        Btn(
-            going
+    final label = going
                 ? 'كمّل، ${timeLeft(p)}'
                 : movie
                     ? (watched.all ? 'شوفه مرة ثانية' : 'شوف هسه')
@@ -158,10 +164,19 @@ class _TitlePageState extends State<TitlePage> {
                         ? 'ابدي من أول حلقة'
                         : watched.all
                             ? 'من البداية'
-                            : 'الحلقة التالية',
-            !movie && d.episodes.isEmpty ? null : play,
-            icon: Icons.play_arrow_rounded,
-            height: 56),
+                            : 'الحلقة التالية';
+    return (label, !movie && d.episodes.isEmpty ? null : play);
+  }
+
+  Widget _buttons(BuildContext context, AppState s, Details d) {
+    final p = s.lastProgress(_t);
+    final going = p != null && (p.resumable || p.upNext);
+    final movie = _t.kind == TitleKind.movie;
+    final watched = s.watchedOf(_t);
+    final (label, play) = _main(context, s, d);
+    return Wrap(spacing: 14, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      if (_t.available) ...[
+        Btn(label, play, icon: Icons.play_arrow_rounded, height: 56),
         if (going && p.resumable && movie)
           Btn('من البداية', () => playMovie(context, _t, fromStart: true), tone: Tone.quiet, height: 56),
       ] else
@@ -184,15 +199,148 @@ class _TitlePageState extends State<TitlePage> {
     ]);
   }
 
+  bool _whole = false;
+
+  List<Widget> _phone(BuildContext context, AppState s, Details? got) {
+    final d = got ?? const Details();
+    final movie = _t.kind == TitleKind.movie;
+    final versions = s.versions(_t);
+    final similar = got == null ? const <Title>[] : s.similarTo(_t, d);
+    final people = [...d.crew, ...d.cast.where((c) => !d.crew.any((m) => m.name == c.name))];
+    final p = s.lastProgress(_t);
+    final watched = s.watchedOf(_t);
+    final (label, play) = _main(context, s, d);
+    final side = padOf(context);
+    Widget small(IconData icon, String text, VoidCallback on, {bool lit = false}) => Expanded(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: on,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(children: [
+                Icon(icon, size: 26, color: lit ? C.bright : C.text),
+                const SizedBox(height: 5),
+                Text(text, maxLines: 1, style: TextStyle(fontSize: 12, color: lit ? C.redText : C.muted)),
+              ]),
+            ),
+          ),
+        );
+    return [
+      SizedBox(
+        height: (MediaQuery.sizeOf(context).height * .5).clamp(320.0, 480.0),
+        child: Stack(fit: StackFit.expand, children: [
+          BackPicture(title: _t, details: d),
+          Positioned(left: 24, right: 24, bottom: 6, child: Center(child: TitleName(title: _t, details: d))),
+        ]),
+      ),
+      Padding(
+        padding: EdgeInsets.fromLTRB(side, 8, side, 0),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Center(child: TitleFacts(title: _t, details: d)),
+          const SizedBox(height: 16),
+          if (_t.available) ...[
+            Btn(label, play, icon: Icons.play_arrow_rounded, height: 52, wide: true),
+            if (p != null && p.resumable && movie) ...[
+              const SizedBox(height: 8),
+              Btn('من البداية', () => playMovie(context, _t, fromStart: true), tone: Tone.quiet, height: 46, wide: true),
+            ],
+          ] else
+            const Text('هذا العنوان مو موجود باشتراكك',
+                textAlign: TextAlign.center, style: TextStyle(color: C.muted, fontSize: 15)),
+          const SizedBox(height: 8),
+          Row(children: [
+            if (_t.available) ...[
+              small(s.inMyList(_t) ? Icons.playlist_add_check_rounded : Icons.add_rounded, 'قائمتي', () => s.toggleMyList(_t),
+                  lit: s.inMyList(_t)),
+              small(watched.all ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded, 'شفته',
+                  () => unawaited(s.setSeen(_t, !watched.all)),
+                  lit: watched.all),
+            ],
+            if (d.trailer.isNotEmpty)
+              small(Icons.smart_display_outlined, 'التريلر', () => unawaited(showTrailer(context, d.trailer))),
+            if (_t.available && movie && s.letterboxd.me != null)
+              if (d.tmdbId case final id?) small(Icons.star_outline_rounded, 'قيّمه', () => rateFilm(id)),
+          ]),
+          const SizedBox(height: 8),
+          if (got == null) const Center(child: Loading(width: 44)),
+          if (d.plot.isNotEmpty)
+            GestureDetector(
+              onTap: () => setState(() => _whole = !_whole),
+              child: Text(d.plot,
+                  maxLines: _whole ? null : 4,
+                  overflow: _whole ? null : TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 15, height: 1.8)),
+            ),
+          if (s.letterboxd.about(_t, d) case final rated when rated.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Ratings(rated),
+          ],
+          if (versions.length > 1) ...[
+            const SizedBox(height: 20),
+            Text('النسخة', style: headingOf(context)),
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final v in versions)
+                Choice(v.rawName, on: v.id == _t.id, onTap: () => setState(() {
+                      _t = v;
+                      _season = null;
+                    })),
+            ]),
+          ],
+          const SizedBox(height: 22),
+        ]),
+      ),
+      if (d.episodes.isNotEmpty) ..._phoneEpisodes(context, s, d),
+      ..._rest(context, s, d, got, people, similar),
+    ];
+  }
+
+  /// Episodes run down the page on a phone, one under the other.
+  List<Widget> _phoneEpisodes(BuildContext context, AppState s, Details d) {
+    final seasons = d.seasons;
+    final season = _season ?? _firstSeason(s, d);
+    final list = d.episodes.where((e) => e.season == season).toList();
+    final seen = list.where((e) => s.episodeSeen(_t, e)).length;
+    final all = seen == list.length;
+    final side = padOf(context);
+    String name(int n) => n == 0 ? 'حلقات خاصة' : 'الموسم $n';
+    return [
+      Padding(
+        padding: EdgeInsets.symmetric(horizontal: side),
+        child: Row(children: [
+          if (seasons.length > 1)
+            DropPill<int>(
+                name: '',
+                value: season,
+                options: {for (final n in seasons) n: name(n)},
+                onPick: (n) => setState(() => _season = n))
+          else
+            Text('الحلقات', style: headingOf(context)),
+          const SizedBox(width: 12),
+          Expanded(
+              child: Text(seen == 0 ? '${list.length} حلقة' : 'شفت $seen من ${list.length}',
+                  style: const TextStyle(color: C.muted, fontSize: 14))),
+          IconButton(
+              tooltip: all ? 'ما شفت هذا الموسم' : 'شفت الموسم كله',
+              onPressed: () => s.setEpisodesSeen(_t, d.episodes, list, !all),
+              icon: Icon(Icons.done_all_rounded, color: all ? C.bright : C.muted)),
+        ]),
+      ),
+      const SizedBox(height: 6),
+      for (final e in list) _EpisodeRow(title: _t, all: d.episodes, episode: e, poster: d.backdrop),
+      const SizedBox(height: 22),
+    ];
+  }
+
+  int _firstSeason(AppState s, Details d) {
+    final last = s.lastProgress(_t);
+    if (last != null && d.seasons.contains(last.season)) return last.season;
+    return d.episodes.where((e) => !s.episodeSeen(_t, e)).firstOrNull?.season ?? d.seasons.first;
+  }
+
   List<Widget> _episodes(BuildContext context, AppState s, Details d) {
     final seasons = d.seasons;
-    final last = s.lastProgress(_t);
-    int start() {
-      if (last != null && seasons.contains(last.season)) return last.season;
-      return d.episodes.where((e) => !s.episodeSeen(_t, e)).firstOrNull?.season ?? seasons.first;
-    }
-
-    final season = _season ?? start();
+    final season = _season ?? _firstSeason(s, d);
     final list = d.episodes.where((e) => e.season == season).toList();
     final seen = list.where((e) => s.episodeSeen(_t, e)).length;
     final all = seen == list.length;
@@ -201,7 +349,7 @@ class _TitlePageState extends State<TitlePage> {
     return [
       if (seasons.length > 1)
         Padding(
-          padding: const EdgeInsets.fromLTRB(pagePad, 0, pagePad, 16),
+          padding: EdgeInsets.fromLTRB(padOf(context), 0, padOf(context), 16),
           child: Wrap(spacing: 10, runSpacing: 10, children: [
             for (final n in seasons)
               Choice(n == 0 ? 'حلقات خاصة' : 'الموسم $n',
@@ -287,6 +435,68 @@ class _EpisodeCard extends StatelessWidget {
             style: const TextStyle(color: C.muted, fontSize: 14, height: 1.5)),
       ],
     ]);
+  }
+}
+
+class _EpisodeRow extends StatelessWidget {
+  const _EpisodeRow({required this.title, required this.all, required this.episode, required this.poster});
+  final Title title;
+  final List<Episode> all;
+  final Episode episode;
+  final String poster;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final e = episode;
+    final seen = s.episodeSeen(title, e);
+    final p = s.progressOf(TitleKind.series, e.id);
+    return InkWell(
+      onTap: () => playEpisode(context, title, all, all.indexOf(e)),
+      onLongPress: () {
+        final box = context.findRenderObject()! as RenderBox;
+        unawaited(showEpisodeMenu(context, title, all, e, box.localToGlobal(box.size.center(Offset.zero))));
+      },
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: padOf(context), vertical: 8),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: SizedBox(
+              width: 132,
+              height: 75,
+              child: Stack(fit: StackFit.expand, children: [
+                Art(e.image.isNotEmpty ? e.image : poster, cacheWidth: 400),
+                if (seen) const ColoredBox(color: Color(0x800A0A0C)),
+                if (seen)
+                  const PositionedDirectional(top: 5, start: 5, child: SeenMark(size: 20))
+                else
+                  const Center(child: Icon(Icons.play_circle_fill_rounded, size: 32, color: Color(0xE6FFFFFF))),
+                if (p != null && p.resumable)
+                  Align(
+                      alignment: Alignment.bottomCenter,
+                      child: LinearProgressIndicator(
+                          value: p.fraction, minHeight: 4, backgroundColor: const Color(0x99000000))),
+              ]),
+            ),
+          ),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${e.number}. ${e.title.isEmpty ? 'الحلقة ${e.number}' : e.title}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+              if (e.plot.isNotEmpty)
+                Text(e.plot,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13, height: 1.6, color: C.muted)),
+            ]),
+          ),
+        ]),
+      ),
+    );
   }
 }
 

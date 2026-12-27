@@ -10,6 +10,7 @@ import '../state/playback.dart';
 import '../state/prefs.dart';
 import 'logo.dart';
 import 'open.dart';
+import 'phone.dart';
 import 'side_list.dart';
 import 'widgets.dart';
 
@@ -55,6 +56,12 @@ class _LivePageState extends State<LivePage> {
     }
   }
 
+  void _stop() {
+    final play = _play;
+    setState(() => _play = null);
+    play?.dispose();
+  }
+
   Future<void> _enlarge(List<ChannelGroup> list, int i) async {
     await openChannel(context, list, i, playing: _play);
     if (mounted) setState(() {});
@@ -75,6 +82,12 @@ class _LivePageState extends State<LivePage> {
       ],
       onSelect: s.selectCategory,
       child: LayoutBuilder(builder: (context, box) {
+        if (Phone.of(context)) {
+          return Column(children: [
+            if (_play case final p?) _Above(play: p, list: list, onEnlarge: _enlarge, onClose: _stop),
+            Expanded(child: _channels(s, list, beside: true)),
+          ]);
+        }
         final beside = box.maxWidth >= 860;
         return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Expanded(child: _channels(s, list, beside: beside)),
@@ -90,12 +103,17 @@ class _LivePageState extends State<LivePage> {
 
   Widget _channels(AppState s, List<ChannelGroup> list, {required bool beside}) => Column(children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(28, 0, 28, 12),
+          padding: Phone.of(context)
+              ? EdgeInsets.fromLTRB(padOf(context), 4, padOf(context), 8)
+              : const EdgeInsets.fromLTRB(28, 0, 28, 12),
           child: Row(children: [
-            Choice('قائمة', on: !_table, onTap: () => setState(() => _table = false)),
-            const SizedBox(width: 8),
-            Choice('جدول البرامج', on: _table, onTap: () => setState(() => _table = true)),
-            const SizedBox(width: 16),
+            // The timetable needs a wide screen; on a phone each channel already says what is on.
+            if (!Phone.of(context)) ...[
+              Choice('قائمة', on: !_table, onTap: () => setState(() => _table = false)),
+              const SizedBox(width: 8),
+              Choice('جدول البرامج', on: _table, onTap: () => setState(() => _table = true)),
+              const SizedBox(width: 16),
+            ],
             Expanded(
               child: TextField(
                 onChanged: _onSearch,
@@ -127,8 +145,10 @@ class _LivePageState extends State<LivePage> {
           final on = (_play?.opened ?? false) ? _play!.group.key : null;
           return ListView.builder(
             key: ValueKey((s.category, _table)),
-            padding: const EdgeInsets.fromLTRB(28, 6, 28, 32),
-            itemExtent: 84,
+            padding: Phone.of(context)
+                ? EdgeInsets.fromLTRB(padOf(context), 2, padOf(context), 24 + tabsOf(context))
+                : const EdgeInsets.fromLTRB(28, 6, 28, 32),
+            itemExtent: Phone.of(context) ? 74 : 84,
             itemCount: list.length,
             itemBuilder: (context, i) => _ChannelRow(
               key: ValueKey(list[i].key),
@@ -205,7 +225,7 @@ class _ChannelRow extends StatelessWidget {
       Text(group.name,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
       const SizedBox(height: 3),
       if (now == null)
         Text(group.variants.map((v) => v.quality.label).toSet().join('  '), style: TextStyle(fontSize: 13, color: soft))
@@ -264,7 +284,7 @@ class _Beside extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = play;
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(4, 0, pagePad, 32),
+      padding: EdgeInsetsDirectional.fromSTEB(4, 0, padOf(context), 32),
       child: p == null
           ? Column(children: [
               AspectRatio(
@@ -347,4 +367,68 @@ class _Beside extends StatelessWidget {
       ),
     ]);
   }
+}
+
+/// The channel playing above the list on a phone. A tap turns it full screen.
+class _Above extends StatelessWidget {
+  const _Above({required this.play, required this.list, required this.onEnlarge, required this.onClose});
+  final Playback play;
+  final List<ChannelGroup> list;
+  final Future<void> Function(List<ChannelGroup>, int) onEnlarge;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: play,
+        builder: (context, _) {
+          if (!play.opened) return const SizedBox.shrink();
+          final g = play.group;
+          final at = list.indexWhere((x) => x.key == g.key);
+          return LiveFrame(
+            name: g.name,
+            onEnlarge: () => unawaited(at < 0 ? onEnlarge([g], 0) : onEnlarge(list, at)),
+            onClose: onClose,
+            picture: switch (play.status) {
+              PlaybackStatus.failed => const Center(child: Text('القناة ما تشتغل هسه')),
+              _ => Stack(fit: StackFit.expand, children: [
+                  Video(controller: play.video, controls: null),
+                  if (play.status != PlaybackStatus.playing) const Center(child: Loading(width: 48)),
+                ]),
+            },
+          );
+        },
+      );
+}
+
+/// The frame around the small live picture. Holds no player, so it can be drawn on its own.
+class LiveFrame extends StatelessWidget {
+  const LiveFrame({super.key, required this.name, required this.picture, required this.onEnlarge, required this.onClose});
+  final String name;
+  final Widget picture;
+  final VoidCallback onEnlarge, onClose;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.fromLTRB(padOf(context), 2, padOf(context), 8),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: ColoredBox(
+            color: C.panel,
+            child: Column(children: [
+              GestureDetector(
+                  onTap: onEnlarge,
+                  child: AspectRatio(aspectRatio: 16 / 9, child: ColoredBox(color: Colors.black, child: picture))),
+              Row(children: [
+                const SizedBox(width: 14),
+                Tag.text('مباشر'),
+                const SizedBox(width: 10),
+                Expanded(
+                    child: Text(name,
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
+                IconButton(tooltip: 'ملء الشاشة', onPressed: onEnlarge, icon: const Icon(Icons.fullscreen_rounded)),
+                IconButton(tooltip: 'إغلاق', onPressed: onClose, icon: const Icon(Icons.close_rounded)),
+              ]),
+            ]),
+          ),
+        ),
+      );
 }

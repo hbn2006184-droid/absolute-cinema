@@ -14,6 +14,7 @@ import 'live_page.dart';
 import 'logo.dart';
 import 'motion.dart';
 import 'notice.dart';
+import 'phone.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
 import 'widgets.dart';
@@ -82,12 +83,18 @@ class _ShellState extends State<Shell> {
                     Section.movies => const BrowsePage(kind: TitleKind.movie),
                     Section.series => const BrowsePage(kind: TitleKind.series),
                     Section.live => const LivePage(),
-                    Section.settings => SettingsPage(start: widget.settings),
+                    Section.settings => SettingsPage(start: widget.settings, onBack: () => _go(Section.home)),
                   },
                 ),
               ),
             ),
-            Positioned(top: 0, left: 0, right: 0, child: _TopBar(at: _at, onGo: _go)),
+            if (!Phone.of(context))
+              Positioned(top: 0, left: 0, right: 0, child: _TopBar(at: _at, onGo: _go))
+            else ...[
+              if (_at != Section.settings)
+                Positioned(top: 0, left: 0, right: 0, child: _PhoneTop(at: _at, onSettings: () => _go(Section.settings))),
+              Positioned(bottom: 0, left: 0, right: 0, child: _PhoneTabs(at: _at, onGo: _go)),
+            ],
             if (s.refreshing)
               const Positioned(top: 0, left: 0, right: 0, child: LinearProgressIndicator(minHeight: 2)),
             if (_at != Section.settings && UpdateNotice.due(s))
@@ -107,6 +114,79 @@ String expiryText(int days) => switch (days) {
       <= 10 => 'باقي $days أيام على انتهاء اشتراكك',
       _ => 'باقي $days يوم على انتهاء اشتراكك',
     };
+
+/// The phone's top line: where you are, search, and the settings.
+class _PhoneTop extends StatelessWidget {
+  const _PhoneTop({required this.at, required this.onSettings});
+  final Section at;
+  final VoidCallback onSettings;
+  @override
+  Widget build(BuildContext context) {
+    final home = at == Section.home;
+    final tone = home ? C.glass : const Color(0xFF232327);
+    return Container(
+      decoration: BoxDecoration(
+          color: home ? null : C.bg,
+          gradient: home
+              ? const LinearGradient(
+                  begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xCC0A0A0C), C.clear])
+              : null),
+      padding: EdgeInsets.fromLTRB(padOf(context), topOf(context) + 6, padOf(context), 8),
+      child: SizedBox(
+        height: 44,
+        child: Row(children: [
+          if (home)
+            const Logo(width: 36)
+          else
+            Text(at.label, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+          const Spacer(),
+          RoundButton(Icons.search_rounded, 'بحث', () => unawaited(openSearch(context)), color: tone, size: 42),
+          const SizedBox(width: 10),
+          RoundButton(Section.settings.icon, Section.settings.label, onSettings, color: tone, size: 42),
+        ]),
+      ),
+    );
+  }
+}
+
+class _PhoneTabs extends StatelessWidget {
+  const _PhoneTabs({required this.at, required this.onGo});
+  final Section at;
+  final void Function(Section) onGo;
+  @override
+  Widget build(BuildContext context) => Container(
+        height: tabsOf(context),
+        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+        decoration: const BoxDecoration(color: Color(0xF50F0F12), border: Border(top: BorderSide(color: Color(0xFF232327)))),
+        child: Row(children: [
+          for (final x in Section.tabs)
+            Expanded(
+              child: Semantics(
+                selected: x == at,
+                button: true,
+                child: InkResponse(
+                  onTap: () => onGo(x),
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    AnimatedContainer(
+                      duration: motion(context, 160),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
+                      decoration: BoxDecoration(
+                          color: x == at ? C.red : Colors.transparent, borderRadius: BorderRadius.circular(16)),
+                      child: Icon(x.icon, size: 22, color: x == at ? Colors.white : C.muted),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(x.label,
+                        style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: x == at ? FontWeight.w700 : FontWeight.w500,
+                            color: x == at ? C.text : C.muted)),
+                  ]),
+                ),
+              ),
+            ),
+        ]),
+      );
+}
 
 class _TopBar extends StatelessWidget {
   const _TopBar({required this.at, required this.onGo});
@@ -146,7 +226,7 @@ class _TopBar extends StatelessWidget {
           decoration: const BoxDecoration(
               gradient: LinearGradient(
                   begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xE60A0A0C), C.clear])),
-          padding: const EdgeInsets.fromLTRB(pagePad, 16, pagePad, 16),
+          padding: EdgeInsets.fromLTRB(padOf(context), 16, padOf(context), 16),
           child: Row(children: [
             Expanded(
               child: Align(

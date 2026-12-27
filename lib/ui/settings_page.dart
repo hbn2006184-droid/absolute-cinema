@@ -19,6 +19,7 @@ import 'login_page.dart';
 import 'logo.dart';
 import 'motion.dart';
 import 'open.dart';
+import 'phone.dart';
 import 'player_host.dart' show subtitleStyle;
 import 'widgets.dart';
 import 'window.dart';
@@ -55,7 +56,11 @@ class _Group {
 }
 
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key, this.start = SettingsTab.account});
+  const SettingsPage({super.key, this.start = SettingsTab.account, this.open = false, this.onBack});
+
+  /// On a phone: starts inside [start] instead of at the list of sections.
+  final bool open;
+  final VoidCallback? onBack;
   final SettingsTab start;
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -63,6 +68,7 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   late SettingsTab _tab = widget.start;
+  late bool _inside = widget.open;
   String _find = '';
   Health? _health;
   bool _checking = false;
@@ -647,20 +653,20 @@ class _SettingsPageState extends State<SettingsPage> {
                   if (i > 0 || g.top != null) const Divider(height: 1, thickness: 1, color: C.raised),
                   Container(
                     constraints: const BoxConstraints(minHeight: 70),
-                    padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+                    padding: EdgeInsets.symmetric(horizontal: Phone.of(context) ? 16 : 22, vertical: 12),
                     child: Row(children: [
                       Expanded(
                         child: Column(
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(r.title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w500)),
+                              Text(r.title, style: TextStyle(fontSize: Phone.of(context) ? 15 : 17, fontWeight: FontWeight.w500)),
                               if (r.note.isNotEmpty)
-                                Text(r.note, style: const TextStyle(fontSize: 14, height: 1.7, color: C.muted)),
+                                Text(r.note, style: TextStyle(fontSize: Phone.of(context) ? 13 : 14, height: 1.7, color: C.muted)),
                             ]),
                       ),
-                      const SizedBox(width: 24),
-                      Flexible(child: Align(alignment: AlignmentDirectional.centerEnd, child: r.control)),
+                      SizedBox(width: Phone.of(context) ? 12 : 24),
+                      Flexible(flex: Phone.of(context) ? 0 : 1, child: Align(alignment: AlignmentDirectional.centerEnd, child: r.control)),
                     ]),
                   ),
                 ],
@@ -669,6 +675,97 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ]),
       );
+
+  static const _icons = {
+    SettingsTab.account: Icons.person_rounded,
+    SettingsTab.source: Icons.dns_rounded,
+    SettingsTab.display: Icons.grid_view_rounded,
+    SettingsTab.playback: Icons.play_circle_rounded,
+    SettingsTab.subtitles: Icons.subtitles_rounded,
+    SettingsTab.content: Icons.category_rounded,
+    SettingsTab.letterboxd: Icons.groups_rounded,
+    SettingsTab.stats: Icons.bar_chart_rounded,
+    SettingsTab.about: Icons.info_rounded,
+  };
+
+  /// A list of sections first, then one section at a time.
+  Widget _phone(BuildContext context, List<_Group> groups, bool finding) {
+    final inside = _inside || finding;
+    return PopScope(
+      canPop: !_inside,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) setState(() => _inside = false);
+      },
+      child: Padding(
+        padding: EdgeInsets.only(top: topOf(context) + 4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: padOf(context) - 10),
+            child: Row(children: [
+              IconButton(
+                  tooltip: 'رجوع',
+                  onPressed: () => _inside ? setState(() => _inside = false) : widget.onBack?.call(),
+                  icon: const Icon(Icons.arrow_back)),
+              const SizedBox(width: 4),
+              Text(_inside && !finding ? _tab.label : 'الإعدادات',
+                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+            ]),
+          ),
+          if (!_inside)
+            Padding(
+              padding: EdgeInsets.fromLTRB(padOf(context), 8, padOf(context), 8),
+              child: TextField(
+                  onChanged: (v) => setState(() => _find = v),
+                  decoration: const InputDecoration(
+                      hintText: 'دوّر بالإعدادات', isDense: true, prefixIcon: Icon(Icons.search_rounded, color: C.muted))),
+            ),
+          Expanded(
+            child: ListView(
+              key: ValueKey((_tab, inside)),
+              padding: EdgeInsets.fromLTRB(padOf(context), 10, padOf(context), 24 + tabsOf(context)),
+              children: [
+                if (inside) ...[
+                  if (groups.isEmpty) const Text('ماكو إعداد بهذا الاسم', style: TextStyle(color: C.muted)),
+                  for (final g in groups) _box(g),
+                ] else
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: Material(
+                      color: C.panel,
+                      child: Column(children: [
+                        for (final t in SettingsTab.values)
+                          InkWell(
+                            onTap: () => setState(() {
+                              _tab = t;
+                              _inside = true;
+                            }),
+                            child: Container(
+                              height: 58,
+                              padding: const EdgeInsets.symmetric(horizontal: 16),
+                              decoration: BoxDecoration(
+                                  border: t == SettingsTab.values.last
+                                      ? null
+                                      : const Border(bottom: BorderSide(color: C.raised))),
+                              child: Row(children: [
+                                Icon(_icons[t], size: 22, color: C.redText),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                    child:
+                                        Text(t.label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500))),
+                                const Icon(Icons.chevron_right_rounded, color: C.muted),
+                              ]),
+                            ),
+                          ),
+                      ]),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -705,6 +802,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final find = TextField(
         onChanged: (v) => setState(() => _find = v),
         decoration: const InputDecoration(hintText: 'دوّر بالإعدادات', isDense: true));
+    if (Phone.of(context)) return _phone(context, groups, q.isNotEmpty);
     return Padding(
       padding: const EdgeInsets.only(top: 104),
       child: LayoutBuilder(builder: (context, box) {
@@ -724,7 +822,7 @@ class _SettingsPageState extends State<SettingsPage> {
         return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           SizedBox(
             width: 330,
-            child: ListView(padding: const EdgeInsetsDirectional.fromSTEB(pagePad, 4, 0, 30), children: [
+            child: ListView(padding: EdgeInsetsDirectional.fromSTEB(padOf(context), 4, 0, 30), children: [
               find,
               const SizedBox(height: 18),
               for (final t in SettingsTab.values)

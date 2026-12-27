@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'phone.dart';
 import 'player_host.dart';
 import 'widgets.dart' show Btn;
 
@@ -55,7 +56,10 @@ class _VodChromeState extends State<VodChrome> {
     final at = (_drag ?? widget.position.inMilliseconds.toDouble()).clamp(0.0, total <= 0 ? 0.0 : total);
     final shown = Duration(milliseconds: at.round());
     void jump(int s) => widget.onSeek(widget.position + Duration(seconds: s));
-    const time = TextStyle(fontWeight: FontWeight.w600);
+    final phone = Phone.of(context);
+    // The camera cut-out sits at one side when a phone lies down.
+    final cut = MediaQuery.paddingOf(context);
+    final time = TextStyle(fontWeight: FontWeight.w600, fontSize: phone ? 13 : null);
     return Stack(fit: StackFit.expand, children: [
       Positioned(
         top: 0,
@@ -63,22 +67,27 @@ class _VodChromeState extends State<VodChrome> {
         right: 0,
         child: Container(
           decoration: topShade,
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
+          padding: phone
+              ? EdgeInsets.fromLTRB(16 + cut.left, 10, 16 + cut.right, 24)
+              : const EdgeInsets.fromLTRB(20, 16, 20, 40),
           child: Row(children: [
-            BarIcon(Icons.arrow_back, 'رجوع', widget.onBack),
+            BarIcon(Icons.arrow_back, 'رجوع', widget.onBack, size: phone ? 42 : 48),
             const SizedBox(width: 16),
             Expanded(
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(widget.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+                    style: TextStyle(fontSize: phone ? 17 : 22, fontWeight: FontWeight.w700)),
                 if (widget.subtitle.isNotEmpty)
                   Text(widget.subtitle,
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14)),
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: phone ? 12 : 14)),
               ]),
             ),
-            ...widget.top,
+            if (!phone) ...widget.top,
+            if (phone) ...[
+              for (final (i, b) in widget.bottom.indexed) ...[if (i > 0) const SizedBox(width: 6), b],
+            ],
           ]),
         ),
       ),
@@ -88,13 +97,13 @@ class _VodChromeState extends State<VodChrome> {
           child: Directionality(
             textDirection: TextDirection.ltr,
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              BarIcon(Icons.replay_10_rounded, '10 ثواني لورا', () => jump(-10), size: 62),
-              const SizedBox(width: 30),
+              BarIcon(Icons.replay_10_rounded, '10 ثواني لورا', () => jump(-10), size: phone ? 50 : 62),
+              SizedBox(width: phone ? 44 : 30),
               BarIcon(widget.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
                   widget.playing ? 'إيقاف' : 'تشغيل', widget.onPlay,
-                  size: 86, filled: true),
-              const SizedBox(width: 30),
-              BarIcon(Icons.forward_10_rounded, '10 ثواني لقدام', () => jump(10), size: 62),
+                  size: phone ? 66 : 86, filled: true),
+              SizedBox(width: phone ? 44 : 30),
+              BarIcon(Icons.forward_10_rounded, '10 ثواني لقدام', () => jump(10), size: phone ? 50 : 62),
             ]),
           ),
         ),
@@ -102,7 +111,9 @@ class _VodChromeState extends State<VodChrome> {
         alignment: Alignment.bottomCenter,
         child: Container(
           decoration: bottomShade,
-          padding: const EdgeInsets.fromLTRB(24, 50, 24, 20),
+          padding: phone
+              ? EdgeInsets.fromLTRB(16 + cut.left, 24, 16 + cut.right, 6 + cut.bottom * .6)
+              : const EdgeInsets.fromLTRB(24, 50, 24, 20),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Directionality(
               textDirection: TextDirection.ltr,
@@ -124,8 +135,17 @@ class _VodChromeState extends State<VodChrome> {
                     width: 82, child: Text('-${clock(widget.duration - shown)}', textAlign: TextAlign.end, style: time)),
               ]),
             ),
-            const SizedBox(height: 8),
-            Row(children: [
+            if (!phone) const SizedBox(height: 8),
+            if (phone && widget.onNext != null)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton.icon(
+                    onPressed: widget.onNext,
+                    icon: const Icon(Icons.skip_next_rounded, color: Colors.white),
+                    label: const Text('الحلقة التالية', style: TextStyle(color: Colors.white))),
+              ),
+            if (!phone)
+              Row(children: [
               if (widget.onNext != null)
                 Btn('الحلقة التالية', widget.onNext, icon: Icons.skip_next_rounded, height: 48),
               Expanded(
