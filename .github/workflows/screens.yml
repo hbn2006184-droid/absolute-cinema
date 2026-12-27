@@ -3,7 +3,6 @@ name: Screens
 on:
   push:
     branches: [main]
-    paths-ignore: [installer/live.txt, installer/try.txt, .github/workflows/publish.yml, .github/workflows/update_test.yml]
     paths: ['lib/**', 'test/screens/**', '.github/workflows/screens.yml']
 concurrency: { group: screens, cancel-in-progress: true }
 permissions:
