@@ -9,6 +9,7 @@ import '../state/app_state.dart';
 import '../data/account_client.dart';
 import 'account_page.dart';
 import 'logo.dart';
+import 'notice.dart';
 import 'open.dart' show push;
 import 'widgets.dart';
 
@@ -208,6 +209,7 @@ class _LoginPageState extends State<LoginPage> {
             ),
           ),
         ),
+        if (UpdateNotice.due(AppScope.of(context))) const UpdateNotice(),
         if (widget.another)
           PositionedDirectional(
               top: 22,

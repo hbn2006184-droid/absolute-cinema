@@ -1,0 +1,59 @@
+# Installs an older version on a clean Windows, lets it find the published one, presses the button, and checks what is installed after.
+# Runs when a tag such as try-0.6.1 is pushed.
+name: Update test
+on:
+  push:
+    tags: ['try-*']
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $from = $env:GITHUB_REF_NAME.Substring(4)
+          gh release download "v$from" -p AbsoluteCinema-Setup.exe
+          Start-Process ./AbsoluteCinema-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+          function Installed { (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6F0B0C1E-6B0B-4C55-9E43-2C1C9B7D0A41}_is1').DisplayVersion }
+          Write-Host "::notice::Installed $(Installed)"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, int d, System.UIntPtr e);'
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          function Shot($name) {
+            $pic = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+            [System.Drawing.Graphics]::FromImage($pic).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+            $pic.Save("$PWD/smoke/$name.png"); return $pic
+          }
+          $app = Start-Process "$env:LOCALAPPDATA\Programs\Absolute Cinema\absolute_cinema.exe" -PassThru
+          Start-Sleep 35
+          $pic = Shot 'update-offered'
+          # The red button of the notice, near the bottom.
+          $spot = $null
+          for ($y = $area.Height - 60; $y -gt $area.Height - 140 -and -not $spot; $y -= 4) {
+            for ($x = 100; $x -lt $area.Width - 100; $x += 4) {
+              $c = $pic.GetPixel($x, $y); if ($c.R -gt 140 -and $c.G -lt 40 -and $c.B -lt 50) { $spot = @(($x + 14), $y); break }
+            }
+          }
+          if (-not $spot) { Write-Host "::error::No update was offered"; exit 1 }
+          [W.U]::SetCursorPos($spot[0], $spot[1]); Start-Sleep 1
+          [W.U]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [W.U]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+          Start-Sleep 4; Shot 'update-running' | Out-Null
+          Start-Sleep 45; Shot 'update-done' | Out-Null
+          $now = Get-Process absolute_cinema -ErrorAction SilentlyContinue
+          $v = Installed
+          if ($v -eq $from -or -not $now -or $now.Id -contains $app.Id) { Write-Host "::error::Still $v, running: $($now.Id), before: $($app.Id)"; exit 1 }
+          Write-Host "::notice::Updated by itself from $from to $v and opened again"
+          Stop-Process $now
+      - if: always()
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan update-pictures && git rm -rfq --cached . && git add -f smoke
+          git commit -qm "Update from $GITHUB_REF_NAME" && git push -qf origin update-pictures
