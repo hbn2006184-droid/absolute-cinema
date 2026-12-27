@@ -16,6 +16,9 @@ import 'widgets.dart';
 
 class LivePage extends StatefulWidget {
   const LivePage({super.key});
+
+  /// Tests put a picture here, since they have nothing to play.
+  static Widget? pretend;
   @override
   State<LivePage> createState() => _LivePageState();
 }
@@ -84,6 +87,7 @@ class _LivePageState extends State<LivePage> {
       child: LayoutBuilder(builder: (context, box) {
         if (Phone.of(context)) {
           return Column(children: [
+            if (LivePage.pretend != null) LivePage.pretend!,
             if (_play case final p?) _Above(play: p, list: list, onEnlarge: _enlarge, onClose: _stop),
             Expanded(child: _channels(s, list, beside: true)),
           ]);
@@ -413,7 +417,7 @@ class LiveFrame extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
           child: ColoredBox(
             color: C.panel,
-            child: Column(children: [
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
               GestureDetector(
                   onTap: onEnlarge,
                   child: AspectRatio(aspectRatio: 16 / 9, child: ColoredBox(color: Colors.black, child: picture))),

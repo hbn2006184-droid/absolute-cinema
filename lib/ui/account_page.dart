@@ -190,7 +190,8 @@ class _AccountPageState extends State<AccountPage> {
       body: Stack(children: [
         Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(28),
+            padding: EdgeInsets.fromLTRB(
+                28, 28 + topOf(context) + (Phone.of(context) ? 24 : 0), 28, 28 + MediaQuery.paddingOf(context).bottom),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 480),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

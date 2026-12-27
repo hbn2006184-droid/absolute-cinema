@@ -157,7 +157,7 @@ class _PhoneTabs extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         height: tabsOf(context),
         padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
-        decoration: const BoxDecoration(color: Color(0xF50F0F12), border: Border(top: BorderSide(color: Color(0xFF232327)))),
+        decoration: const BoxDecoration(color: Color(0xFF0F0F12), border: Border(top: BorderSide(color: Color(0xFF232327)))),
         child: Row(children: [
           for (final x in Section.tabs)
             Expanded(

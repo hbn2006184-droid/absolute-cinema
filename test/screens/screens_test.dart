@@ -275,9 +275,11 @@ void main() {
   testWidgets('phone, home, whole page', (t) => phone(t, 'home_long', const Shell(), height: 3300));
   testWidgets('phone, movies', (t) => phone(t, 'movies', const Shell(start: Section.movies)));
   testWidgets('phone, live', (t) => phone(t, 'live', const Shell(start: Section.live)));
-  testWidgets('phone, live picture', (t) => phone(t, 'live_frame', Scaffold(body: Padding(
-      padding: const EdgeInsets.only(top: 50),
-      child: LiveFrame(name: 'رياضة 1', picture: CustomPaint(painter: _Scene('live')), onEnlarge: () {}, onClose: () {}))), height: 330));
+  testWidgets('phone, live with a picture', (t) {
+    LivePage.pretend = LiveFrame(name: 'رياضة 1', picture: CustomPaint(painter: _Scene('live')), onEnlarge: () {}, onClose: () {});
+    addTearDown(() => LivePage.pretend = null);
+    return phone(t, 'live_playing', const Shell(start: Section.live));
+  });
   testWidgets('phone, movie', (t) => phone(t, 'movie', TitlePage(title: sample().movies.titles.first), height: 1500));
   testWidgets('phone, series', (t) => phone(t, 'series', TitlePage(title: sample().series.titles[1]), height: 1700));
   testWidgets('phone, person', (t) => phone(t, 'person', const PersonPage(person: Person('مخرج تجريبي', id: 99))));
@@ -292,10 +294,11 @@ void main() {
       ])));
   testWidgets('phone, first subscription', (t) => phone(t, 'login', const LoginPage()));
   testWidgets('phone, code', (t) => phone(t, 'code', const AccountPage(step: AccountStep.code, email: 'name@example.com')));
-  testWidgets('phone, player', (t) => phone(t, 'player', _player, lying: true));
+  testWidgets('phone, player', (t) => phone(t, 'player', _playerWith(5), lying: true));
 }
 
-final _player = Scaffold(
+final _player = _playerWith(7);
+Widget _playerWith(int icons) => Scaffold(
         body: Stack(fit: StackFit.expand, children: [
           CustomPaint(painter: _Scene('film')),
           VodChrome(
@@ -304,7 +307,7 @@ final _player = Scaffold(
             onPlay: () {}, onSeek: (_) {}, onBack: () {}, onNext: () {},
             top: [VolumeControl(value: 70, onChanged: (_) {}, onMute: () {})],
             bottom: [
-              for (final i in const [Icons.high_quality_rounded, Icons.speed_rounded, Icons.subtitles_rounded, Icons.graphic_eq_rounded, Icons.aspect_ratio_rounded, Icons.picture_in_picture_alt_rounded, Icons.fullscreen_rounded])
+              for (final i in const [Icons.high_quality_rounded, Icons.speed_rounded, Icons.subtitles_rounded, Icons.graphic_eq_rounded, Icons.aspect_ratio_rounded, Icons.picture_in_picture_alt_rounded, Icons.fullscreen_rounded].take(icons))
                 BarIcon(i, '', () {}),
             ],
           ),

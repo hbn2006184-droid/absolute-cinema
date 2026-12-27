@@ -678,7 +678,11 @@ class TitleFacts extends StatelessWidget {
       if (m >= 60) '${m ~/ 60} س ${m % 60} د' else if (m > 0) '$m دقيقة',
       if (d.seasons.length > 1) '${d.seasons.length} مواسم',
     ];
-    return Wrap(spacing: Phone.of(context) ? 11 : 16, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+    return Wrap(
+        alignment: Phone.of(context) ? WrapAlignment.center : WrapAlignment.start,
+        spacing: Phone.of(context) ? 11 : 16,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center, children: [
       if (rating > 0)
         Row(mainAxisSize: MainAxisSize.min, children: [
           const Icon(Icons.star_rounded, size: 20, color: Color(0xFFF2C230)),
