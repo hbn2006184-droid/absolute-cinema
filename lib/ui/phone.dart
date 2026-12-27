@@ -23,7 +23,11 @@ double topOf(BuildContext context) => MediaQuery.paddingOf(context).top;
 double tabsOf(BuildContext context) => Phone.of(context) ? barOf(context) + 70 : 0;
 
 /// Where the floating tabs stand above the edge of the screen.
-double barOf(BuildContext context) => (MediaQuery.paddingOf(context).bottom - 12).clamp(12.0, 60.0);
+double barOf(BuildContext context) {
+  final edge = MediaQuery.paddingOf(context).bottom;
+  // Android keeps real buttons there; the iPhone only a thin line.
+  return Platform.isAndroid ? edge + 8 : (edge - 12).clamp(12.0, 60.0);
+}
 
 TextStyle headingOf(BuildContext context) =>
     TextStyle(fontSize: Phone.of(context) ? 18 : 23, fontWeight: FontWeight.w700);

@@ -18,7 +18,7 @@ def press(words, wait=12):
     while time.time() < end:
         shell('uiautomator dump /sdcard/w.xml'); x = shell('cat /sdcard/w.xml')
         for w in words:
-            m = re.search(r'text="' + re.escape(w) + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
+            m = re.search(r'text="' + re.escape(w) + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x, re.I)
             if m:
                 a, b, c, d = map(int, m.groups()); shell(f'input tap {(a+c)//2} {(b+d)//2}'); return True
         time.sleep(1)
@@ -81,6 +81,7 @@ def until(phase, most):
 try:
     logs = subprocess.Popen(['adb', 'logcat', '-v', 'time'], stdout=open(f'{OUT}/log.txt', 'wb'))
     shell('settings put global hide_error_dialogs 1')
+    shell('settings put secure immersive_mode_confirmations confirmed')
     # A phone that has just started is busy with itself.
     for _ in range(40):
         time.sleep(5); load = float(shell('cat /proc/loadavg').split()[0]); print('load', load, flush=True)

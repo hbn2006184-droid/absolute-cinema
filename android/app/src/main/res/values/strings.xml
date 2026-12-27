@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the scanner says when it cannot use the camera. -->
+<resources>
+    <string name="zxing_app_name">الكاميرا</string>
+    <string name="zxing_msg_camera_framework_bug">ما كدرنا نفتح الكاميرا. تأكد إن التطبيق مسموحله يستعملها من إعدادات التلفون.</string>
+    <string name="zxing_button_ok">تمام</string>
+</resources>
