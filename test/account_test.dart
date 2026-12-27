@@ -146,6 +146,7 @@ void main() {
     await b.cloud.sync();
     await a.cloud.sync();
     await b.cloud.sync();
+    b.reloadPersonal();
     expect((a.lastProgress(_show)?.position, b.lastProgress(_show)?.position), (900, 900));
   });
 
