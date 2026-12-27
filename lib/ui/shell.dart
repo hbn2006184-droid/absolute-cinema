@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
 
@@ -13,6 +16,7 @@ import 'motion.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
 import 'widgets.dart';
+import 'window.dart';
 
 enum Section {
   home('الرئيسية', Icons.home_rounded),
@@ -48,13 +52,23 @@ class _ShellState extends State<Shell> {
     final s = AppScope.of(context);
     final days = s.expiryNotice;
     if (s.firstLoad) return Scaffold(body: LibraryStatus(state: s));
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyF, control: true): () => _go(Section.search),
-        const SingleActivator(LogicalKeyboardKey.comma, control: true): () => _go(Section.settings),
-      },
-      child: Focus(
+    return Focus(
         autofocus: true,
+        // By place on the keyboard, so these work while it is set to Arabic.
+        onKeyEvent: (_, e) {
+          if (e is! KeyDownEvent) return KeyEventResult.ignored;
+          final ctrl = HardwareKeyboard.instance.isControlPressed;
+          if (ctrl && e.physicalKey == PhysicalKeyboardKey.keyF) {
+            _go(Section.search);
+          } else if (ctrl && e.physicalKey == PhysicalKeyboardKey.comma) {
+            _go(Section.settings);
+          } else if (e.logicalKey == LogicalKeyboardKey.escape && AppWindow.full.value) {
+            unawaited(AppWindow.setFull(false));
+          } else {
+            return KeyEventResult.ignored;
+          }
+          return KeyEventResult.handled;
+        },
         child: Scaffold(
           body: Stack(children: [
             Positioned.fill(
@@ -101,7 +115,6 @@ class _ShellState extends State<Shell> {
               ),
           ]),
         ),
-      ),
     );
   }
 }
@@ -189,13 +202,26 @@ class _TopBar extends StatelessWidget {
             Expanded(
               child: Align(
                 alignment: AlignmentDirectional.centerEnd,
-                child: RoundButton(Section.settings.icon, Section.settings.label, () => onGo(Section.settings),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (Platform.isWindows || Art.testPicture != null) ...[
+                    ValueListenableBuilder<bool>(
+                      valueListenable: AppWindow.full,
+                      builder: (_, full, __) => RoundButton(
+                          full ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+                          full ? 'صغّر الشاشة (F11)' : 'ملء الشاشة (F11)',
+                          () => unawaited(AppWindow.toggle()),
+                          color: at == Section.home ? C.glass : const Color(0xFF232327)),
+                    ),
+                    const SizedBox(width: 12),
+                  ],
+                  RoundButton(Section.settings.icon, Section.settings.label, () => onGo(Section.settings),
                     color: switch (at) {
                       Section.settings => C.text,
                       Section.home => C.glass,
                       _ => const Color(0xFF232327),
                     },
                     iconColor: at == Section.settings ? C.bg : Colors.white),
+                ]),
               ),
             ),
           ]),

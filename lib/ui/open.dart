@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart' hide Title;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/theme.dart';
+import '../data/letterboxd_client.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import '../state/playback.dart';
@@ -27,9 +29,28 @@ void openPerson(BuildContext context, Person p) => unawaited(push(context, Perso
 Future<void> openChannel(BuildContext context, List<ChannelGroup> groups, int index, {Playback? playing}) =>
     push(context, PlayerPage(state: AppScope.read(context), groups: groups, index: index, playing: playing));
 
-void playMovie(BuildContext context, Title t, {bool fromStart = false}) => unawaited(push(
-    context,
-    VodPlayerPage(state: AppScope.read(context), title: t, episodes: const [], index: 0, fromStart: fromStart)));
+void playMovie(BuildContext context, Title t, {bool fromStart = false}) =>
+    unawaited(_playMovie(context, t, fromStart: fromStart));
+
+Future<void> _playMovie(BuildContext context, Title t, {required bool fromStart}) async {
+  final s = AppScope.read(context);
+  final began = DateTime.now().microsecondsSinceEpoch;
+  await push(context, VodPlayerPage(state: s, title: t, episodes: const [], index: 0, fromStart: fromStart));
+  // Finished it just now: offer to rate it.
+  if (s.client == null || s.letterboxd.me == null) return;
+  if (!s.store.progress(s.source).any((p) => p.titleKey == t.key && p.done && p.at > began)) return;
+  final id = (await s.details(t)).tmdbId;
+  if (id == null || !context.mounted) return;
+  ScaffoldMessenger.maybeOf(context)
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+        width: 520,
+        duration: const Duration(seconds: 15),
+        content: Text('خلصت ${t.name}، شكد تنطيه؟'),
+        action: SnackBarAction(label: 'قيّمه بـ Letterboxd', textColor: C.redText, onPressed: () => rateFilm(id))));
+}
+
+void rateFilm(int tmdbId) => unawaited(launchUrl(LetterboxdClient.filmPage(tmdbId)));
 
 void playEpisode(BuildContext context, Title t, List<Episode> episodes, int index) => unawaited(
     push(context, VodPlayerPage(state: AppScope.read(context), title: t, episodes: episodes, index: index)));

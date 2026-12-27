@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' hide Title;
 
 import '../core/theme.dart';
+import '../data/letterboxd_client.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import '../state/prefs.dart';
@@ -546,6 +547,32 @@ class ResumeCard extends StatelessWidget {
           );
         },
       );
+}
+
+String stars(double? v) => v == null ? 'شافه' : '★ ${v == v.roundToDouble() ? v.toInt() : v}';
+
+/// What the viewer and their friends gave a film on Letterboxd.
+class Ratings extends StatelessWidget {
+  const Ratings(this.list, {super.key});
+  final List<(Member, LoggedFilm)> list;
+  @override
+  Widget build(BuildContext context) => Wrap(spacing: 10, runSpacing: 8, children: [
+        for (final (m, f) in list.take(12))
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+                color: const Color(0xE6232327),
+                borderRadius: BorderRadius.circular(20),
+                border: m.me ? Border.all(color: C.bright, width: 1.5) : null),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text(m.me ? 'أنت' : m.shown, style: const TextStyle(fontWeight: FontWeight.w500)),
+              const SizedBox(width: 8),
+              Text(stars(f.rating),
+                  textDirection: TextDirection.ltr,
+                  style: const TextStyle(color: Color(0xFFF2C230), fontWeight: FontWeight.w700)),
+            ]),
+          ),
+      ]);
 }
 
 class PersonCard extends StatelessWidget {

@@ -1,5 +1,6 @@
 import 'package:sqlite3/sqlite3.dart';
 
+import 'letterboxd_client.dart' show LoggedFilm, Member;
 import 'models.dart';
 
 /// On-device data. Holds no login.
@@ -30,6 +31,10 @@ CREATE TABLE IF NOT EXISTS episode_counts(source TEXT, grp TEXT, n INTEGER, at I
 CREATE TABLE IF NOT EXISTS matches(source TEXT, grp TEXT, tmdb INTEGER, PRIMARY KEY(source, grp));
 CREATE TABLE IF NOT EXISTS follows(id INTEGER PRIMARY KEY, name TEXT, photo TEXT, at INTEGER);
 CREATE TABLE IF NOT EXISTS watch_log(source TEXT, day TEXT, kind TEXT, genre TEXT, secs INTEGER, PRIMARY KEY(source, day, kind, genre));
+CREATE TABLE IF NOT EXISTS lb_members(name TEXT PRIMARY KEY, shown TEXT, me INTEGER, at INTEGER);
+CREATE TABLE IF NOT EXISTS lb_films(member TEXT, film TEXT, wanted INTEGER, name TEXT, year INTEGER, tmdb INTEGER, rating REAL,
+  at INTEGER, poster TEXT, link TEXT, PRIMARY KEY(member, film, wanted));
+CREATE TABLE IF NOT EXISTS lb_applied(source TEXT, film TEXT, wanted INTEGER, PRIMARY KEY(source, film, wanted));
 CREATE TABLE IF NOT EXISTS delays(source TEXT, grp TEXT, subs REAL, audio REAL, PRIMARY KEY(source, grp));
 ''');
     if (!hadSeen) {
@@ -135,8 +140,64 @@ CREATE TABLE IF NOT EXISTS delays(source TEXT, grp TEXT, subs REAL, audio REAL, 
         }
       });
 
-  void addSeen(String source, String key, int season, int episode) =>
-      _db.execute('INSERT OR REPLACE INTO seen VALUES(?,?,?,?,?)', [source, key, season, episode, _now]);
+  void addSeen(String source, String key, int season, int episode, {DateTime? at}) => _db.execute(
+      'INSERT OR REPLACE INTO seen VALUES(?,?,?,?,?)', [source, key, season, episode, at?.microsecondsSinceEpoch ?? _now]);
+
+  // Letterboxd
+
+  List<Member> members() => [
+        for (final r in _db.select('SELECT * FROM lb_members ORDER BY me DESC, at'))
+          Member(r['name'] as String, r['shown'] as String, me: r['me'] == 1),
+      ];
+
+  void saveMember(String name, String shown, {required bool me}) => _db.execute(
+      'INSERT INTO lb_members VALUES(?,?,?,?) ON CONFLICT(name) DO UPDATE SET shown = excluded.shown',
+      [name, shown, me ? 1 : 0, _now]);
+
+  void removeMember(String name) => _transaction(() {
+        _db.execute('DELETE FROM lb_members WHERE name = ?', [name]);
+        _db.execute('DELETE FROM lb_films WHERE member = ?', [name]);
+      });
+
+  /// The feed knows more than the export file, so neither wipes what the other left.
+  void logFilms(String member, List<LoggedFilm> films) => _transaction(() {
+        final st = _db.prepare('''
+INSERT INTO lb_films VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(member, film, wanted) DO UPDATE SET
+  tmdb = COALESCE(excluded.tmdb, tmdb), rating = COALESCE(excluded.rating, rating),
+  at = MAX(COALESCE(excluded.at, 0), COALESCE(at, 0)),
+  poster = CASE excluded.poster WHEN '' THEN poster ELSE excluded.poster END,
+  link = CASE excluded.link WHEN '' THEN link ELSE excluded.link END''');
+        // Oldest first, so the latest rating of a film seen twice is the one that stays.
+        for (final f in films.reversed) {
+          st.execute([member, f.key, f.wanted ? 1 : 0, f.name, f.year, f.tmdbId, f.rating,
+            f.at?.microsecondsSinceEpoch, f.poster, f.link]);
+        }
+        st.dispose();
+      });
+
+  List<LoggedFilm> loggedFilms(String member) => [
+        for (final r in _db.select('SELECT * FROM lb_films WHERE member = ? ORDER BY at DESC', [member]))
+          LoggedFilm(
+              name: r['name'] as String,
+              year: r['year'] as int?,
+              tmdbId: r['tmdb'] as int?,
+              rating: (r['rating'] as num?)?.toDouble(),
+              at: switch (r['at'] as int?) { null || 0 => null, final v => DateTime.fromMicrosecondsSinceEpoch(v) },
+              poster: r['poster'] as String,
+              link: r['link'] as String,
+              wanted: r['wanted'] == 1),
+      ];
+
+  Set<(String, bool)> appliedFilms(String source) => {
+        for (final r in _db.select('SELECT film, wanted FROM lb_applied WHERE source = ?', [source]))
+          (r['film'] as String, r['wanted'] == 1),
+      };
+
+  void markApplied(String source, List<(String, bool)> films) => _transaction(() {
+        for (final (film, wanted) in films) {
+          _db.execute('INSERT OR IGNORE INTO lb_applied VALUES(?,?,?)', [source, film, wanted ? 1 : 0]);
+        }
+      });
 
   void dropProgress(String source, Progress p) =>
       _db.execute('DELETE FROM progress WHERE source = ? AND kind = ? AND item = ?', [source, p.kind.name, p.itemId]);

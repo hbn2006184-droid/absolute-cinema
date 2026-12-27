@@ -156,8 +156,11 @@ class Episode {
 class Details {
   const Details({this.plot = '', this.genres = const [], this.director = '', this.crew = const [], this.cast = const [], this.trailer = '',
       this.backdrop = '', this.poster = '', this.logo = '', this.minutes = 0, this.year, this.rating = 0,
-      this.age = '', this.episodes = const [], this.similar = const [], this.tmdbId});
+      this.age = '', this.episodes = const [], this.similar = const [], this.tmdbId, this.originalName = ''});
   final String plot, director, trailer, backdrop, poster, logo, age;
+
+  /// The name in the title's own language, from TMDB.
+  final String originalName;
   final List<String> genres;
 
   /// Directors of a movie, or the makers of a series.
@@ -189,6 +192,7 @@ class Details {
         episodes: episodes,
         similar: t.similar,
         tmdbId: t.tmdbId,
+        originalName: t.originalName,
       );
 }
 

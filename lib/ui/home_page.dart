@@ -83,6 +83,33 @@ class HomePage extends StatelessWidget {
         return _posters(context, r.label, s.newEpisodes, badge: 'جديد');
       case HomeRow.followed:
         return _posters(context, r.label, s.fromFollowed.take(30).toList(), badge: 'جديد');
+      case HomeRow.friends:
+        final list = s.letterboxd.recent(onlyMine: s.prefs.on(Flag.onlyMine));
+        if (list.isEmpty) return null;
+        final w = posterWidth(context);
+        return Shelf(
+          title: r.label,
+          subtitle: 'من Letterboxd',
+          height: w * 1.5 + 34,
+          itemWidth: w,
+          count: list.length,
+          item: (c, i) {
+            final (t, who) = list[i];
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              PosterCard(t, onTap: () => openTitle(c, t)),
+              const Spacer(),
+              Row(children: [
+                Flexible(
+                    child: Text(who.length == 1 ? who.first.$1.shown : '${who.first.$1.shown} و${who.length - 1} وياه',
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14))),
+                const SizedBox(width: 8),
+                Text(stars(who.first.$2.rating),
+                    textDirection: TextDirection.ltr,
+                    style: const TextStyle(fontSize: 14, color: Color(0xFFF2C230), fontWeight: FontWeight.w700)),
+              ]),
+            ]);
+          },
+        );
       case HomeRow.recentChannels:
         return _channels(r.label, s.recentGroups);
       case HomeRow.myList:

@@ -14,22 +14,26 @@ import 'ui/login_page.dart';
 import 'ui/shell.dart';
 import 'ui/logo.dart';
 import 'ui/widgets.dart';
+import 'ui/window.dart';
 import 'state/prefs.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
+  final dir = await getApplicationSupportDirectory();
+  await dir.create(recursive: true);
+  final store = Store.open(p.join(dir.path, 'library.sqlite'));
   if (Platform.isWindows) {
     await windowManager.ensureInitialized();
     const options = WindowOptions(size: Size(1440, 880), minimumSize: Size(420, 240), center: true, title: appName, backgroundColor: C.bg);
+    AppWindow.watchKeys();
     await windowManager.waitUntilReadyToShow(options, () async {
+      await AppWindow.restore(store);
       await windowManager.show();
       await windowManager.focus();
     });
   }
-  final dir = await getApplicationSupportDirectory();
-  await dir.create(recursive: true);
-  final state = AppState(Store.open(p.join(dir.path, 'library.sqlite')));
+  final state = AppState(store);
   runApp(CinemaApp(state: state));
   await state.init();
 }

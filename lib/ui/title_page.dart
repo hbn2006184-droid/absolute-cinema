@@ -71,6 +71,10 @@ class _TitlePageState extends State<TitlePage> {
                       const SizedBox(height: 14),
                       if (got == null) const Loading(width: 48),
                       if (d.plot.isNotEmpty) Text(d.plot, style: const TextStyle(fontSize: 17, height: 1.85)),
+                      if (s.letterboxd.about(_t, d) case final rated when rated.isNotEmpty) ...[
+                        const SizedBox(height: 18),
+                        Ratings(rated),
+                      ],
                       const SizedBox(height: 24),
                       _buttons(context, s, d),
                       if (versions.length > 1) ...[
@@ -172,6 +176,10 @@ class _TitlePageState extends State<TitlePage> {
         RoundButton(Icons.check_rounded, watched.all ? 'ما شفته' : 'شفته',
             () => unawaited(s.setSeen(_t, !watched.all)),
             color: watched.all ? C.red : C.raised, size: 56),
+        if (movie && s.letterboxd.me != null)
+          if (d.tmdbId case final id?)
+            RoundButton(Icons.star_outline_rounded, 'قيّمه بـ Letterboxd', () => rateFilm(id),
+                color: C.raised, size: 56),
       ],
     ]);
   }

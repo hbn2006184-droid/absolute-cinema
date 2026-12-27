@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:absolute_cinema/core/theme.dart';
 import 'package:absolute_cinema/data/grouping.dart';
+import 'package:absolute_cinema/data/letterboxd_client.dart';
 import 'package:absolute_cinema/data/models.dart';
 import 'package:absolute_cinema/data/store.dart';
 import 'package:absolute_cinema/data/xtream_client.dart';
@@ -116,6 +117,13 @@ _SampleState sample() {
   for (final t in [series[8], movies[9]]) {
     store.setInMyList(s.source, t.key, true);
   }
+  store
+    ..saveMember('sample_me', 'حسابي', me: true)
+    ..saveMember('sample_a', 'صديق أول', me: false)
+    ..saveMember('sample_b', 'صديق ثاني', me: false)
+    ..logFilms('sample_me', [LoggedFilm(name: movies[0].name, year: 2025, rating: 4.5)])
+    ..logFilms('sample_a', [for (final i in [0, 5, 8, 11]) LoggedFilm(name: movies[i].name, year: 2025, rating: 3 + i % 4 / 2, at: DateTime(2026, 12, 20 - i))])
+    ..logFilms('sample_b', [for (final i in [0, 8, 13]) LoggedFilm(name: movies[i].name, year: 2025, rating: i == 13 ? null : 5, at: DateTime(2026, 12, 19 - i))]);
   final channels = [
     for (final (i, n) in ['رياضة 1', 'أخبار 1', 'سينما 1', 'أطفال 1', 'وثائقي 1', 'رياضة 2', 'أخبار 2', 'سينما 2', 'موسيقى', 'طبخ', 'منوعات', 'رياضة 3'].indexed)
       for (final q in ['FHD', 'HD']) Channel(id: '$i$q', name: '$n $q', categoryId: '${i % 3}', added: i),

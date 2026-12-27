@@ -28,7 +28,7 @@ jobs:
   windows:
     needs: check
     permissions:
-      contents: write # Saves the start-up picture on the smoke branch.
+      contents: write # Saves the start-up pictures and the release.
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
@@ -39,32 +39,66 @@ jobs:
         run: '[ -d windows ] || flutter create --platforms=windows --org com.hbn --project-name absolute_cinema .'
       - name: Build
         shell: bash
+        env:
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
         run: |
           set -o pipefail
-          flutter build windows --release 2>&1 | tee build.txt || { grep -iE 'error' build.txt | head -40 | sed 's/^ */::error::/'; exit 1; }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: absolute-cinema-windows
-          path: build/windows/x64/runner/Release
-          if-no-files-found: error
-          retention-days: 14
-      - name: Open it and take a picture
+          flutter build windows --release --dart-define=TMDB_KEY="$TMDB_KEY" 2>&1 | tee build.txt || { grep -iE 'error' build.txt | head -40 | sed 's/^ */::error::/'; exit 1; }
+      - name: Add the Visual C++ files the app needs
         shell: pwsh
         run: |
-          $app = Start-Process build/windows/x64/runner/Release/absolute_cinema.exe -PassThru
+          # Computers that never had them would otherwise refuse to open the app.
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory | Sort-Object FullName | Select-Object -Last 1
+          foreach ($f in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') { Copy-Item "$($crt.FullName)\$f" build/windows/x64/runner/Release -ErrorAction Stop }
+      - name: Make the installer
+        id: setup
+        shell: pwsh
+        run: |
+          $version = ((Select-String '^version: (.+)\+' pubspec.yaml).Matches[0].Groups[1].Value)
+          "version=$version" >> $env:GITHUB_OUTPUT
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc /Q "/DVersion=$version" installer\setup.iss 2>&1 | Tee-Object iscc.txt
+          if ($LASTEXITCODE -ne 0) { Get-Content iscc.txt | Select-Object -Last 15 | ForEach-Object { "::error::$_" }; exit 1 }
+      - name: Install it, open it, and take pictures
+        shell: pwsh
+        run: |
+          $setup = Get-Item build/installer/AbsoluteCinema-Setup.exe
+          Start-Process $setup '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\Absolute Cinema\absolute_cinema.exe"
+          if (-not (Test-Path $exe)) { Write-Output "::error::The installer left no app behind"; exit 1 }
+          if (-not (Test-Path "$env:USERPROFILE\Desktop\Absolute Cinema.lnk")) { Write-Output "::warning::No desktop shortcut" }
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           New-Item -ItemType Directory -Force smoke | Out-Null
-          foreach ($shot in @(@(2, 'early'), @(12, 'ready'))) {
-            Start-Sleep -Seconds $shot[0]
-            $app.Refresh()
-            if ($app.HasExited) { Write-Output "::error::The app closed by itself with code $($app.ExitCode)"; exit 1 }
+          function Shot($name) {
             $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
             $pic = New-Object System.Drawing.Bitmap $area.Width, $area.Height
             [System.Drawing.Graphics]::FromImage($pic).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
-            $pic.Save("$PWD/smoke/$($shot[1]).png")
+            $pic.Save("$PWD/smoke/$name.png")
           }
-          Write-Output "::notice::Window title: $($app.MainWindowTitle), memory $([int]($app.WorkingSet64 / 1MB)) MB"
+          $app = Start-Process $exe -PassThru
+          Start-Sleep 12; Shot 'open'
+          [System.Windows.Forms.SendKeys]::SendWait('{F11}'); Start-Sleep 3; Shot 'full'
+          [System.Windows.Forms.SendKeys]::SendWait('{F11}'); Start-Sleep 3; Shot 'back'
+          $app.Refresh()
+          if ($app.HasExited) { Write-Output "::error::The app closed by itself with code $($app.ExitCode)"; exit 1 }
+          Write-Output "::notice::Installer $([int]($setup.Length / 1MB)) MB, memory $([int]($app.WorkingSet64 / 1MB)) MB"
           Stop-Process $app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AbsoluteCinema-Setup
+          path: build/installer/AbsoluteCinema-Setup.exe
+          if-no-files-found: error
+          retention-days: 30
+      - name: Put the installer on the release of this version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ steps.setup.outputs.version }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "Absolute Cinema $TAG" --notes "نزّل AbsoluteCinema-Setup.exe وافتحه."
+          gh release upload "$TAG" build/installer/AbsoluteCinema-Setup.exe --clobber
       - name: Save the picture
         shell: bash
         run: |

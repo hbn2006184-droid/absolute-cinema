@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart' hide Title;
 
 import '../core/theme.dart';
 import '../data/grouping.dart';
+import '../data/letterboxd_client.dart';
 import '../data/models.dart';
 import '../data/store.dart';
 import '../state/app_state.dart';
@@ -23,6 +25,7 @@ enum SettingsTab {
   playback('التشغيل'),
   subtitles('الترجمة'),
   content('المحتوى'),
+  letterboxd('Letterboxd'),
   stats('الإحصائيات'),
   about('حول البرنامج');
 
@@ -227,8 +230,12 @@ class _SettingsPageState extends State<SettingsPage> {
             _Group('معلومات الأفلام', [
               _Row('لغة المعلومات', 'القصص والأسماء، إذا موجودة بهاي اللغة',
                   _pick('لغة المعلومات', Pick.infoLang, then: s.setInfoLanguage)),
-              _Row('مفتاح TMDB', s.tmdb == null ? 'يجيب الصور والممثلين والتريلر والرائج' : 'مربوط ويشتغل',
-                  s.tmdb == null
+              _Row('مفتاح TMDB', s.tmdb == null
+                      ? 'يجيب الصور والممثلين والتريلر والرائج'
+                      : s.sharedTmdb
+                          ? 'مربوط بمفتاح البرنامج'
+                          : 'مربوط بمفتاحك',
+                  s.tmdb == null || s.sharedTmdb
                       ? _do('إضافة', () => unawaited(_tmdbKey()))
                       : _do('فصل', () => unawaited(s.setTmdbToken('')), danger: true)),
             ]),
@@ -245,6 +252,7 @@ class _SettingsPageState extends State<SettingsPage> {
               }, danger: true)),
             ]),
           ],
+        SettingsTab.letterboxd => _letterboxd(s),
         SettingsTab.stats => _stats(s),
         SettingsTab.about => [
             _Group('Absolute Cinema', [
@@ -259,6 +267,57 @@ class _SettingsPageState extends State<SettingsPage> {
             ]),
           ],
       };
+
+  List<_Group> _letterboxd(AppState s) {
+    final lb = s.letterboxd;
+    final me = lb.me;
+    Future<void> ask({required bool mine}) => showDialog<void>(
+        context: context,
+        builder: (_) => _KeyDialog(
+            title: mine ? 'حسابك بـ Letterboxd' : 'واحد من جماعتك',
+            note: 'اكتب اسم الحساب أو الصق رابطه. لازم يكون الحساب عام${mine ? '' : '، والأحسن تستأذنه'}.',
+            secret: false,
+            save: (v) => lb.add(v, me: mine)));
+    return [
+      _Group('حسابك', [
+        if (me == null)
+          _Row('اربط حسابك', 'اللي تسجله هناك يتعلّم هنا "شفته" لوحده، بدون كلمة سر',
+              _do('إضافة', () => unawaited(ask(mine: true))))
+        else ...[
+          _Row(me.shown, me.name, _do('فصل', () => lb.remove(me), danger: true)),
+          _Row('استيراد القديم', 'ملف ZIP من إعدادات Letterboxd، قسم Data. ياخذ منه كل اللي شفته وتقييماتك والـ Watchlist',
+              _do('اختار الملف', () => unawaited(_import(s)))),
+        ],
+      ]),
+      _Group('جماعتك', [
+        for (final m in lb.friends) _Row(m.shown, m.name, _do('شيله', () => lb.remove(m), danger: true)),
+        _Row('إضافة واحد من جماعتك', 'يطلع شنو شاف وشكد قيّم، بالرئيسية وبصفحة الفلم',
+            _open('إضافة واحد من جماعتك', () => unawaited(ask(mine: false)))),
+      ]),
+      if (lb.members.isNotEmpty)
+        _Group('التحديث', [
+          _Row('حدّث هسه', lb.problem ?? 'يتحدث لوحده كل ما تفتح البرنامج',
+              _do(lb.busy ? 'دنحدّث' : 'تحديث', lb.busy ? null : () => unawaited(lb.refresh()))),
+        ]),
+    ];
+  }
+
+  Future<void> _import(AppState s) async {
+    final file = await openFile(acceptedTypeGroups: const [
+      XTypeGroup(label: 'Letterboxd', extensions: ['zip', 'csv']),
+    ]);
+    if (file == null) return;
+    String text;
+    try {
+      final (all, here) = s.letterboxd.take(await file.readAsBytes(), file.name);
+      text = 'أخذنا $all فلم، منهم $here موجودين باشتراكك';
+    } on LetterboxdException catch (e) {
+      text = e.problem.message;
+    } catch (_) {
+      text = 'ما كدرنا نقرا هذا الملف';
+    }
+    if (mounted) say(context, text);
+  }
 
   List<_Group> _source(AppState s) {
     final login = s.client?.login;
@@ -681,8 +740,9 @@ class _History extends StatelessWidget {
 
 /// Takes a key without showing it, and says what went wrong when it isn't accepted.
 class _KeyDialog extends StatefulWidget {
-  const _KeyDialog({required this.title, required this.note, required this.save});
+  const _KeyDialog({required this.title, required this.note, required this.save, this.secret = true});
   final String title, note;
+  final bool secret;
   final Future<String?> Function(String) save;
   @override
   State<_KeyDialog> createState() => _KeyDialogState();
@@ -730,7 +790,7 @@ class _KeyDialogState extends State<_KeyDialog> {
             TextField(
                 controller: _text,
                 autofocus: true,
-                obscureText: true,
+                obscureText: widget.secret,
                 enableSuggestions: false,
                 autocorrect: false,
                 textDirection: TextDirection.ltr,

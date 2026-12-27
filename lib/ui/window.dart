@@ -1,0 +1,55 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:window_manager/window_manager.dart';
+
+import '../data/store.dart';
+
+/// The window's size state, shared by the whole app and the players.
+abstract final class AppWindow {
+  static final full = ValueNotifier<bool>(false);
+  static bool _busy = false;
+
+  static Future<void> setFull(bool on) async {
+    if (!Platform.isWindows || _busy || full.value == on) return;
+    _busy = true;
+    try {
+      full.value = on;
+      await windowManager.setFullScreen(on);
+      await windowManager.focus();
+    } finally {
+      _busy = false;
+    }
+  }
+
+  static Future<void> toggle() => setFull(!full.value);
+
+  /// F11 works on every page, whatever has the keyboard.
+  static void watchKeys() => HardwareKeyboard.instance.addHandler((e) {
+        if (e is! KeyDownEvent || e.physicalKey != PhysicalKeyboardKey.f11) return false;
+        unawaited(toggle());
+        return true;
+      });
+
+  /// Opens the way the window was left.
+  static Future<void> restore(Store store) async {
+    windowManager.addListener(_Remember(store));
+    if (store.setting('window') != 'normal') await windowManager.maximize();
+  }
+}
+
+class _Remember with WindowListener {
+  _Remember(this.store);
+  final Store store;
+  @override
+  void onWindowMaximize() {
+    if (!AppWindow.full.value) store.setSetting('window', 'max');
+  }
+
+  @override
+  void onWindowUnmaximize() {
+    if (!AppWindow.full.value) store.setSetting('window', 'normal');
+  }
+}

@@ -267,6 +267,8 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
   KeyEventResult _key(FocusNode _, KeyEvent e) {
     if (e is KeyUpEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
+    // Letters go by their place on the keyboard, so they work while it is set to Arabic.
+    final place = e.physicalKey;
     if (k == LogicalKeyboardKey.arrowLeft) {
       _seek(_position - const Duration(seconds: 10));
     } else if (k == LogicalKeyboardKey.arrowRight) {
@@ -279,13 +281,13 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
       return KeyEventResult.ignored;
     } else if (k == LogicalKeyboardKey.space) {
       unawaited(player.playOrPause());
-    } else if (k == LogicalKeyboardKey.keyF || k == LogicalKeyboardKey.f11) {
+    } else if (place == PhysicalKeyboardKey.keyF) {
       unawaited(toggleFull());
-    } else if (k == LogicalKeyboardKey.keyM) {
+    } else if (place == PhysicalKeyboardKey.keyM) {
       mute();
-    } else if (k == LogicalKeyboardKey.keyN && _hasNext) {
+    } else if (place == PhysicalKeyboardKey.keyN && _hasNext) {
       _playAt(_index + 1);
-    } else if (k == LogicalKeyboardKey.keyL && widget.episodes.isNotEmpty) {
+    } else if (place == PhysicalKeyboardKey.keyL && widget.episodes.isNotEmpty) {
       setState(() => side = !side);
     } else if (k == LogicalKeyboardKey.escape) {
       escape();

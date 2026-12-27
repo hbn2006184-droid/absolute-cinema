@@ -10,6 +10,7 @@ import '../data/models.dart';
 import '../data/store.dart';
 import '../data/tmdb_client.dart';
 import '../data/xtream_client.dart';
+import 'letterboxd.dart';
 import 'prefs.dart';
 
 const allCategory = 'all', favoritesCategory = 'favorites', recentsCategory = 'recents';
@@ -20,6 +21,7 @@ enum HomeRow {
   tv('على قنواتك هسه'),
   newEpisodes('حلقات جديدة إلك'),
   followed('جديد من اللي تتابعهم'),
+  friends('جماعتك شافوا'),
   recentChannels('شوهد مؤخراً'),
   myList('قائمتي'),
   topMovies('الأفلام الرائجة'),
@@ -44,6 +46,10 @@ class AppState extends ChangeNotifier {
   AppState(this.store, {FlutterSecureStorage? secure}) : _secure = secure ?? const FlutterSecureStorage() {
     prefs = Prefs(store, notifyListeners);
   }
+  late final Letterboxd letterboxd = Letterboxd(this);
+
+  /// For the parts of the state that live in their own classes.
+  void changed() => notifyListeners();
   final Store store;
   final FlutterSecureStorage _secure;
   static const _loginKey = 'xtream_login', _othersKey = 'xtream_others', _tmdbKey = 'tmdb_token', _subsKey = 'opensubtitles_key';
@@ -52,6 +58,10 @@ class AppState extends ChangeNotifier {
   /// Other subscriptions on this device, besides the one in use.
   List<XtreamLogin> others = [];
   AccountInfo? account;
+
+  /// Built into the app from the build's secrets, so friends need no key of their own. Empty when there is none.
+  static const _sharedTmdbKey = String.fromEnvironment('TMDB_KEY');
+  bool sharedTmdb = false;
 
   /// The viewer's own OpenSubtitles key, empty when there is none.
   String subtitlesKey = '';
@@ -93,8 +103,10 @@ class AppState extends ChangeNotifier {
   Future<void> init() async {
     _loadRows();
     try {
-      final token = await _secure.read(key: _tmdbKey);
-      if (token != null) tmdb = TmdbClient(token, store, language: prefs.get(Pick.infoLang));
+      final own = await _secure.read(key: _tmdbKey);
+      final token = own ?? _sharedTmdbKey;
+      sharedTmdb = own == null && token.isNotEmpty;
+      if (token.isNotEmpty) tmdb = TmdbClient(token, store, language: prefs.get(Pick.infoLang));
       subtitlesKey = await _secure.read(key: _subsKey) ?? '';
       if (await _secure.read(key: _othersKey) case final more?) {
         others = [for (final j in jsonDecode(more) as List) XtreamLogin.fromJson(j as Map<String, dynamic>)];
@@ -119,6 +131,7 @@ class AppState extends ChangeNotifier {
       unawaited(checkAccount());
       unawaited(_loadSuggestions());
     }
+    unawaited(letterboxd.refresh());
   }
 
   void _startLive() {
@@ -253,7 +266,8 @@ class AppState extends ChangeNotifier {
     if (token.isEmpty) {
       await _secure.delete(key: _tmdbKey);
       tmdb?.close();
-      tmdb = null;
+      sharedTmdb = _sharedTmdbKey.isNotEmpty;
+      tmdb = sharedTmdb ? TmdbClient(_sharedTmdbKey, store, language: prefs.get(Pick.infoLang)) : null;
     } else {
       final next = TmdbClient(token, store, language: prefs.get(Pick.infoLang));
       final ok = await next.accepted();
@@ -264,6 +278,7 @@ class AppState extends ChangeNotifier {
       await _secure.write(key: _tmdbKey, value: token);
       tmdb?.close();
       tmdb = next;
+      sharedTmdb = false;
     }
     _details.clear();
     movies.trending = const [];
@@ -444,6 +459,7 @@ class AppState extends ChangeNotifier {
     if (!identical(c, client)) return;
     refreshing = false;
     firstLoad = false;
+    letterboxd.apply();
     notifyListeners();
     unawaited(checkAccount());
     unawaited(_loadSuggestions());

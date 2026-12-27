@@ -170,6 +170,7 @@ class TmdbClient {
       age: ratings.firstWhere((r) => r.isNotEmpty, orElse: () => ''),
       similar: [for (final r in _maps(sub('recommendations')['results'])) _title(kind, r)],
       tmdbId: j['id'] as int?,
+      originalName: '${j['original_title'] ?? j['original_name'] ?? ''}',
     );
   }
 

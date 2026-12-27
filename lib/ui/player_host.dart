@@ -15,6 +15,7 @@ import '../state/tuning.dart' as tuning;
 import 'logo.dart';
 import 'motion.dart';
 import 'widgets.dart' show Btn, Tone;
+import 'window.dart';
 
 /// What both players share: hiding controls, window modes, volume and the frame around the picture.
 mixin PlayerHost<T extends StatefulWidget> on State<T> {
@@ -34,7 +35,11 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
   String? why;
   final focus = FocusNode();
   Timer? _hide;
-  bool controls = true, full = false, mini = false;
+  bool controls = true, mini = false;
+
+  /// Whether this player made the window full, and so puts it back on the way out.
+  bool _filled = false;
+  bool get full => AppWindow.full.value;
   Size? _sizeBefore;
   late BoxFit fit = app.prefs.get(Pick.fit) == 'cover' ? BoxFit.cover : BoxFit.contain;
   double subDelay = 0, audioDelay = 0;
@@ -43,7 +48,8 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
   void disposeHost() {
     _hide?.cancel();
     focus.dispose();
-    if (Platform.isWindows && (full || mini)) unawaited(_restoreWindow());
+    if (mini) unawaited(_restoreWindow());
+    if (_filled) unawaited(AppWindow.setFull(false));
   }
 
   /// Reads the delays kept for this title and applies them.
@@ -104,7 +110,6 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
   }
 
   Future<void> _restoreWindow() async {
-    await windowManager.setFullScreen(false);
     await windowManager.setAlwaysOnTop(false);
     final s = _sizeBefore;
     if (s != null) await windowManager.setSize(s);
@@ -113,9 +118,12 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
   Future<void> toggleFull() async {
     if (!Platform.isWindows) return;
     if (mini) await toggleMini();
-    full = !full;
-    await windowManager.setFullScreen(full);
-    if (mounted) setState(() {});
+    _filled = !full;
+    await AppWindow.toggle();
+    if (mounted) {
+      focus.requestFocus();
+      setState(() {});
+    }
   }
 
   Future<void> toggleMini() async {
@@ -125,8 +133,7 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
       await _restoreWindow();
     } else {
       if (full) {
-        full = false;
-        await windowManager.setFullScreen(false);
+        await AppWindow.setFull(false);
       }
       if (await windowManager.isMaximized()) await windowManager.unmaximize();
       _sizeBefore = await windowManager.getSize();
@@ -137,7 +144,7 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
     if (mounted) setState(() {});
   }
 
-  void escape() => side ? setState(() => side = false) : full ? unawaited(toggleFull()) : unawaited(Navigator.of(context).maybePop());
+  void escape() => side ? setState(() => side = false) : full && _filled ? unawaited(toggleFull()) : unawaited(Navigator.of(context).maybePop());
 
   void volume(double by) {
     unawaited(player.setVolume((player.state.volume + by).clamp(0.0, 100.0)));

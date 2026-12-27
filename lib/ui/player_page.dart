@@ -73,17 +73,19 @@ class _PlayerPageState extends State<PlayerPage> with PlayerHost<PlayerPage> {
   KeyEventResult _key(FocusNode _, KeyEvent e) {
     if (e is! KeyDownEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
+    // Letters go by their place on the keyboard, so they work while it is set to Arabic.
+    final place = e.physicalKey;
     if (k == LogicalKeyboardKey.space) {
       unawaited(player.playOrPause());
-    } else if (k == LogicalKeyboardKey.keyF || k == LogicalKeyboardKey.f11) {
+    } else if (place == PhysicalKeyboardKey.keyF) {
       unawaited(toggleFull());
-    } else if (k == LogicalKeyboardKey.keyM) {
+    } else if (place == PhysicalKeyboardKey.keyM) {
       mute();
     } else if (k == LogicalKeyboardKey.arrowUp) {
       _step(-1);
     } else if (k == LogicalKeyboardKey.arrowDown) {
       _step(1);
-    } else if (k == LogicalKeyboardKey.keyL) {
+    } else if (place == PhysicalKeyboardKey.keyL) {
       setState(() => side = !side);
     } else if (k == LogicalKeyboardKey.escape) {
       escape();
