@@ -40,6 +40,9 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName(if (keyFile != null) "own" else "debug")
+            // Shrinking took out parts that are only reached by name, and the app closed as it opened.
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 
