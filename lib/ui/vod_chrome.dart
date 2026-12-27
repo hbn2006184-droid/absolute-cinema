@@ -57,8 +57,10 @@ class _VodChromeState extends State<VodChrome> {
     void jump(int s) => widget.onSeek(widget.position + Duration(seconds: s));
     const time = TextStyle(fontWeight: FontWeight.w600);
     return Stack(fit: StackFit.expand, children: [
-      Align(
-        alignment: Alignment.topCenter,
+      Positioned(
+        top: 0,
+        left: 0,
+        right: 0,
         child: Container(
           decoration: topShade,
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),

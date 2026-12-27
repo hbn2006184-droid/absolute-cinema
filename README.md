@@ -2,12 +2,15 @@
 
 Personal IPTV player for Windows, with iPhone to follow. It is only a player: it ships with no channels and you add your own Xtream source.
 
-## Phase 1
+## What it does
 
 - Xtream sign-in. The login is kept in the device's secure storage and is never logged or uploaded.
-- Live channels with categories, search, favourites and recently watched, cached on the device.
-- Quality variants (4K, FHD, HD, SD) of a channel are grouped into one card.
-- Player with automatic reconnect and fallback to another quality, audio and subtitle tracks, full screen and a mini window.
+- Home with a banner, continue watching, trending, suggestions, new additions and rows you can reorder.
+- Movies and series with plot, cast, trailer, versions, seasons and similar titles. TMDB details need your own API Read Access Token, added in Settings.
+- Live channels as cards or a programme table, with quality variants grouped and automatic reconnect.
+- Search in plain words, for example "فلم رعب جديد مترجم".
+
+Screen pictures drawn with invented titles are on the `screens` branch.
 
 ## Run
 
@@ -18,4 +21,4 @@ Every push to `main` is checked and built. The Windows build is under Actions, i
 
 ## Player keys
 
-Space play/pause, F full screen, Esc back, Up/Down previous/next channel, M mute, mouse wheel volume.
+Space play/pause, F full screen, Esc back, M mute, mouse wheel volume. Live: Up/Down change channel. Movies: Left/Right 10 seconds, Up/Down volume, N next episode.

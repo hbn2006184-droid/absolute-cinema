@@ -53,7 +53,7 @@ class _ShellState extends State<Shell> {
                 Section.search => const SearchPage(),
               },
             ),
-            _TopBar(at: _at, onGo: _go),
+            Positioned(top: 0, left: 0, right: 0, child: _TopBar(at: _at, onGo: _go)),
             if (s.refreshing)
               const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2)),
           ]),

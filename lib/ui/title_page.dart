@@ -108,7 +108,7 @@ class _TitlePageState extends State<TitlePage> {
           Text('${movie ? 'إخراج' : 'من عمل'}: ${d.director}', style: const TextStyle(color: C.muted)),
         ],
         const SizedBox(height: 22),
-        Wrap(spacing: 12, runSpacing: 12, children: [
+        Wrap(spacing: 12, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
           if (_t.available) ...[
             FilledButton.icon(
               style: FilledButton.styleFrom(minimumSize: const Size(220, 56)),

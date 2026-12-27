@@ -252,6 +252,7 @@ class VolumeControl extends StatelessWidget {
             value > 0 ? 'كتم الصوت' : 'رجّع الصوت', onMute),
         SizedBox(
           width: 130,
+          height: 48,
           child: Slider(
               semanticFormatterCallback: (v) => 'الصوت ${v.round()}',
               max: 100,

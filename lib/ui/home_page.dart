@@ -261,7 +261,7 @@ class _Banner8State extends State<Banner8> {
           gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              stops: [0, .2, .42, .97],
+              stops: [0, .2, .42, .93],
               colors: [Color(0xB3101218), Color(0x00101218), Color(0x33101218), C.bg]),
         ),
       ),
