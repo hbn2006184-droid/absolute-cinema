@@ -17,7 +17,7 @@ import 'ui/widgets.dart';
 import 'ui/window.dart';
 import 'state/prefs.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   final dir = await getApplicationSupportDirectory();
@@ -35,6 +35,8 @@ Future<void> main() async {
   }
   final state = AppState(store);
   runApp(CinemaApp(state: state));
+  // For a shortcut that opens straight into full screen.
+  if (args.contains('--fullscreen')) await AppWindow.setFull(true);
   await state.init();
 }
 
