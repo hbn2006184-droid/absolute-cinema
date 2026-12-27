@@ -691,6 +691,8 @@ class VolumeControl extends StatelessWidget {
           width: 130,
           height: 48,
           child: Slider(
+              activeColor: Colors.white,
+              inactiveColor: const Color(0x4DFFFFFF),
               semanticFormatterCallback: (v) => 'الصوت ${v.round()}',
               max: 100,
               value: value.clamp(0.0, 100.0),

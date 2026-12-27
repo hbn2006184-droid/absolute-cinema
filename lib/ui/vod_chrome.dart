@@ -13,6 +13,14 @@ String clock(Duration d) {
   return d.inHours > 0 ? '${d.inHours}:${two(d.inMinutes % 60)}:$rest' : '${d.inMinutes}:$rest';
 }
 
+/// Darker, for pictures and small words over a bright film.
+const _panelShade = BoxDecoration(
+    gradient: LinearGradient(
+        begin: Alignment.bottomCenter,
+        end: Alignment.topCenter,
+        stops: [0, .7, 1],
+        colors: [Color(0xFA0A0A0C), Color(0xCC0A0A0C), Color(0x000A0A0C)]));
+
 /// One of the words under the bar.
 class PlayerTab {
   const PlayerTab(this.label, this.onTap, {this.icon, this.on = false});
@@ -95,7 +103,7 @@ class PlayerChrome extends StatelessWidget {
       Align(
         alignment: Alignment.bottomCenter,
         child: Container(
-          decoration: bottomShade,
+          decoration: panel == null ? bottomShade : _panelShade,
           padding: EdgeInsets.only(top: phone ? 24 : 70, bottom: phone ? 4 + cut.bottom * .6 : 16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (!phone || panel == null)

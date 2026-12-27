@@ -1,0 +1,95 @@
+# Plays a real film and a real channel in the player on Windows, and saves pictures of it to the branch "play".
+name: Player
+on:
+  push:
+    branches: [phone]
+    paths: ['lib/ui/player*', 'lib/ui/vod*', 'lib/state/playback.dart', 'test/play/**', '.github/workflows/player.yml']
+  workflow_dispatch:
+concurrency: { group: player, cancel-in-progress: true }
+permissions:
+  contents: write
+jobs:
+  play:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - name: Make a film with sound in two languages and subtitles
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress | Out-Null }
+          New-Item -ItemType Directory -Force film | Out-Null
+          $lines = 0..59 | ForEach-Object { "$($_ + 1)`n00:0$([int][math]::Floor($_ / 30)):$('{0:00}' -f (($_ * 2) % 60)),000 --> 00:0$([int][math]::Floor($_ / 30)):$('{0:00}' -f (($_ * 2 + 1) % 60)),900`nهذا سطر ترجمة رقم $_`n" }
+          [IO.File]::WriteAllText("$PWD/film/ar.srt", ($lines -join "`n"))
+          ffmpeg -v error -f lavfi -i testsrc2=s=1920x1080:r=25 -f lavfi -i sine=300 -f lavfi -i sine=600 -i film/ar.srt -t 120 -map 0 -map 1 -map 2 -map 3 -c:v libx264 -preset ultrafast -crf 30 -pix_fmt yuv420p -c:a aac -c:s srt -metadata:s:a:0 language=eng -metadata:s:a:1 language=ara -metadata:s:s:0 language=ara film/film.mkv
+          ffmpeg -v error -f lavfi -i testsrc=s=1280x720:r=50 -f lavfi -i sine=300 -t 120 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac film/live.ts
+          Get-ChildItem film | ForEach-Object { "$($_.Name) $($_.Length)" }
+      - name: Build
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter build windows --release -t test/play/main.dart 2>&1 | tee build.txt || { grep -iE 'error' build.txt | head -40 | sed 's/^ */::error::/'; exit 1; }
+      - name: Play
+        shell: pwsh
+        run: |
+          Start-Process python 'test/play/server.py film' -WindowStyle Hidden
+          New-Item -ItemType Directory -Force play | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type -TypeDefinition @'
+          using System; using System.Runtime.InteropServices;
+          public struct RECT { public int L, T, R, B; }
+          public static class Win {
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+            [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, int d, UIntPtr e);
+            public static void Key(byte k, byte s) { keybd_event(k, s, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); keybd_event(k, s, 2, UIntPtr.Zero); System.Threading.Thread.Sleep(900); }
+            public static void Move(int x, int y) { SetCursorPos(x, y); mouse_event(1, 3, 3, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(300); }
+            public static void Click(int x, int y) { Move(x, y); mouse_event(2, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(900); }
+          }
+          '@
+          $wide = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $w = $wide.Width; $h = $wide.Height
+          function Shot($name) {
+            $pic = New-Object System.Drawing.Bitmap $w, $h
+            [System.Drawing.Graphics]::FromImage($pic).CopyFromScreen([System.Drawing.Point]::Empty, [System.Drawing.Point]::Empty, $wide.Size)
+            $pic.Save("$PWD/play/$name.png")
+          }
+          function Full { $app.Refresh(); $r = New-Object RECT; [Win]::GetWindowRect($app.MainWindowHandle, [ref]$r) | Out-Null; return ($r.L -eq 0 -and $r.T -eq 0 -and $r.R -eq $w -and $r.B -eq $h) }
+          function Expect($ok, $what) { if ($ok) { Write-Host "::notice::$what" } else { Write-Host "::error::Not so: $what"; $script:bad = $true } }
+          $bad = $false; $exe = Get-Item build/windows/x64/runner/Release/absolute_cinema.exe
+          $app = Start-Process $exe -PassThru; Start-Sleep 14
+          [Win]::SetForegroundWindow($app.MainWindowHandle) | Out-Null
+          Shot '1-quiet'
+          [Win]::Move(500, 300); Shot '2-controls'
+          [Win]::Key(0x4C, 0x26); Shot '3-episodes'
+          [Win]::Key(0x46, 0x21); Start-Sleep 2; Shot '4-full'
+          Expect (Full) 'F in the player fills the screen'
+          [Win]::Key(0x1B, 0x01); Expect (Full) 'Esc closes the panel and leaves the screen full'
+          [Win]::Key(0x27, 0x4D); [Win]::Key(0x27, 0x4D); Start-Sleep 1; Shot '5-jumped'
+          [Win]::Click(170, $h - 122); Shot '6-tools'
+          [Win]::Key(0x1B, 0x01)
+          [Win]::Click($w - 56, 44); Start-Sleep 2; Shot '7-left'
+          Expect (Full) 'The screen stays full after leaving the film'
+          [Win]::Key(0x1B, 0x01); Start-Sleep 2; Shot '8-window'
+          Expect (-not (Full)) 'Esc on the first page brings the window back'
+          Expect (-not $app.HasExited) 'The app is still open'
+          Stop-Process $app -ErrorAction SilentlyContinue; Start-Sleep 2
+          $app = Start-Process $exe '--live' -PassThru; Start-Sleep 14
+          [Win]::SetForegroundWindow($app.MainWindowHandle) | Out-Null
+          [Win]::Move(500, 300); Shot '9-live'
+          [Win]::Key(0x4C, 0x26); Shot '10-channels'
+          [Win]::Key(0x1B, 0x01); [Win]::Key(0x28, 0x50); Start-Sleep 5; [Win]::Move(520, 300); Shot '11-next-channel'
+          Expect (-not $app.HasExited) 'The channel player is still open'
+          Stop-Process $app -ErrorAction SilentlyContinue
+          if ($bad) { exit 1 }
+      - name: Save the pictures
+        if: always()
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan play && git rm -rfq --cached . && git add -f play
+          git commit -qm "Player of $GITHUB_SHA" && git push -qf origin play
