@@ -15,6 +15,7 @@ import 'live_page.dart';
 import 'logo.dart';
 import 'motion.dart';
 import 'notice.dart';
+import 'open.dart';
 import 'phone.dart';
 import 'phone_tabs.dart';
 import 'search_page.dart';
@@ -57,11 +58,27 @@ class _ShellState extends State<Shell> {
     super.initState();
     Shell.now.value = _at;
     Shell.now.addListener(_moved);
+    _bells.opened.addListener(_told);
+    if (_bells.opened.value != null) WidgetsBinding.instance.addPostFrameCallback((_) => _told());
+  }
+
+  late final _bells = AppScope.read(context).bells;
+
+  /// Opens the series a notification was about.
+  void _told() {
+    final key = _bells.opened.value;
+    if (key == null || !mounted) return;
+    _bells.opened.value = null;
+    final t = AppScope.read(context).byKey(key);
+    if (t == null) return;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    openTitle(context, t);
   }
 
   @override
   void dispose() {
     Shell.now.removeListener(_moved);
+    _bells.opened.removeListener(_told);
     super.dispose();
   }
 
@@ -76,7 +93,13 @@ class _ShellState extends State<Shell> {
     final s = AppScope.of(context);
     final days = s.expiryNotice;
     if (s.firstLoad) return Scaffold(body: LibraryStatus(state: s));
-    return Focus(
+    return PopScope(
+      // Android's back button returns to the first page before it leaves.
+      canPop: !Phone.device || _at == Section.home,
+      onPopInvokedWithResult: (left, _) {
+        if (!left) _go(Section.home);
+      },
+      child: Focus(
         autofocus: true,
         // By place on the keyboard, so these work while it is set to Arabic.
         onKeyEvent: (_, e) {
@@ -124,9 +147,12 @@ class _ShellState extends State<Shell> {
             if (_at != Section.settings && UpdateNotice.due(s))
               const UpdateNotice()
             else if (days != null && _at != Section.settings)
-              Notice(expiryText(days), [TextButton(onPressed: s.hushExpiry, child: const Text('ذكرني باچر'))]),
+              Notice(expiryText(days), [TextButton(onPressed: s.hushExpiry, child: const Text('ذكرني باچر'))])
+            else if (_at != Section.settings && s.bells.due)
+              const BellNotice(),
           ])),
         ),
+      ),
     );
   }
 }

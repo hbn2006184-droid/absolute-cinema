@@ -1,0 +1,95 @@
+# Tries the Android app on an emulator, then builds the installable file and keeps it on the "android" release.
+name: Android
+on:
+  push:
+    branches: [main, android]
+    paths: ['lib/**', 'assets/**', 'android/**', 'packages/**', 'test/phone/**', 'pubspec.yaml', '.github/workflows/android.yml']
+concurrency: { group: 'android-${{ github.ref }}', cancel-in-progress: true }
+permissions:
+  contents: write
+  id-token: write # GitHub vouches for this workflow to the server that keeps the signing key.
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter pub get && sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Build
+        run: |
+          set -o pipefail
+          flutter build apk --release --target-platform android-x64 -t test/phone/main.dart 2>&1 | tee build.txt || { grep -nE "error|Error|e: |What went wrong|FAILURE|wrong|Could not|requires" build.txt | head -40 | sed 's/^ */::error::/'; exit 1; }
+          cp build/app/outputs/flutter-apk/app-release.apk phone.apk
+          ffmpeg -loglevel error -f lavfi -i testsrc2=s=1280x720:r=25 -f lavfi -i sine=440 -t 60 -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac -movflags +faststart film.mp4
+          ffmpeg -loglevel error -i film.mp4 -c copy -f mpegts film.ts
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Use it on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated
+          disable-animations: false
+          script: python3 -u test/phone/host.py phone.apk
+      - if: always()
+        run: |
+          [ -d phone ] || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan android-pictures && git rm -rfq --cached . && git add -f phone
+          git commit -qm "Android $GITHUB_SHA" && git push -qf origin android-pictures
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter pub get
+      # The machine is thrown away after the job, and the key with it.
+      - name: Fetch the signing key, or make it the first time
+        run: |
+          set -euo pipefail
+          pass=$(curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=absolute-cinema-signing" | jq -r .value)
+          ask() { curl -sS --fail-with-body -H "Authorization: Bearer $pass" -H 'Content-Type: application/json' -d @- https://xieiyjhwaojchxbamhgd.supabase.co/functions/v1/signing; }
+          umask 077
+          key="$RUNNER_TEMP/key.json"
+          echo '{"action":"get"}' | ask | jq -r '.key // empty' > "$key"
+          if [ ! -s "$key" ]; then
+            word=$(openssl rand -hex 24)
+            keytool -genkeypair -keystore "$RUNNER_TEMP/new.p12" -storetype PKCS12 -alias cinema -keyalg RSA -keysize 4096 -validity 18000 -dname "CN=Absolute Cinema, O=HBN" -storepass "$word" > /dev/null 2>&1
+            jq -nc --arg w "$word" --arg f "$(base64 -w0 "$RUNNER_TEMP/new.p12")" '{password:$w,file:$f}' > "$RUNNER_TEMP/new.json"
+            jq -nc --rawfile k "$RUNNER_TEMP/new.json" '{action:"put",key:$k}' | ask > /dev/null
+            # What is used is what was kept, never the copy made here.
+            echo '{"action":"get"}' | ask | jq -r .key > "$key"
+          fi
+          word=$(jq -r .password "$key"); echo "::add-mask::$word"
+          jq -r .file "$key" | base64 -d > "$RUNNER_TEMP/cinema.p12"
+          echo "SIGNING_PASSWORD=$word" >> "$GITHUB_ENV"; echo "SIGNING_FILE=$RUNNER_TEMP/cinema.p12" >> "$GITHUB_ENV"
+      - name: Build
+        env:
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
+        run: |
+          set -o pipefail
+          flutter build apk --release --target-platform android-arm,android-arm64 --dart-define=TMDB_KEY="$TMDB_KEY" 2>&1 | tee build.txt || { grep -nE "error|Error|e: |What went wrong" build.txt | head -40 | sed 's/^ */::error::/'; exit 1; }
+          cp build/app/outputs/flutter-apk/app-release.apk AbsoluteCinema.apk
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)
+          echo "::notice::$(stat -c %s AbsoluteCinema.apk) bytes, $("$tools"/aapt2 dump badging AbsoluteCinema.apk | grep -E "^package|sdkVersion|native-code" | tr '\n' ' ')"
+          echo "::notice::$("$tools"/apksigner verify --print-certs AbsoluteCinema.apk | head -2 | tr '\n' ' ')"
+      - name: Keep the file
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view android >/dev/null 2>&1 || gh release create android --prerelease --target "$GITHUB_SHA" --title "Android" --notes "آخر نسخة أندرويد"
+          gh release upload android AbsoluteCinema.apk --clobber

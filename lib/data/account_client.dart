@@ -14,6 +14,7 @@ enum AccountProblem {
   tooSoon('طلبت كود قبل شوية. انتظر دقيقة وجرب مرة ثانية'),
   notSent('السيرفر ما كدر يدز الكود لهذا الإيميل'),
   signedOut('طلعت من حسابك على هذا الجهاز، ادخل مرة ثانية'),
+  linkOver('الباركود خلص وقته، سوي واحد جديد'),
   server('صار خطأ بالسيرفر، جرب بعد شوية');
 
   const AccountProblem(this.message);
@@ -98,6 +99,7 @@ class AccountClient {
     throw AccountException(switch (code) {
       // Whatever is wrong with a pass, the way out is signing in again.
       _ when path.startsWith('/auth/v1/token') && r.statusCode >= 400 && r.statusCode < 404 => AccountProblem.signedOut,
+      _ when r.statusCode == 410 => AccountProblem.linkOver,
       'otp_expired' => AccountProblem.badCode,
       'validation_failed' || 'email_address_invalid' => AccountProblem.badEmail,
       'email_address_not_authorized' => AccountProblem.notSent,
@@ -115,6 +117,14 @@ class AccountClient {
 
   Future<Session> enter(String email, String code) async =>
       Session.fromServer(await _post('/auth/v1/verify', {'type': 'email', 'email': email, 'token': code}) as Map<String, dynamic>);
+
+  /// Trades what the server gave after an approved square code for a pass of this device's own.
+  Future<Session> enterByLink(String token) async =>
+      Session.fromServer(await _post('/auth/v1/verify', {'type': 'email', 'token_hash': token}) as Map<String, dynamic>);
+
+  /// One step of signing in by a square code.
+  Future<Map<String, dynamic>> link(String step, Map<String, Object?> about, {Session? as}) async =>
+      await _post('/functions/v1/device-link', {'action': step, ...about}, as: as) as Map<String, dynamic>;
 
   Future<Session> renew(Session s) async => Session.fromServer(
       await _post('/auth/v1/token?grant_type=refresh_token', {'refresh_token': s.refresh}) as Map<String, dynamic>);

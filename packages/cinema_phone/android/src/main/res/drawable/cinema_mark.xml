@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's A in one colour, as notifications need it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="430" android:viewportHeight="430">
+    <group android:translateX="-44" android:translateY="-41">
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M312,84L452,428L356,428L325,350L196,350L218,300L306,300L264,194Z"/>
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+            android:pathData="M216,84L312,84L162,428L66,428Z M232.6,113.3L263.8,126.9L253.4,150.7L222.2,137.1Z M205.6,175.3L236.8,188.9L226.4,212.7L195.2,199.1Z M178.6,237.3L209.8,250.9L199.4,274.7L168.2,261.1Z M151.6,299.3L182.8,312.9L172.4,336.7L141.2,323.1Z M124.6,361.3L155.8,374.9L145.4,398.7L114.2,385.1Z"/>
+    </group>
+</vector>

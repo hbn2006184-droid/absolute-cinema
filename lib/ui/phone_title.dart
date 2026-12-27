@@ -7,6 +7,7 @@ import '../core/theme.dart';
 import '../data/grouping.dart' show qualityOf;
 import '../data/models.dart';
 import '../state/app_state.dart';
+import '../state/bells.dart';
 import 'home_page.dart' show BackPicture, TitleName;
 import 'logo.dart';
 import 'motion.dart';
@@ -14,7 +15,7 @@ import 'open.dart';
 import 'phone.dart';
 import 'phone_tabs.dart';
 import 'seen_menu.dart';
-import 'title_page.dart' show MatchDialog;
+import 'title_page.dart' show BellButton, MatchDialog;
 import 'trailer.dart';
 import 'widgets.dart';
 
@@ -90,6 +91,7 @@ class _PhoneTitleState extends State<PhoneTitle> {
                       ),
                     ),
                     const SizedBox(width: 12),
+                    if (!_movie && _t.available && Bells.here) ...[BellButton(_t), const SizedBox(width: 10)],
                     buttons!,
                   ]),
                 ),

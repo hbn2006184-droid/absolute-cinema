@@ -5,7 +5,7 @@ enum Flag {
   intro(true), hero(true), ranks(true), onlyMine(true), liveRecents(true), liveAll(true),
   autoNext(true), skipButton(true), autoSkip(false), oneTap(true), sharePlace(true), autoVersion(true),
   failover(true), subBold(false), keepDelay(true), cleanNames(true), mergeChannels(true), showDead(false),
-  pauseHistory(false);
+  pauseHistory(false), newEpisodes(true);
 
   const Flag(this.start);
   final bool start;

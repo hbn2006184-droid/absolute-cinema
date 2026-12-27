@@ -18,7 +18,13 @@ import 'ui/phone.dart';
 import 'ui/phone_player.dart';
 import 'ui/widgets.dart';
 import 'ui/window.dart';
+// Holds what Android starts while the app is closed.
+import 'state/bells.dart' show lookForEpisodes;
 import 'state/prefs.dart';
+
+/// Kept in the built app, though only Android calls it.
+@pragma('vm:entry-point')
+const backgroundWork = lookForEpisodes;
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();

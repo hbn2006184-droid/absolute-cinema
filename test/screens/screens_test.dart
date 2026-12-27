@@ -17,7 +17,10 @@ import 'package:absolute_cinema/ui/phone.dart';
 import 'package:absolute_cinema/ui/pick_dialog.dart';
 import 'package:absolute_cinema/ui/player_host.dart';
 import 'package:absolute_cinema/ui/player_panels.dart';
+import 'package:absolute_cinema/ui/link_page.dart';
 import 'package:absolute_cinema/ui/login_page.dart';
+import 'package:absolute_cinema/state/account.dart';
+import 'package:absolute_cinema/state/bells.dart';
 import 'package:absolute_cinema/ui/logo.dart';
 import 'package:absolute_cinema/ui/person_page.dart';
 import 'package:absolute_cinema/ui/search_page.dart';
@@ -321,6 +324,41 @@ void main() {
   testWidgets('phone, search', (t) => phone(t, 'search', const Stack(children: [
         Shell(), Positioned.fill(child: ColoredBox(color: Color(0xB3000000))), SearchPanel(start: 'سوق'),
       ])));
+  const code = LinkCode(id: '0b7c1c2e-1111-4222-8333-444455556666', secret: 'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk', number: '42');
+  const invite = LinkCode(id: '0b7c1c2e-1111-4222-8333-444455556666', secret: 'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk', invites: true);
+  const guest = LinkGuest(id: 'x', name: 'Samsung SM-A556E', number: '42');
+  testWidgets('link, enter', (t) => shoot(t, 'link_enter', const LinkPage(posed: (code, null))));
+  testWidgets('link, invite', (t) => shoot(t, 'link_invite', const LinkPage(invite: true, posed: (invite, null))));
+  testWidgets('link, guest', (t) => shoot(t, 'link_guest', const LinkPage(invite: true, posed: (invite, guest))));
+  testWidgets('phone, link', (t) => phone(t, 'link', const LinkPage(scanned: invite, posed: (code, null))));
+  void android() {
+    Linking.pretend = 'scans';
+    Bells.pretend = true;
+    addTearDown(() {
+      Linking.pretend = null;
+      Bells.pretend = false;
+    });
+  }
+
+  testWidgets('android, welcome', (t) {
+    android();
+    return phone(t, 'android_welcome', const WelcomePage());
+  });
+  testWidgets('android, series', (t) {
+    android();
+    return phone(t, 'android_series', TitlePage(title: sample().series.titles[1]));
+  });
+  testWidgets('android, playback settings', (t) {
+    android();
+    return phone(t, 'android_settings', const Scaffold(body: SettingsPage(start: SettingsTab.playback, open: true)), height: 1300);
+  });
+  testWidgets('android, update', (t) => phone(t, 'android_update', const Shell(), before: (s) => s.updates
+    ..ready = '0.10.1'));
+  testWidgets('welcome with a square code', (t) {
+    Linking.pretend = 'shows';
+    addTearDown(() => Linking.pretend = null);
+    return shoot(t, 'first_welcome_code', const WelcomePage());
+  });
   testWidgets('phone, first subscription', (t) => phone(t, 'login', const LoginPage()));
   testWidgets('phone, code', (t) => phone(t, 'code', const AccountPage(step: AccountStep.code, email: 'name@example.com')));
   testWidgets('phone, player', (t) => phone(t, 'player', _series(), lying: true));

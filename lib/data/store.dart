@@ -14,6 +14,7 @@ class Store {
     }
     final hadSeen = _db.select("SELECT 1 FROM sqlite_master WHERE name = 'seen'").isNotEmpty;
     _db.execute('''
+PRAGMA busy_timeout = 5000;
 PRAGMA journal_mode = WAL;
 CREATE TABLE IF NOT EXISTS categories(source TEXT, kind TEXT, id TEXT, name TEXT, ord INTEGER, PRIMARY KEY(source, kind, id));
 CREATE TABLE IF NOT EXISTS channels(source TEXT, id TEXT, name TEXT, category TEXT, logo TEXT, added INTEGER, ord INTEGER, PRIMARY KEY(source, id));
@@ -254,6 +255,53 @@ INSERT INTO lb_films VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(member, film, wante
       };
   void setEpisodeCount(String source, String key, int n) =>
       _db.execute('INSERT OR REPLACE INTO episode_counts VALUES(?,?,?,?)', [source, key, n, _now]);
+
+  // News about series. Kept as settings, and only on this device.
+
+  /// How long after the last viewing a series still counts as being watched.
+  static const _following = Duration(days: 180);
+
+  /// Series the viewer wants to hear about: the ones being watched, with what the bell added and took away.
+  List<Title> ringing(String source, {int most = 40}) {
+    final since = DateTime.now().subtract(_following).microsecondsSinceEpoch;
+    final keys = [
+      for (final r in _db.select('''
+SELECT grp, max(at) AS last FROM (
+  SELECT grp, at FROM seen WHERE source = ?1 UNION ALL SELECT grp, at FROM progress WHERE source = ?1
+  UNION ALL SELECT substr(k, length(?2) + 1), ?4 FROM settings WHERE substr(k, 1, length(?2)) = ?2 AND v = '1')
+WHERE grp LIKE 'series/%' AND at >= ?3 AND NOT EXISTS (SELECT 1 FROM settings WHERE k = ?2 || grp AND v = '0')
+GROUP BY grp ORDER BY last DESC LIMIT ?5''', [source, 'bell:$source:', since, _now, most]))
+        r['grp'] as String,
+    ];
+    return [for (final k in keys) if (_series(source, k) case final t?) t];
+  }
+
+  /// The copy of a series the viewer watches, or the first one.
+  Title? _series(String source, String key) {
+    final r = _db.select('''
+SELECT id, name, raw, poster FROM titles WHERE source = ?1 AND kind = 'series' AND grp = ?2
+ORDER BY id = (SELECT title FROM progress WHERE source = ?1 AND grp = ?2 ORDER BY at DESC LIMIT 1) DESC, ord LIMIT 1''', [source, key]);
+    if (r.isEmpty) return null;
+    final t = r.first;
+    return Title(
+        kind: TitleKind.series, id: t['id'] as String, key: key, name: t['name'] as String,
+        rawName: t['raw'] as String, poster: t['poster'] as String);
+  }
+
+  bool rings(String source, String key) => switch (setting('bell:$source:$key')) {
+        final v? => v == '1',
+        null => _db.select(
+            'SELECT 1 FROM (SELECT at FROM seen WHERE source = ?1 AND grp = ?2 UNION ALL SELECT at FROM progress WHERE source = ?1 AND grp = ?2) '
+            'WHERE at >= ?3 LIMIT 1',
+            [source, key, DateTime.now().subtract(_following).microsecondsSinceEpoch]).isNotEmpty,
+      };
+  void setBell(String source, String key, bool on) => setSetting('bell:$source:$key', on ? '1' : '0');
+
+  /// The last episode the viewer was told of, as "season.episode".
+  String? heard(String source, String key) => setting('heard:$source:$key');
+  void setHeard(String source, String key, String last) => setSetting('heard:$source:$key', last);
+  bool hasSeen(String source, String key, int season, int episode) => _db.select(
+      'SELECT 1 FROM seen WHERE source = ? AND grp = ? AND season = ? AND episode = ?', [source, key, season, episode]).isNotEmpty;
 
   int? match(String source, String key) {
     final r = _db.select('SELECT tmdb FROM matches WHERE source = ? AND grp = ?', [source, key]);

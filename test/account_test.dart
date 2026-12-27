@@ -4,7 +4,9 @@ import 'package:absolute_cinema/data/account_client.dart';
 import 'package:absolute_cinema/data/models.dart';
 import 'package:absolute_cinema/data/store.dart';
 import 'package:absolute_cinema/data/xtream_client.dart';
+import 'package:absolute_cinema/state/account.dart';
 import 'package:absolute_cinema/state/app_state.dart';
+import 'package:crypto/crypto.dart';
 import 'package:absolute_cinema/state/prefs.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,10 +21,12 @@ class _Server {
   bool down = false, revoked = false;
   String user = 'u1';
   Set<String> live = {};
+  Map<String, dynamic> link = {};
+  static const linkId = '0b7c1c2e-1111-4222-8333-444455556666';
 
   Map<String, dynamic> _pass() {
     final p = 'pass${++passes}';
-    live = {p};
+    live.add(p);
     return {'access_token': p, 'refresh_token': 'r$passes', 'expires_in': 3600, 'user': {'id': user, 'email': 'a@test.invalid'}};
   }
 
@@ -35,12 +39,42 @@ class _Server {
           case '/auth/v1/otp':
             return ok({});
           case '/auth/v1/verify':
-            return body['token'] == '123456' ? ok(_pass()) : no(403, 'otp_expired');
+            return body['token'] == '123456' || body['token_hash'] == 'link' ? ok(_pass()) : no(403, 'otp_expired');
           case '/auth/v1/token':
             renewals++;
             return revoked ? no(400, 'refresh_token_not_found') : ok(_pass());
           case '/auth/v1/logout':
             return http.Response('', 204);
+        }
+        if (r.url.path == '/functions/v1/device-link') {
+          String hash(Object? v) => '${sha256.convert(utf8.encode('$v'))}';
+          final signedIn = live.contains(r.headers['Authorization']?.split(' ').last);
+          final over = http.Response(jsonEncode({'error': 'expired'}), 410);
+          switch (body['action']) {
+            case 'start':
+              link = {'status': 'pending', 'hash': body['secret_hash'], 'device_name': 'PC'};
+              return ok({'id': linkId, 'match_code': '42'});
+            case 'offer':
+              if (!signedIn) return no(401, 'unauthorized');
+              link = {'status': 'offered', 'hash': body['secret_hash']};
+              return ok({'id': linkId});
+            case 'join':
+              if (link['status'] != 'offered' || link['hash'] != hash(body['key'])) return over;
+              link = {'status': 'pending', 'hash': body['secret_hash'], 'device_name': 'Phone'};
+              return ok({'match_code': '42'});
+            case 'claim':
+              if (link['hash'] != hash(body['secret']) || link['status'] == 'offered') return ok({'status': 'expired'});
+              return ok({'status': link['status'], if (link['status'] == 'approved') 'token_hash': 'link'});
+          }
+          if (!signedIn) return no(401, 'unauthorized');
+          switch (body['action']) {
+            case 'look':
+            case 'info':
+              return ok({...link, 'match_code': '42'});
+            default:
+              link['status'] = body['action'] == 'approve' ? 'approved' : 'denied';
+              return ok({'status': link['status']});
+          }
         }
         if (!live.contains(r.headers['Authorization']?.split(' ').last)) return no(401, 'PGRST303');
         switch (r.url.path.split('/').last) {
@@ -100,6 +134,50 @@ Future<void> _moment() => Future<void>.delayed(const Duration(milliseconds: 5));
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
+  test('what a square code holds is read back, and nothing else is', () {
+    const enter = LinkCode(id: _Server.linkId, secret: 'hidden', number: '42');
+    expect(enter.text, isNot(contains('hidden')));
+    expect((LinkCode.read(enter.text)!.id, LinkCode.read(enter.text)!.invites), (_Server.linkId, false));
+    final join = LinkCode(id: _Server.linkId, secret: 'k' * 43, invites: true);
+    expect((LinkCode.read(join.text)!.secret, LinkCode.read(join.text)!.invites), ('k' * 43, true));
+    for (final t in ['', 'https://example.com', 'absolute-cinema:join/${_Server.linkId}', 'absolute-cinema:enter/1/../2']) {
+      expect(LinkCode.read(t), isNull, reason: t);
+    }
+  });
+
+  test('a phone lets a computer in', () async {
+    final server = _Server();
+    final phone = _device(server), pc = _device(server, subscribed: false);
+    await phone.cloud.enter('a@test.invalid', '123456');
+    final shown = await pc.cloud.linkAsk();
+    expect(await pc.cloud.linkClaim(shown), LinkState.pending);
+    final guest = await phone.cloud.linkInfo(LinkCode.read(shown.text)!.id);
+    expect((guest.name, guest.number), ('PC', shown.number));
+    await phone.cloud.linkAnswer(guest, yes: true);
+    expect(await pc.cloud.linkClaim(shown), LinkState.approved);
+    expect((pc.cloud.signedIn, pc.cloud.email), (true, 'a@test.invalid'));
+  });
+
+  test('a computer lets a new phone in, and refuses one', () async {
+    final server = _Server();
+    final pc = _device(server);
+    await pc.cloud.enter('a@test.invalid', '123456');
+    for (final yes in [false, true]) {
+      final phone = _device(server, subscribed: false);
+      final shown = await pc.cloud.linkInvite();
+      expect((await pc.cloud.linkLook(shown)).$1, LinkState.offered);
+      final joined = await phone.cloud.linkJoin(LinkCode.read(shown.text)!);
+      // What the picture held is worth nothing any more.
+      await expectLater(phone.cloud.linkJoin(LinkCode.read(shown.text)!), throwsA(isA<AccountException>()));
+      expect(await phone.cloud.linkClaim(shown), LinkState.over);
+      final (state, guest) = await pc.cloud.linkLook(shown);
+      expect((state, guest!.number), (LinkState.pending, joined.number));
+      await pc.cloud.linkAnswer(guest, yes: yes);
+      expect(await phone.cloud.linkClaim(joined), yes ? LinkState.approved : LinkState.denied);
+      expect(phone.cloud.signedIn, yes);
+    }
+  });
 
   test('marks made before the account exist on the second device, and changes go both ways', () async {
     final server = _Server();

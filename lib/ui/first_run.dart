@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/theme.dart';
 import '../state/app_state.dart';
 import 'account_page.dart';
+import 'link_page.dart';
 import 'logo.dart';
 import 'motion.dart';
 import 'notice.dart';
@@ -110,6 +111,7 @@ class WelcomePage extends StatelessWidget {
           const SizedBox(height: 32),
           Btn('ادخل بإيميلك', () => unawaited(push(context, const AccountPage())), height: 56, wide: true),
           const SizedBox(height: 10),
+          if (Linking.any) ...[const LinkButton(), const SizedBox(height: 10)],
           Btn('كمّل بدون حساب', AppScope.read(context).welcome, tone: Tone.quiet, height: 52, wide: true),
           const SizedBox(height: 14),
           const Text('تكدر تسوي الحساب بعدين من الإعدادات',

@@ -13,12 +13,13 @@ void main() {
   setUp(() async => dir = await Directory.systemTemp.createTemp('update'));
   tearDown(() => dir.delete(recursive: true));
 
-  Updates make({String version = '0.7.0', List<int>? sent, String file = 'App-0.7.0-abc.exe', void Function()? onFile}) => Updates(() {},
+  Updates make({String version = '0.7.0', List<int>? sent, String file = 'App-0.7.0-abc.exe', bool phone = false, void Function()? onFile}) => Updates(() {},
       enabled: true,
+      phone: phone,
       current: '0.6.0',
       folder: () async => dir,
       client: MockClient((r) async {
-        if (r.url.path.endsWith('latest.json')) {
+        if (r.url.path.endsWith(phone ? 'latest-android.json' : 'latest.json')) {
           return http.Response.bytes(
               utf8.encode(jsonEncode({'version': version, 'file': file, 'sha256': '${sha256.convert(exe)}', 'size': exe.length, 'notes': 'جديد\n'})), 200);
         }
@@ -43,6 +44,27 @@ void main() {
     String? ran;
     expect(await u.install(run: (f, args) async => ran = '$f ${args.join(' ')}'), isTrue);
     expect(ran, allOf(contains('App-0.7.0-abc.exe'), contains('/UPDATE=1')));
+  });
+
+  test('a phone only hears of a version until the viewer wants it', () async {
+    var fetched = 0;
+    final u = make(phone: true, file: 'App-0.7.0-abc.apk', onFile: () => fetched++);
+    await u.check();
+    expect((u.offered, u.ready, u.size, fetched), ('0.7.0', null, 5000, 0));
+    u.hush();
+    await u.check();
+    expect(u.hushed, isTrue, reason: 'the same version is not offered again');
+    await u.check(fetch: true);
+    expect((u.ready, fetched), ('0.7.0', 1));
+    String? ran;
+    expect(await u.install(run: (f, args) async => ran = f), isTrue);
+    expect(ran, endsWith('.apk'));
+  });
+
+  test('a phone takes no file made for computers', () async {
+    final u = make(phone: true);
+    await u.check(fetch: true);
+    expect((u.ready, u.failed), (null, true));
   });
 
   test('a damaged file is never offered', () async {

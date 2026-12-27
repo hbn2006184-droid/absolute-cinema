@@ -12,6 +12,7 @@ import '../data/tmdb_client.dart';
 import '../data/xtream_client.dart';
 import '../data/account_client.dart';
 import 'account.dart';
+import 'bells.dart';
 import 'letterboxd.dart';
 import 'prefs.dart';
 import 'updates.dart';
@@ -54,12 +55,14 @@ class AppState extends ChangeNotifier {
   late final Account cloud;
   late final Updates updates = Updates(notifyListeners);
   late final Letterboxd letterboxd = Letterboxd(this);
+  late final Bells bells = Bells(this);
 
   /// For the parts of the state that live in their own classes.
   void changed() => notifyListeners();
   final Store store;
   final FlutterSecureStorage _secure;
-  static const _loginKey = 'xtream_login', _othersKey = 'xtream_others', _tmdbKey = 'tmdb_token', _subsKey = 'opensubtitles_key';
+  static const loginKey = 'xtream_login';
+  static const _loginKey = loginKey, _othersKey = 'xtream_others', _tmdbKey = 'tmdb_token', _subsKey = 'opensubtitles_key';
   late final Prefs prefs;
 
   /// Other subscriptions on this device, besides the one in use.
@@ -171,6 +174,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     unawaited(cloud.start());
     updates.start();
+    unawaited(bells.start());
     if (client == null) return;
     final at = store.fetchedAt(source);
     final stale = at == null || DateTime.now().difference(at) > Duration(hours: int.parse(prefs.get(Pick.refreshEvery)));

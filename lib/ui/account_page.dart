@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../core/theme.dart';
 import '../data/account_client.dart';
 import '../state/app_state.dart';
+import 'link_page.dart';
 import 'logo.dart';
 import 'phone.dart';
 import 'widgets.dart';
@@ -142,6 +143,7 @@ class _AccountPageState extends State<AccountPage> {
             ..._problem(),
             const SizedBox(height: 24),
             Btn(_busy ? 'دندز الكود' : 'دز الكود', _busy ? null : () => unawaited(_send()), height: 56, wide: true),
+            if (Linking.any) ...[const SizedBox(height: 12), const LinkButton()],
           ],
         AccountStep.code => [
             _head('اكتب الكود', 'دزيناه على \u2066${_email.text.trim()}\u2069. إذا ما لكيته، شوف الرسائل غير المهمة.'),

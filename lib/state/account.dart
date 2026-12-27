@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
+import 'package:cinema_phone/cinema_phone.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -9,6 +12,54 @@ import '../data/account_client.dart';
 import '../data/models.dart';
 import '../data/store.dart';
 import 'app_state.dart';
+
+enum LinkState {
+  /// Shown, and nobody scanned it yet.
+  offered,
+
+  /// Scanned or waiting for an answer.
+  pending,
+  approved,
+  denied,
+  over;
+
+  static LinkState of(Object? v) => switch (v) {
+        'offered' => offered,
+        'pending' => pending,
+        'approved' => approved,
+        'denied' => denied,
+        _ => over,
+      };
+}
+
+/// A square code that signs a device in, as one side holds it.
+class LinkCode {
+  const LinkCode({required this.id, required this.secret, this.number = '', this.invites = false});
+  final String id, secret;
+
+  /// The two digits both screens show.
+  final String number;
+
+  /// Whether scanning it signs the phone in, rather than the computer.
+  final bool invites;
+
+  /// What the picture holds. A code that asks to enter never shows its secret.
+  String get text => invites ? 'absolute-cinema:join/$id/$secret' : 'absolute-cinema:enter/$id';
+
+  static LinkCode? read(String text) {
+    final m = RegExp(r'^absolute-cinema:(enter|join)/([0-9a-f-]{36})(?:/([\w-]{43}))?$').firstMatch(text.trim());
+    if (m == null || (m[1] == 'join') != (m[3] != null)) return null;
+    return LinkCode(id: m[2]!, secret: m[3] ?? '', invites: m[1] == 'join');
+  }
+}
+
+/// A device asking to come in.
+class LinkGuest {
+  const LinkGuest({required this.id, required this.name, required this.number});
+  factory LinkGuest.of(String id, Map<String, dynamic> j) =>
+      LinkGuest(id: id, name: j['device_name'] as String, number: j['match_code'] as String);
+  final String id, name, number;
+}
 
 /// The viewer's account: signing in, and keeping this device and the others the same.
 /// The app works fully without one.
@@ -73,7 +124,10 @@ class Account {
   Future<void> sendCode(String email) => _client.sendCode(email.trim());
 
   Future<void> enter(String email, String code) async {
-    final s = await _client.enter(email.trim(), code.replaceAll(RegExp(r'\D'), ''));
+    await _arrive(await _client.enter(email.trim(), code.replaceAll(RegExp(r'\D'), '')));
+  }
+
+  Future<void> _arrive(Session s) async {
     final past = _store.syncUser;
     if (past != null && past != s.user) {
       _store.clearMarks();
@@ -86,6 +140,62 @@ class Account {
     await refresh();
     await _bringSubscriptions();
     app.changed();
+  }
+
+  // Signing in by a square code
+
+  static String _secret() {
+    final r = Random.secure();
+    return base64Url.encode([for (var i = 0; i < 32; i++) r.nextInt(256)]).replaceAll('=', '');
+  }
+
+  static String _hash(String v) => '${sha256.convert(utf8.encode(v))}';
+
+  /// This signed-out device shows a code for a signed-in phone to scan.
+  Future<LinkCode> linkAsk() async {
+    final secret = _secret();
+    final r = await _client.link('start', {'secret_hash': _hash(secret), 'device_name': await _deviceName(), 'platform': _platform});
+    return LinkCode(id: r['id'] as String, secret: secret, number: r['match_code'] as String);
+  }
+
+  /// This signed-in device shows a code for a new phone to scan.
+  Future<LinkCode> linkInvite() async {
+    final key = _secret();
+    final r = await _as((s) => _client.link('offer', {'secret_hash': _hash(key)}, as: s));
+    return LinkCode(id: r['id'] as String, secret: key, invites: true);
+  }
+
+  /// This new phone scanned an invitation. What it held is replaced by a secret only this phone knows.
+  Future<LinkCode> linkJoin(LinkCode seen) async {
+    final secret = _secret();
+    final r = await _client.link('join',
+        {'id': seen.id, 'key': seen.secret, 'secret_hash': _hash(secret), 'device_name': await _deviceName(), 'platform': _platform});
+    return LinkCode(id: seen.id, secret: secret, number: r['match_code'] as String);
+  }
+
+  /// Signs in here once the other device has agreed.
+  Future<LinkState> linkClaim(LinkCode c) async {
+    final r = await _client.link('claim', {'id': c.id, 'secret': c.secret});
+    final state = LinkState.of(r['status']);
+    if (state == LinkState.approved) await _arrive(await _client.enterByLink(r['token_hash'] as String));
+    return state;
+  }
+
+  /// Who scanned the invitation, if anyone.
+  Future<(LinkState, LinkGuest?)> linkLook(LinkCode c) async {
+    final r = await _as((s) => _client.link('look', {'id': c.id}, as: s));
+    final state = LinkState.of(r['status']);
+    return (state, state == LinkState.pending ? LinkGuest.of(c.id, r) : null);
+  }
+
+  /// Which device shows the code that was scanned.
+  Future<LinkGuest> linkInfo(String id) async =>
+      LinkGuest.of(id, await _as((s) => _client.link('info', {'id': id}, as: s)));
+
+  Future<void> linkAnswer(LinkGuest g, {required bool yes}) async {
+    await _as((s) => _client.link(yes ? 'approve' : 'deny', {'id': g.id}, as: s));
+    // It shows in the list of devices once it has come in.
+    if (yes) Timer(const Duration(seconds: 6), () => unawaited(refresh()));
   }
 
   Future<void> _keep(Session s) async {
@@ -189,10 +299,11 @@ class Account {
 
   // Devices and subscriptions
 
-  static String get _platform => Platform.isIOS ? 'ios' : 'windows';
-  static String get _deviceName {
+  static String get _platform => Platform.isIOS ? 'ios' : Platform.isAndroid ? 'android' : 'windows';
+  static Future<String> _deviceName() async {
     // Phones only call themselves "localhost".
     if (Platform.isIOS) return 'iPhone';
+    if (Platform.isAndroid) return (await CinemaPhone.name()).trim().isEmpty ? 'Android' : (await CinemaPhone.name()).trim();
     final n = Platform.localHostname.trim();
     return n.isEmpty ? 'حاسبة' : n;
   }
@@ -200,7 +311,8 @@ class Account {
   Future<void> refresh() async {
     if (!signedIn) return;
     try {
-      thisDevice = await _as((s) => _client.deviceSeen(s, _deviceName, _platform));
+      final name = await _deviceName();
+      thisDevice = await _as((s) => _client.deviceSeen(s, name, _platform));
       devices = await _as(_client.devices);
       saved = {for (final l in await _as(_client.subscriptions)) l.sourceKey};
     } on AccountException catch (e) {

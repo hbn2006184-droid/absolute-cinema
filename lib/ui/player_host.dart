@@ -180,6 +180,16 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
   }
 
   bool get _open => side || panel != null;
+
+  /// Android's back button closes an open list before the player.
+  Widget _backOnce(Widget child) => !Phone.device
+      ? child
+      : PopScope(
+          canPop: !_open,
+          onPopInvokedWithResult: (left, _) {
+            if (!left) _close();
+          },
+          child: child);
   void _close() {
     setState(() {
       side = false;
@@ -225,7 +235,7 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
         if (mounted) _picture.currentState?.setSubtitleViewPadding(_subtitleRoom);
       });
     }
-    return Scaffold(
+    return _backOnce(Scaffold(
         backgroundColor: Colors.black,
         body: Focus(
           focusNode: focus,
@@ -274,7 +284,7 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
             ),
           ),
         ),
-      );
+      ));
   }
 
   Widget failure(String text, VoidCallback again) => Center(

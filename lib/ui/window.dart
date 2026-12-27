@@ -53,6 +53,12 @@ abstract final class AppWindow {
 
   /// Hands over to the installer of a new version, which opens the app again.
   static Future<void> update(Updates updates) async {
+    if (updates.phone) {
+      if (updates.ready == null) await updates.check(fetch: true);
+      // Android asks the viewer, and closes the app itself.
+      if (updates.ready != null) await updates.install();
+      return;
+    }
     if (await updates.install()) exit(0);
   }
 

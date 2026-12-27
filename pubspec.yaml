@@ -1,7 +1,7 @@
 name: absolute_cinema
-description: Personal IPTV player for Windows and iPhone.
+description: Personal IPTV player for Windows, Android and iPhone.
 publish_to: none
-version: 0.9.0+14
+version: 0.10.0+15
 environment:
   sdk: ^3.5.0
 dependencies:
@@ -10,6 +10,8 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   archive: ^4.0.0
+  cinema_phone:
+    path: packages/cinema_phone
   crypto: ^3.0.3
   file_selector: ^1.0.3
   flutter_secure_storage: ^9.2.4
@@ -19,6 +21,7 @@ dependencies:
   media_kit_video: ^2.0.1
   path: ^1.9.0
   path_provider: ^2.1.4
+  qr: ^3.0.2
   sqlite3: ^2.4.6
   sqlite3_flutter_libs: ^0.5.24
   url_launcher: ^6.3.0

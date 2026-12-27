@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -41,7 +42,14 @@ abstract final class PhoneScreen {
   static Future<void> restoreLight() async {
     final v = _before;
     _before = null;
-    if (v != null) await setLight(v);
+    if (v == null) return;
+    if (!Platform.isAndroid) return setLight(v);
+    try {
+      // The window gives the light back to the phone.
+      await _channel.invokeMethod<void>('resetLight');
+    } on Exception {
+      // Nothing was changed.
+    }
   }
 }
 

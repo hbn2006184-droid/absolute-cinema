@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cinema_phone/cinema_phone.dart';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
@@ -11,14 +12,18 @@ import '../core/theme.dart' show appVersion;
 
 /// Keeps the installed app current: finds a newer version, fetches it quietly, and installs it when the viewer says so.
 class Updates {
-  Updates(this._changed, {http.Client? client, Future<Directory> Function()? folder, bool? enabled, this.current = appVersion})
+  Updates(this._changed, {http.Client? client, Future<Directory> Function()? folder, bool? enabled, bool? phone, this.current = appVersion})
       : _http = client ?? http.Client(),
         _folder = folder ?? getTemporaryDirectory,
-        enabled = enabled ?? Platform.isWindows;
+        phone = phone ?? Platform.isAndroid,
+        enabled = enabled ?? (Platform.isWindows || Platform.isAndroid);
   final void Function() _changed;
   final http.Client _http;
   final Future<Directory> Function() _folder;
   final bool enabled;
+
+  /// On a phone nothing is downloaded until the viewer says so, since it may cost him.
+  final bool phone;
   final String current;
   static const _base = 'https://xieiyjhwaojchxbamhgd.supabase.co/storage/v1/object/public/app-updates';
 
@@ -27,6 +32,13 @@ class Updates {
   /// Null until asked; then whether this is the newest version, or false when the server did not answer.
   bool? newest;
   bool failed = false;
+
+  /// A newer version that is not downloaded yet, and its size in bytes.
+  String? found;
+  int size = 0;
+
+  /// The version to offer, downloaded or not.
+  String? get offered => ready ?? (phone ? found : null);
 
   /// The version downloaded, checked and waiting.
   String? ready;
@@ -59,25 +71,35 @@ class Updates {
     return false;
   }
 
-  Future<void> check() async {
+  /// Looks for a newer version, and downloads it when [fetch] or on a computer.
+  Future<void> check({bool fetch = false}) async {
     if (!enabled || busy) return;
     busy = true;
     failed = false;
     _changed();
     try {
       final r = await _http
-          .get(Uri.parse('$_base/latest.json?t=${DateTime.now().millisecondsSinceEpoch ~/ 60000}'))
+          .get(Uri.parse('$_base/${phone ? 'latest-android' : 'latest'}.json?t=${DateTime.now().millisecondsSinceEpoch ~/ 60000}'))
           .timeout(const Duration(seconds: 20));
+      // Nothing was published for this kind of device yet.
+      if (r.statusCode == 400 || r.statusCode == 404) {
+        newest = true;
+        return;
+      }
       if (r.statusCode != 200) throw const HttpException('no answer');
       final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
       final version = j['version'] as String, file = j['file'] as String, sha = j['sha256'] as String;
       newest = !isNewer(version, current);
       if (!newest! && ready != version) {
         // Only a plain name from our own folder is ever fetched.
-        if (!RegExp(r'^[\w.-]+\.exe$').hasMatch(file)) throw const FormatException('name');
-        await _fetch(file, sha, (j['size'] as num).toInt());
-        ready = version;
+        if (!RegExp(phone ? r'^[\w.-]+\.apk$' : r'^[\w.-]+\.exe$').hasMatch(file)) throw const FormatException('name');
         notes = (j['notes'] as String? ?? '').trim();
+        size = (j['size'] as num).toInt();
+        if (found != version) hushed = false;
+        found = version;
+        if (phone && !fetch) return;
+        await _fetch(file, sha, size);
+        ready = version;
         hushed = false;
       }
     } catch (_) {
@@ -139,6 +161,7 @@ class Updates {
       unawaited(check());
       return false;
     }
+    if (phone) return run == null ? CinemaPhone.install(f.path) : run(f.path, const []).then((_) => true);
     const args = ['/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/UPDATE=1'];
     try {
       await (run ?? (file, args) => Process.start(file, args, mode: ProcessStartMode.detached))(f.path, args);

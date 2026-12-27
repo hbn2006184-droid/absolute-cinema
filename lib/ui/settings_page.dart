@@ -10,12 +10,14 @@ import '../data/letterboxd_client.dart';
 import '../data/models.dart';
 import '../data/store.dart';
 import '../state/app_state.dart';
+import '../state/bells.dart';
 import '../state/health.dart';
 import '../state/prefs.dart';
 import '../state/updates.dart';
 import 'account_page.dart';
 import 'arrange_dialogs.dart';
 import 'first_run.dart';
+import 'link_page.dart';
 import 'login_page.dart';
 import 'logo.dart';
 import 'motion.dart';
@@ -195,6 +197,23 @@ class _SettingsPageState extends State<SettingsPage> {
               _Row('الحلقة التالية تلقائي', '', _flag('الحلقة التالية تلقائي', Flag.autoNext)),
               _Row('زر تخطي المقدمة', 'يطلع إذا الملف نفسه معلّم وقت المقدمة', _flag('زر تخطي المقدمة', Flag.skipButton)),
               _Row('تخطي المقدمة لوحده', '', _flag('تخطي المقدمة لوحده', Flag.autoSkip)),
+              if (Bells.here)
+                _Row(
+                    'إشعارات الحلقات الجديدة',
+                    s.bells.on && s.bells.allowed == false
+                        ? 'التلفون مانعها، شغّلها من هنا'
+                        : 'تجيك من تنزل حلقة باشتراكك، حتى والتطبيق مسدود. ومن صفحة المسلسل تكدر تطفي جرسه وحده',
+                    Semantics(
+                      label: 'إشعارات الحلقات الجديدة',
+                      child: Switch(
+                        value: s.bells.on && s.bells.allowed != false,
+                        activeTrackColor: C.red,
+                        activeThumbColor: Colors.white,
+                        inactiveTrackColor: Colors.transparent,
+                        inactiveThumbColor: C.muted,
+                        onChanged: (v) => unawaited(s.bells.turn(v)),
+                      ),
+                    )),
             ]),
           ],
         SettingsTab.subtitles => [
@@ -283,8 +302,8 @@ class _SettingsPageState extends State<SettingsPage> {
       };
 
   _Row _update(Updates u) {
-    if (u.ready case final v?) {
-      return _Row('نسخة \u2066$v\u2069 جاهزة', u.notes, Btn('حدّث هسه', () => unawaited(AppWindow.update(u)), height: 44));
+    if (u.offered case final v? when !u.busy && !(u.phone && u.failed)) {
+      return _Row('نسخة \u2066$v\u2069 ${u.ready == null ? 'جديدة، ${(u.size / 1048576).round()} ميغا' : 'جاهزة'}', u.notes, Btn('حدّث هسه', () => unawaited(AppWindow.update(u)), height: 44));
     }
     return _Row(
         'التحديث',
@@ -294,7 +313,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 ? 'ما كدرنا نتأكد، تأكد من النت'
                 : u.newest == true
                     ? 'عندك آخر نسخة'
-                    : 'يتأكد لوحده وينزلها بالخلفية',
+                    : u.phone
+                        ? 'يتأكد لوحده ويخبرك'
+                        : 'يتأكد لوحده وينزلها بالخلفية',
         _do(u.busy ? 'دنتأكد' : 'تأكد هسه', u.busy ? null : () => unawaited(u.check())));
   }
 
@@ -387,7 +408,7 @@ class _SettingsPageState extends State<SettingsPage> {
         for (final d in c.devices)
           _Row(
               d.name,
-              '${d.platform == 'ios' ? 'iPhone' : 'Windows'}، آخر استعمال ${ago(d.seen)}',
+              '${switch (d.platform) { 'ios' => 'iPhone', 'android' => 'Android', _ => 'Windows' }}، آخر استعمال ${ago(d.seen)}',
               d.id == c.thisDevice
                   ? _say('هذا الجهاز', color: C.good)
                   : _do('شيله', () async {
@@ -395,6 +416,12 @@ class _SettingsPageState extends State<SettingsPage> {
                         await _ask(() => c.removeDevice(d), 'انشال ${d.name}');
                       }
                     }, danger: true)),
+        if (Linking.shows)
+          _Row('دخّل تلفونك', 'باركود تصوره من تطبيق الأندرويد، بدون كود ولا كتابة',
+              _do('طلّع الباركود', () => unawaited(push(context, const LinkPage(invite: true)))))
+        else if (Linking.scans)
+          _Row('دخّل حاسبتك', 'صوّر الباركود الطالع بيها',
+              _do('امسح باركود', () => unawaited(scanLink(context)))),
         if (c.devices.isEmpty) _Row('ما كدرنا نجيب الأجهزة', '', _do('جرب مرة ثانية', () => unawaited(c.refresh()))),
       ]),
       _Group('حذف الحساب', [

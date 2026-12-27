@@ -5,6 +5,7 @@ import 'package:flutter/material.dart' hide Title;
 import '../core/theme.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
+import '../state/bells.dart';
 import 'home_page.dart' show BackPicture, TitleName;
 import 'logo.dart';
 import 'motion.dart';
@@ -14,6 +15,29 @@ import 'phone_title.dart';
 import 'seen_menu.dart';
 import 'trailer.dart';
 import 'widgets.dart';
+
+/// Turns the news about one series on and off.
+class BellButton extends StatelessWidget {
+  const BellButton(this.title, {super.key, this.size = 42});
+  final Title title;
+  final double size;
+  @override
+  Widget build(BuildContext context) {
+    final b = AppScope.of(context).bells;
+    final on = b.rings(title) && b.allowed != false;
+    return RoundButton(on ? Icons.notifications_active_rounded : Icons.notifications_none_rounded,
+        on ? 'لا تخبرني بالحلقات الجديدة' : 'نبهني بالحلقات الجديدة', () async {
+      final ring = !on;
+      if (ring && b.rings(title)) {
+        await b.turn(true); // Wanted already; only the phone's permission was missing.
+      } else {
+        await b.toggle(title);
+      }
+      if (!context.mounted) return;
+      say(context, !ring ? 'ما راح نخبرك بحلقاته الجديدة' : b.allowed == false ? 'التلفون مانع الإشعارات، اسمح بيها من إعداداته' : 'نخبرك من تنزل حلقة جديدة');
+    }, size: size, color: size > 50 ? C.raised : C.glass, iconColor: on ? const Color(0xFFFF5A63) : Colors.white);
+  }
+}
 
 class TitlePage extends StatefulWidget {
   const TitlePage({super.key, required this.title});
@@ -25,6 +49,12 @@ class TitlePage extends StatefulWidget {
 class _TitlePageState extends State<TitlePage> {
   late Title _t = widget.title;
   int? _season;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(AppScope.read(context).bells.saw(_t));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -193,6 +223,7 @@ class _TitlePageState extends State<TitlePage> {
         RoundButton(Icons.check_rounded, watched.all ? 'ما شفته' : 'شفته',
             () => unawaited(s.setSeen(_t, !watched.all)),
             color: watched.all ? C.red : C.raised, size: 56),
+        if (!movie && Bells.here) BellButton(_t, size: 56),
         if (movie && s.letterboxd.me != null)
           if (d.tmdbId case final id?)
             RoundButton(Icons.star_outline_rounded, 'قيّمه بـ Letterboxd', () => rateFilm(id),
