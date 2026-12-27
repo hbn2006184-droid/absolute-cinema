@@ -43,7 +43,10 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
   bool controls = true;
   bool get full => AppWindow.full.value;
   final _picture = GlobalKey<VideoState>();
-  bool _raised = false;
+  double _raised = 0;
+
+  /// The tracks the player chose by itself.
+  String _autoSub = '', _autoAudio = '';
 
   /// The picture's size and frames, for the pill at the top.
   String badge = '';
@@ -58,7 +61,13 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
 
   Future<void> measure() async {
     final now = await tuning.pictureOf(player);
-    if (mounted && now != badge) setState(() => badge = now);
+    final (sub, audio) = await tuning.chosenTracks(player);
+    if (!mounted) return;
+    setState(() {
+      badge = now;
+      _autoSub = sub;
+      _autoAudio = audio;
+    });
   }
 
   /// A phone lies down for the picture and hides its own bars.
@@ -132,8 +141,16 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
       switch (app.prefs.get(Pick.subPlace)) {
         'raised' => 130,
         'top' => (MediaQuery.sizeOf(context).height - 170).clamp(24.0, 4000.0),
-        _ => _raised ? (Phone.of(context) ? 140 : 230) : 40,
+        _ => _raised,
       });
+
+  /// How high the controls reach now.
+  double get _reach {
+    if (!controls && panel == null) return 40;
+    final phone = Phone.of(context);
+    final h = panel == null ? (phone ? 140.0 : 230.0) : (phone ? 290.0 : 460.0);
+    return h.clamp(40.0, MediaQuery.sizeOf(context).height * .75);
+  }
 
   void holdControls() => _hide?.cancel();
 
@@ -201,7 +218,7 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
           void Function(int seconds)? onJump,
           required List<Widget> layers}) {
     // Subtitles stand above the controls while those are on screen.
-    final raised = controls && app.prefs.get(Pick.subPlace) == 'low';
+    final raised = _reach;
     if (raised != _raised) {
       _raised = raised;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -377,8 +394,13 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
   List<Widget> trackTools({bool alwaysSubtitles = false}) {
     final audio = player.state.tracks.audio.where((t) => t.id != 'auto' && t.id != 'no').toList();
     final subs = player.state.tracks.subtitle.where((t) => t.id != 'auto' && t.id != 'no').toList();
-    String name(String id, String? title, String? language) => title ?? language ?? 'مسار $id';
-    final now = player.state.track;
+    String name(String id, String? title, String? language) {
+      final l = _languages[language?.toLowerCase().split('-').first] ?? language;
+      return title == null ? l ?? 'مسار $id' : l == null || title.contains(l) ? title : '$l، $title';
+    }
+
+    final sub = player.state.track.subtitle.id, sound = player.state.track.audio.id;
+    final subNow = sub == 'auto' ? _autoSub : sub, soundNow = sound == 'auto' ? _autoAudio : sound;
     if (subs.isEmpty && audio.length < 2 && !alwaysSubtitles) return const [];
     PopupMenuEntry<Object> heading(String text) => PopupMenuItem(
         enabled: false, height: 36, child: Text(text, style: const TextStyle(color: C.muted, fontSize: 13)));
@@ -393,10 +415,10 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
                     const PopupMenuItem(enabled: false, child: Text('ماكو ترجمة مرفقة'))
                   else
                     CheckedPopupMenuItem(
-                        value: SubtitleTrack.no(), checked: now.subtitle.id == 'no', child: const Text('بدون ترجمة')),
+                        value: SubtitleTrack.no(), checked: subNow == 'no', child: const Text('بدون ترجمة')),
                   for (final t in subs)
                     CheckedPopupMenuItem(
-                        value: t, checked: now.subtitle.id == t.id, child: Text(name(t.id, t.title, t.language))),
+                        value: t, checked: subNow == t.id, child: Text(name(t.id, t.title, t.language))),
                   if (wanted != null) const PopupMenuItem(value: 'find', child: Text('دوّر على ترجمة')),
                   if (delayKey != null)
                     const PopupMenuItem(value: 'delay', child: Text('تأخير الترجمة والصوت')),
@@ -406,7 +428,7 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
                   heading('لغة الصوت'),
                   for (final t in audio)
                     CheckedPopupMenuItem(
-                        value: t, checked: now.audio.id == t.id, child: Text(name(t.id, t.title, t.language))),
+                        value: t, checked: soundNow == t.id, child: Text(name(t.id, t.title, t.language))),
                 ],
               ],
           (v) => unawaited(switch (v) {
@@ -424,6 +446,16 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
         wake();
       });
 }
+
+/// What files call the usual languages, in two letters or three.
+const _languages = {
+  'ar': 'العربية', 'ara': 'العربية', 'en': 'الإنكليزية', 'eng': 'الإنكليزية', 'fr': 'الفرنسية', 'fre': 'الفرنسية', //
+  'fra': 'الفرنسية', 'tr': 'التركية', 'tur': 'التركية', 'ku': 'الكردية', 'kur': 'الكردية', 'fa': 'الفارسية',
+  'per': 'الفارسية', 'fas': 'الفارسية', 'de': 'الألمانية', 'ger': 'الألمانية', 'deu': 'الألمانية', 'es': 'الإسبانية',
+  'spa': 'الإسبانية', 'it': 'الإيطالية', 'ita': 'الإيطالية', 'hi': 'الهندية', 'hin': 'الهندية', 'ja': 'اليابانية',
+  'jpn': 'اليابانية', 'ko': 'الكورية', 'kor': 'الكورية', 'ru': 'الروسية', 'rus': 'الروسية', 'zh': 'الصينية',
+  'chi': 'الصينية', 'zho': 'الصينية', 'pt': 'البرتغالية', 'por': 'البرتغالية',
+};
 
 TextStyle subtitleStyle(Prefs p, double size, Color color) => TextStyle(
       fontFamily: 'Alexandria',

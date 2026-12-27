@@ -36,6 +36,17 @@ Future<String> pictureOf(Player player) async {
   return pictureName(w, h, frames);
 }
 
+/// The subtitle and the sound playing now, by number; "no" when there is none.
+Future<(String, String)> chosenTracks(Player player) async {
+  final native = player.platform;
+  if (native is! NativePlayer) return ('', '');
+  try {
+    return (await native.getProperty('sid'), await native.getProperty('aid'));
+  } catch (_) {
+    return ('', '');
+  }
+}
+
 /// By width first: a wide film in 1080p has fewer lines than its name says.
 String pictureName(int width, int height, [double? frames]) {
   final name = width >= 3200 || height >= 1800
