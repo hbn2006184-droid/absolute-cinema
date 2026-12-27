@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 ME = 'com.hbn.absolute_cinema'
 OUT = 'phone'; os.makedirs(OUT, exist_ok=True)
-state = {'episodes': 4, 'asked': 0, 'phase': '1', 'bad': False}
+state = {'episodes': 4, 'asked': 0, 'came': False, 'phase': '1', 'bad': False}
 
 def adb(*a, out=False):
     r = subprocess.run(['adb', *a], capture_output=True, timeout=60)
@@ -65,7 +65,9 @@ class H(BaseHTTPRequestHandler):
         elif u.path == '/press': return self.say(json.dumps(press(q['any'].split('|'))).encode())
         elif u.path == '/shell': return self.say(shell(q['c']).encode())
         elif u.path == '/expect': expect(q['ok'] == 'true', q['what'])
-        elif u.path == '/phase': return self.say(state['phase'].encode())
+        elif u.path == '/phase':
+            state['came'] = True
+            return self.say(state['phase'].encode())
         elif u.path == '/go': state['phase'] = q['to']
         else: return self.say(b'{}', code=404)
         self.say(b'ok')
@@ -77,9 +79,22 @@ def until(phase, most):
     return state['phase'] == phase
 
 try:
-    print(adb('install', '-r', sys.argv[1]).strip())
-    shell(f'monkey -p {ME} -c android.intent.category.LAUNCHER 1')
-    first = until('closed', 420)
+    logs = subprocess.Popen(['adb', 'logcat', '-v', 'time'], stdout=open(f'{OUT}/log.txt', 'wb'))
+    shell('settings put global hide_error_dialogs 1')
+    # A phone that has just started is busy with itself.
+    for _ in range(40):
+        time.sleep(5); load = float(shell('cat /proc/loadavg').split()[0]); print('load', load, flush=True)
+        if load < 5: break
+    print(adb('install', '-r', sys.argv[1]).strip(), flush=True)
+    for turn in range(3):
+        print(shell(f'am start -W -n {ME}/.MainActivity').strip(), flush=True)
+        for _ in range(60):
+            if state['came']: break
+            time.sleep(1)
+        if state['came']: break
+        shot(f'00-slow-{turn}')
+    expect(state['came'], 'The app opened')
+    first = until('closed', 420) if state['came'] else False
     expect(first, 'The first round finished')
     if not first: shot('stuck')
     # Leave the app, let Android end it, and add an episode while it is closed.
@@ -99,7 +114,7 @@ try:
     expect(second, 'The second round finished')
     if not second: shot('stuck-2')
 finally:
-    open(f'{OUT}/log.txt', 'w').write(shell('logcat -d -v time')[-400000:])
-bad = [l for l in open(f'{OUT}/log.txt') if ' E/flutter' in l or 'FATAL EXCEPTION' in l]
+    logs.kill()
+bad = [l for l in open(f'{OUT}/log.txt', errors='replace') if ' E/flutter' in l or 'FATAL EXCEPTION' in l]
 for l in bad[:15]: print('::warning::' + l.strip()[:300])
 sys.exit(1 if state['bad'] else 0)

@@ -11,7 +11,11 @@ void main() {
   final exe = List.generate(5000, (i) => i % 251);
   late Directory dir;
   setUp(() async => dir = await Directory.systemTemp.createTemp('update'));
-  tearDown(() => dir.delete(recursive: true));
+  tearDown(() async {
+    // A check started by a refused file may still be writing.
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    await dir.delete(recursive: true);
+  });
 
   Updates make({String version = '0.7.0', List<int>? sent, String file = 'App-0.7.0-abc.exe', bool phone = false, void Function()? onFile}) => Updates(() {},
       enabled: true,
