@@ -301,7 +301,7 @@ class _SettingsPageState extends State<SettingsPage> {
           _Row('ادخل لحسابك', c.problem?.message ?? 'بإيميلك وكود يوصلك، بدون كلمة سر',
               Btn('دخول', () => unawaited(push(context, const AccountPage())), height: 44)),
         ]),
-        _Group('شنو يستفاد منه', [
+        _Group('شنو تستفاد منه', [
           _Row('تكمل من نفس المكان', 'توقف بجهاز وتكمل بالثاني', const Icon(Icons.play_circle_outline_rounded, color: C.muted)),
           _Row('كل علاماتك وياك', 'المفضلة، قائمتي، "شفته"، وترتيب الأقسام',
               const Icon(Icons.bookmark_outline_rounded, color: C.muted)),
