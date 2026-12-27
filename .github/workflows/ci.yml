@@ -27,6 +27,8 @@ jobs:
           flutter test --reporter expanded $(ls test/*_test.dart) 2>&1 | tee test.txt || { grep -E '\[E\]|Error|Expected|Actual|\.dart:[0-9]' test.txt | head -40 | sed 's/^ */::error::/'; exit 1; }
   windows:
     needs: check
+    permissions:
+      contents: write # Saves the start-up picture on the smoke branch.
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
@@ -46,3 +48,27 @@ jobs:
           path: build/windows/x64/runner/Release
           if-no-files-found: error
           retention-days: 14
+      - name: Open it and take a picture
+        shell: pwsh
+        run: |
+          $app = Start-Process build/windows/x64/runner/Release/absolute_cinema.exe -PassThru
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          foreach ($shot in @(@(2, 'early'), @(12, 'ready'))) {
+            Start-Sleep -Seconds $shot[0]
+            $app.Refresh()
+            if ($app.HasExited) { Write-Output "::error::The app closed by itself with code $($app.ExitCode)"; exit 1 }
+            $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $pic = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+            [System.Drawing.Graphics]::FromImage($pic).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+            $pic.Save("$PWD/smoke/$($shot[1]).png")
+          }
+          Write-Output "::notice::Window title: $($app.MainWindowTitle), memory $([int]($app.WorkingSet64 / 1MB)) MB"
+          Stop-Process $app
+      - name: Save the picture
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan smoke && git rm -rfq --cached . && git add -f smoke
+          git commit -qm "Start-up of $GITHUB_SHA" && git push -qf origin smoke
