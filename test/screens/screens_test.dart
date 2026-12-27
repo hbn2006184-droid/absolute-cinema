@@ -16,6 +16,7 @@ import 'package:absolute_cinema/ui/player_host.dart';
 import 'package:absolute_cinema/ui/login_page.dart';
 import 'package:absolute_cinema/ui/logo.dart';
 import 'package:absolute_cinema/ui/person_page.dart';
+import 'package:absolute_cinema/ui/search_page.dart';
 import 'package:absolute_cinema/ui/settings_page.dart';
 import 'package:absolute_cinema/ui/shell.dart';
 import 'package:absolute_cinema/ui/title_page.dart';
@@ -233,7 +234,13 @@ void main() {
     ..ready = '0.7.0'
     ..notes = 'مثال على شنو الجديد'));
   testWidgets('live', (t) => shoot(t, 'live', const Shell(start: Section.live)));
-  testWidgets('search', (t) => shoot(t, 'search', const Shell(start: Section.search)));
+  for (final q in ['', 'سوق', 'رياضة']) {
+    testWidgets('search for "$q"', (t) => shoot(t, 'search_${q.length}', Stack(children: [
+          const Shell(),
+          const Positioned.fill(child: ColoredBox(color: Color(0xB3000000))),
+          SearchPanel(start: q),
+        ])));
+  }
   testWidgets('narrow window', (t) => shoot(t, 'narrow', const Shell(), width: 700, height: 900));
   testWidgets('movie page', (t) => shoot(t, 'movie', TitlePage(title: sample().movies.titles.first), height: 1300));
   testWidgets('series page', (t) => shoot(t, 'series', TitlePage(title: sample().series.titles[1]), height: 1500));

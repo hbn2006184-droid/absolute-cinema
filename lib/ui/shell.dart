@@ -24,7 +24,6 @@ enum Section {
   movies('أفلام', Icons.movie_rounded),
   series('مسلسلات', Icons.video_library_rounded),
   live('مباشر', Icons.sensors_rounded),
-  search('بحث', Icons.search_rounded),
   settings('الإعدادات', Icons.tune_rounded);
 
   const Section(this.label, this.icon);
@@ -60,7 +59,7 @@ class _ShellState extends State<Shell> {
           if (e is! KeyDownEvent) return KeyEventResult.ignored;
           final ctrl = HardwareKeyboard.instance.isControlPressed;
           if (ctrl && e.physicalKey == PhysicalKeyboardKey.keyF) {
-            _go(Section.search);
+            unawaited(openSearch(context));
           } else if (ctrl && e.physicalKey == PhysicalKeyboardKey.comma) {
             _go(Section.settings);
           } else if (e.logicalKey == LogicalKeyboardKey.escape && AppWindow.full.value) {
@@ -83,7 +82,6 @@ class _ShellState extends State<Shell> {
                     Section.movies => const BrowsePage(kind: TitleKind.movie),
                     Section.series => const BrowsePage(kind: TitleKind.series),
                     Section.live => const LivePage(),
-                    Section.search => const SearchPage(),
                     Section.settings => SettingsPage(start: widget.settings),
                   },
                 ),
@@ -186,6 +184,9 @@ class _TopBar extends StatelessWidget {
               child: Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  RoundButton(Icons.search_rounded, 'بحث (Ctrl+F)', () => unawaited(openSearch(context)),
+                      color: at == Section.home ? C.glass : const Color(0xFF232327)),
+                  const SizedBox(width: 12),
                   if (Platform.isWindows || Art.testPicture != null) ...[
                     ValueListenableBuilder<bool>(
                       valueListenable: AppWindow.full,
