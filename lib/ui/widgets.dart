@@ -549,7 +549,24 @@ class ResumeCard extends StatelessWidget {
       );
 }
 
-String stars(double? v) => v == null ? 'شافه' : '★ ${v == v.roundToDouble() ? v.toInt() : v}';
+class Stars extends StatelessWidget {
+  const Stars(this.value, {super.key, this.size = 14});
+
+  /// Null when it was logged without a rating.
+  final double? value;
+  final double size;
+  @override
+  Widget build(BuildContext context) {
+    final v = value;
+    if (v == null) return Text('شافه', style: TextStyle(fontSize: size, color: C.muted));
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(Icons.star_rounded, size: size + 4, color: const Color(0xFFF2C230)),
+      const SizedBox(width: 3),
+      Text('${v == v.roundToDouble() ? v.toInt() : v}',
+          style: TextStyle(fontSize: size, color: const Color(0xFFF2C230), fontWeight: FontWeight.w700)),
+    ]);
+  }
+}
 
 /// What the viewer and their friends gave a film on Letterboxd.
 class Ratings extends StatelessWidget {
@@ -567,9 +584,7 @@ class Ratings extends StatelessWidget {
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Text(m.me ? 'أنت' : m.shown, style: const TextStyle(fontWeight: FontWeight.w500)),
               const SizedBox(width: 8),
-              Text(stars(f.rating),
-                  textDirection: TextDirection.ltr,
-                  style: const TextStyle(color: Color(0xFFF2C230), fontWeight: FontWeight.w700)),
+              Stars(f.rating, size: 15),
             ]),
           ),
       ]);

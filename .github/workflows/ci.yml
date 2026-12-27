@@ -77,10 +77,22 @@ jobs:
             [System.Drawing.Graphics]::FromImage($pic).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
             $pic.Save("$PWD/smoke/$name.png")
           }
+          Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r); [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h); [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i); public struct RECT { public int L, T, R, B; }'
+          $wide = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          function State($name) {
+            $app.Refresh(); $r = New-Object W.U+RECT
+            [W.U]::GetWindowRect($app.MainWindowHandle, [ref]$r) | Out-Null
+            $title = ([W.U]::GetWindowLong($app.MainWindowHandle, -16) -band 0x00C00000) -ne 0
+            Write-Output "::notice::$name window $($r.L),$($r.T) to $($r.R),$($r.B), title bar $title, maximized $([W.U]::IsZoomed($app.MainWindowHandle)), screen $($wide.Width)x$($wide.Height)"
+            $script:covers = ($r.L -eq 0 -and $r.T -eq 0 -and $r.R -eq $wide.Width -and $r.B -eq $wide.Height -and -not $title)
+          }
           $app = Start-Process $exe -PassThru
-          Start-Sleep 12; Shot 'open'
-          [System.Windows.Forms.SendKeys]::SendWait('{F11}'); Start-Sleep 3; Shot 'full'
-          [System.Windows.Forms.SendKeys]::SendWait('{F11}'); Start-Sleep 3; Shot 'back'
+          Start-Sleep 12; Shot 'open'; State 'open'
+          (New-Object -ComObject WScript.Shell).AppActivate($app.Id) | Out-Null; Start-Sleep 1
+          [System.Windows.Forms.SendKeys]::SendWait('{F11}'); Start-Sleep 3; Shot 'full'; State 'full'
+          if (-not $covers) { Write-Output "::error::F11 did not fill the screen"; exit 1 }
+          [System.Windows.Forms.SendKeys]::SendWait('{F11}'); Start-Sleep 3; Shot 'back'; State 'back'
+          if ($covers) { Write-Output "::error::F11 did not bring the window back"; exit 1 }
           $app.Refresh()
           if ($app.HasExited) { Write-Output "::error::The app closed by itself with code $($app.ExitCode)"; exit 1 }
           Write-Output "::notice::Installer $([int]($setup.Length / 1MB)) MB, memory $([int]($app.WorkingSet64 / 1MB)) MB"
@@ -100,6 +112,7 @@ jobs:
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "Absolute Cinema $TAG" --notes "نزّل AbsoluteCinema-Setup.exe وافتحه."
           gh release upload "$TAG" build/installer/AbsoluteCinema-Setup.exe --clobber
       - name: Save the picture
+        if: always()
         shell: bash
         run: |
           git config user.name "github-actions[bot]"

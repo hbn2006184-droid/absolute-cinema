@@ -11,14 +11,14 @@ import '../data/store.dart';
 abstract final class AppWindow {
   static final full = ValueNotifier<bool>(false);
   static bool _busy = false;
+  static const _channel = MethodChannel('absolute_cinema/window');
 
   static Future<void> setFull(bool on) async {
     if (!Platform.isWindows || _busy || full.value == on) return;
     _busy = true;
     try {
       full.value = on;
-      await windowManager.setFullScreen(on);
-      await windowManager.focus();
+      await _channel.invokeMethod<void>('setFullScreen', on);
     } finally {
       _busy = false;
     }
@@ -28,7 +28,8 @@ abstract final class AppWindow {
 
   /// F11 works on every page, whatever has the keyboard.
   static void watchKeys() => HardwareKeyboard.instance.addHandler((e) {
-        if (e is! KeyDownEvent || e.physicalKey != PhysicalKeyboardKey.f11) return false;
+        final f11 = e.physicalKey == PhysicalKeyboardKey.f11 || e.logicalKey == LogicalKeyboardKey.f11;
+        if (e is! KeyDownEvent || !f11) return false;
         unawaited(toggle());
         return true;
       });

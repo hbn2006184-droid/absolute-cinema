@@ -2,7 +2,9 @@
 #define RUNNER_FLUTTER_WINDOW_H_
 
 #include <flutter/dart_project.h>
+#include <flutter/encodable_value.h>
 #include <flutter/flutter_view_controller.h>
+#include <flutter/method_channel.h>
 
 #include <memory>
 
@@ -25,6 +27,14 @@ class FlutterWindow : public Win32Window {
  private:
   // The project to run.
   flutter::DartProject project_;
+
+  // Covers the whole monitor, without a title bar and above the taskbar, or
+  // puts the window back as it was.
+  void SetFullScreen(bool on);
+  bool full_screen_ = false;
+  LONG_PTR style_before_ = 0;
+  WINDOWPLACEMENT placement_before_ = {sizeof(WINDOWPLACEMENT)};
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;

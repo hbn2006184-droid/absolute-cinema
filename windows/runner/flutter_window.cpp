@@ -1,5 +1,7 @@
 #include "flutter_window.h"
 
+#include <flutter/standard_method_codec.h>
+
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -27,9 +29,21 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
-  flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    this->Show();
+  channel_ = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      flutter_controller_->engine()->messenger(), "absolute_cinema/window",
+      &flutter::StandardMethodCodec::GetInstance());
+  channel_->SetMethodCallHandler([this](const auto& call, auto result) {
+    if (call.method_name() == "setFullScreen") {
+      const auto* on = std::get_if<bool>(call.arguments());
+      SetFullScreen(on != nullptr && *on);
+      result->Success();
+    } else {
+      result->NotImplemented();
+    }
   });
+
+  // The app shows the window itself once it knows its size. Showing it here
+  // too would undo a window that opens maximized.
 
   // Flutter can complete the first frame before the "show window" callback is
   // registered. The following call ensures a frame is pending to ensure the
@@ -39,7 +53,39 @@ bool FlutterWindow::OnCreate() {
   return true;
 }
 
+void FlutterWindow::SetFullScreen(bool on) {
+  HWND window = GetHandle();
+  if (window == nullptr || on == full_screen_) {
+    return;
+  }
+  full_screen_ = on;
+  if (on) {
+    style_before_ = GetWindowLongPtr(window, GWL_STYLE);
+    GetWindowPlacement(window, &placement_before_);
+    MONITORINFO monitor = {sizeof(MONITORINFO)};
+    GetMonitorInfo(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST),
+                   &monitor);
+    if (IsZoomed(window)) {
+      // A maximized window keeps clear of the taskbar whatever size it is given.
+      ShowWindow(window, SW_SHOWNORMAL);
+    }
+    SetWindowLongPtr(window, GWL_STYLE,
+                     GetWindowLongPtr(window, GWL_STYLE) & ~WS_OVERLAPPEDWINDOW);
+    const RECT& area = monitor.rcMonitor;
+    SetWindowPos(window, HWND_TOP, area.left, area.top, area.right - area.left,
+                 area.bottom - area.top,
+                 SWP_NOOWNERZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+  } else {
+    SetWindowLongPtr(window, GWL_STYLE, style_before_ & ~WS_MAXIMIZE);
+    SetWindowPlacement(window, &placement_before_);
+    SetWindowPos(window, nullptr, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER |
+                     SWP_FRAMECHANGED);
+  }
+}
+
 void FlutterWindow::OnDestroy() {
+  channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

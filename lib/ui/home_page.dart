@@ -103,9 +103,7 @@ class HomePage extends StatelessWidget {
                     child: Text(who.length == 1 ? who.first.$1.shown : '${who.first.$1.shown} و${who.length - 1} وياه',
                         maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14))),
                 const SizedBox(width: 8),
-                Text(stars(who.first.$2.rating),
-                    textDirection: TextDirection.ltr,
-                    style: const TextStyle(fontSize: 14, color: Color(0xFFF2C230), fontWeight: FontWeight.w700)),
+                Stars(who.first.$2.rating),
               ]),
             ]);
           },
