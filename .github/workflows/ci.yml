@@ -2,6 +2,7 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: [installer/live.txt, installer/try.txt, .github/workflows/publish.yml, .github/workflows/update_test.yml]
   workflow_dispatch:
 concurrency:
   group: ci-${{ github.ref }}

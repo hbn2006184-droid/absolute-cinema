@@ -1,9 +1,10 @@
 # Installs an older version on a clean Windows, lets it find the published one, presses the button, and checks what is installed after.
-# Runs when a tag such as try-0.6.1 is pushed.
+# Runs when the older version written in installer/try.txt changes.
 name: Update test
 on:
   push:
-    tags: ['try-*']
+    branches: [main]
+    paths: [installer/try.txt]
 permissions:
   contents: write
 jobs:
@@ -16,7 +17,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $from = $env:GITHUB_REF_NAME.Substring(4)
+          $from = (Get-Content installer/try.txt -Raw).Trim()
           gh release download "v$from" -p AbsoluteCinema-Setup.exe
           Start-Process ./AbsoluteCinema-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
           function Installed { (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6F0B0C1E-6B0B-4C55-9E43-2C1C9B7D0A41}_is1').DisplayVersion }
@@ -56,4 +57,4 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -q --orphan update-pictures && git rm -rfq --cached . && git add -f smoke
-          git commit -qm "Update from $GITHUB_REF_NAME" && git push -qf origin update-pictures
+          git commit -qm "Update test of $GITHUB_SHA" && git push -qf origin update-pictures

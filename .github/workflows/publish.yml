@@ -1,8 +1,9 @@
-# Gives a built version to every installed copy. Runs when a tag such as live-0.6.0 is pushed.
+# Gives a built version to every installed copy. Runs when the version written in installer/live.txt changes.
 name: Publish
 on:
   push:
-    tags: ['live-*']
+    branches: [main]
+    paths: [installer/live.txt]
 permissions:
   contents: read
   id-token: write # GitHub vouches for this workflow to the update server.
@@ -16,8 +17,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#live-}"
-          grep -q "^version: $version+" pubspec.yaml || { echo "::error::The tag does not match pubspec.yaml"; exit 1; }
+          version=$(tr -d "[:space:]" < installer/live.txt)
+          grep -q "^version: $version+" pubspec.yaml || { echo "::error::live.txt does not match pubspec.yaml"; exit 1; }
           gh release download "v$version" -p AbsoluteCinema-Setup.exe
           sha=$(sha256sum AbsoluteCinema-Setup.exe | cut -d' ' -f1); size=$(stat -c %s AbsoluteCinema-Setup.exe)
           pass=$(curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=absolute-cinema-release" | jq -r .value)
