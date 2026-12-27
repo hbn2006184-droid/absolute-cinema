@@ -1,0 +1,48 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libsqlite3-dev
+      - run: flutter pub get
+      - name: Analyze
+        run: |
+          set -o pipefail
+          flutter analyze --no-fatal-infos | tee analyze.txt || { grep -E 'error|warning' analyze.txt | head -40 | sed 's/^ */::error::/'; exit 1; }
+      - name: Test
+        run: |
+          set -o pipefail
+          flutter test --reporter expanded 2>&1 | tee test.txt || { grep -E '\[E\]|Error|Expected|Actual|\.dart:[0-9]' test.txt | head -40 | sed 's/^ */::error::/'; exit 1; }
+  windows:
+    needs: check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - name: Windows runner files
+        shell: bash
+        run: '[ -d windows ] || flutter create --platforms=windows --org com.hbn --project-name absolute_cinema .'
+      - name: Build
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter build windows --release 2>&1 | tee build.txt || { grep -iE 'error' build.txt | head -40 | sed 's/^ */::error::/'; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: absolute-cinema-windows
+          path: build/windows/x64/runner/Release
+          if-no-files-found: error
+          retention-days: 14

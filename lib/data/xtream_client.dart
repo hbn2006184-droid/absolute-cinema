@@ -1,0 +1,159 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:isolate';
+
+import 'package:http/http.dart' as http;
+
+import 'models.dart';
+
+enum XtreamProblem {
+  badAddress('عنوان السيرفر مو صحيح'),
+  badLogin('اليوزر أو الباسورد غلط'),
+  expired('الاشتراك منتهي أو موقوف'),
+  unreachable('ما كدرنا نوصل للسيرفر، تأكد من النت والعنوان'),
+  badReply('السيرفر رد بشي غير متوقع، جرب بعد شوية');
+
+  const XtreamProblem(this.message);
+  final String message;
+}
+
+/// Carries no address or login, so it is safe to show or log.
+class XtreamException implements Exception {
+  const XtreamException(this.problem);
+  final XtreamProblem problem;
+  @override
+  String toString() => problem.message;
+}
+
+String _s(Object? v) => v == null ? '' : '$v'.trim();
+int? _i(Object? v) => int.tryParse(_s(v));
+
+/// Accepts "host:port", a full address, or a pasted playlist link that holds the login.
+XtreamLogin parseLogin(String server, String username, String password) {
+  var text = server.trim();
+  if (text.isEmpty) throw const XtreamException(XtreamProblem.badAddress);
+  if (!text.contains('://')) text = 'http://$text';
+  final uri = Uri.tryParse(text);
+  if (uri == null || uri.host.isEmpty || !{'http', 'https'}.contains(uri.scheme)) {
+    throw const XtreamException(XtreamProblem.badAddress);
+  }
+  final q = uri.queryParameters;
+  final path = uri.pathSegments.where((s) => s.isNotEmpty && !s.endsWith('.php')).join('/');
+  return XtreamLogin(
+    server: Uri(scheme: uri.scheme, host: uri.host, port: uri.hasPort ? uri.port : null, path: path),
+    username: username.trim().isNotEmpty ? username.trim() : (q['username'] ?? ''),
+    password: password.isNotEmpty ? password : (q['password'] ?? ''),
+  );
+}
+
+List<Map<String, dynamic>> _rows(String body) {
+  final json = jsonDecode(body);
+  if (json is List) return json.whereType<Map<String, dynamic>>().toList();
+  if (json is Map) return json.values.whereType<Map<String, dynamic>>().toList();
+  return const [];
+}
+
+List<Category> parseCategories(String body) => [
+      for (final r in _rows(body))
+        if (_s(r['category_id']).isNotEmpty) Category(_s(r['category_id']), _s(r['category_name'])),
+    ];
+
+List<Channel> parseChannels(String body) => [
+      for (final r in _rows(body))
+        if (_s(r['stream_id']).isNotEmpty && _s(r['name']).isNotEmpty)
+          Channel(
+            id: _s(r['stream_id']),
+            name: _s(r['name']),
+            categoryId: _s(r['category_id']),
+            logo: _s(r['stream_icon']).startsWith('http') ? _s(r['stream_icon']) : '',
+          ),
+    ];
+
+String _title(Object? v) {
+  try {
+    return utf8.decode(base64.decode(base64.normalize(_s(v)))).trim();
+  } catch (_) {
+    return _s(v);
+  }
+}
+
+List<Programme> parseProgrammes(String body) {
+  final json = jsonDecode(body);
+  final list = json is Map ? json['epg_listings'] : null;
+  if (list is! List) return const [];
+  return [
+    for (final r in list.whereType<Map<String, dynamic>>())
+      if (_i(r['start_timestamp']) case final start?)
+        if (_i(r['stop_timestamp']) case final stop?)
+          Programme(_title(r['title']), DateTime.fromMillisecondsSinceEpoch(start * 1000),
+              DateTime.fromMillisecondsSinceEpoch(stop * 1000)),
+  ];
+}
+
+class XtreamClient {
+  XtreamClient(this.login, {http.Client? client}) : _http = client ?? http.Client();
+  final XtreamLogin login;
+  final http.Client _http;
+  static const userAgent = 'AbsoluteCinema/0.1';
+
+  Uri _uri(List<String> path, [Map<String, String>? query]) => login.server.replace(
+      pathSegments: [...login.server.pathSegments.where((s) => s.isNotEmpty), ...path], queryParameters: query);
+
+  Uri liveUrl(String id) => _uri(['live', login.username, login.password, '$id.ts']);
+
+  Future<String> _get(String? action, [Map<String, String> extra = const {}]) async {
+    final uri = _uri(['player_api.php'], {
+      'username': login.username,
+      'password': login.password,
+      if (action != null) 'action': action,
+      ...extra,
+    });
+    final http.Response res;
+    try {
+      res = await _http.get(uri, headers: {'User-Agent': userAgent}).timeout(const Duration(seconds: 45));
+    } catch (_) {
+      // The original error can contain the address with the password in it.
+      throw const XtreamException(XtreamProblem.unreachable);
+    }
+    if (res.statusCode == 401 || res.statusCode == 403) throw const XtreamException(XtreamProblem.badLogin);
+    if (res.statusCode != 200) throw const XtreamException(XtreamProblem.badReply);
+    return utf8.decode(res.bodyBytes, allowMalformed: true);
+  }
+
+  Future<void> signIn() async {
+    final body = await _get(null);
+    final Object? info;
+    try {
+      final json = jsonDecode(body);
+      info = json is Map ? json['user_info'] : null;
+    } on FormatException {
+      throw const XtreamException(XtreamProblem.badReply);
+    }
+    if (info is! Map) throw const XtreamException(XtreamProblem.badReply);
+    if (_s(info['auth']) != '1') throw const XtreamException(XtreamProblem.badLogin);
+    final status = _s(info['status']).toLowerCase();
+    if (status.isNotEmpty && status != 'active') throw const XtreamException(XtreamProblem.expired);
+  }
+
+  Future<T> _parse<T>(Future<String> body, T Function(String) parser) async {
+    final text = await body;
+    try {
+      return await Isolate.run(() => parser(text));
+    } catch (_) {
+      throw const XtreamException(XtreamProblem.badReply);
+    }
+  }
+
+  Future<List<Category>> categories() => _parse(_get('get_live_categories'), parseCategories);
+  Future<List<Channel>> channels() => _parse(_get('get_live_streams'), parseChannels);
+
+  Future<List<Programme>> shortGuide(String id) async {
+    try {
+      return parseProgrammes(await _get('get_short_epg', {'stream_id': id, 'limit': '2'}));
+    } on FormatException {
+      return const [];
+    }
+  }
+
+  void close() => _http.close();
+}
