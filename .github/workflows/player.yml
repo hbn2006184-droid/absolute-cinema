@@ -87,7 +87,9 @@ jobs:
           Stop-Process $app -ErrorAction SilentlyContinue; Start-Sleep 2
           # Back and forth while the film plays: the picture must always fit its window, with its black bars in place.
           function Lit($y) { $c = $script:pic.GetPixel(300, [int]$y); return ($c.R + $c.G + $c.B) -gt 90 }
-          function Fits($top, $height) {
+          # A picture taken in the middle of drawing is torn, so a wrong one must stay wrong.
+          function Fits($top, $height) { foreach ($n in 1..6) { if (Fit1 $top $height) { return $true }; Start-Sleep -Milliseconds 350 }; return $false }
+          function Fit1($top, $height) {
             $script:pic = New-Object System.Drawing.Bitmap $w, $h
             [System.Drawing.Graphics]::FromImage($script:pic).CopyFromScreen([System.Drawing.Point]::Empty, [System.Drawing.Point]::Empty, $wide.Size)
             $bar = ($height - $w * 9 / 16) / 2
