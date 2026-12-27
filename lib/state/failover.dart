@@ -4,8 +4,8 @@ sealed class NextStep {
   const NextStep();
 }
 
-class Retry extends NextStep {
-  const Retry(this.wait);
+class Reconnect extends NextStep {
+  const Reconnect(this.wait);
   final Duration wait;
 }
 
@@ -31,7 +31,7 @@ class Failover {
   static const waits = [Duration(seconds: 1), Duration(seconds: 4)];
 
   NextStep failed() {
-    if (_retries < waits.length) return Retry(waits[_retries++]);
+    if (_retries < waits.length) return Reconnect(waits[_retries++]);
     final next = auto ? _untried() : null;
     if (next == null) return const GiveUp();
     current = next;

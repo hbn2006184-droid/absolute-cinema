@@ -151,7 +151,7 @@ class _PlayerPageState extends State<PlayerPage> {
               child: ListenableBuilder(
                 listenable: _play,
                 builder: (context, _) => Stack(fit: StackFit.expand, children: [
-                  Video(controller: _play.video, controls: NoVideoControls, fit: _fit, fill: Colors.black),
+                  Video(controller: _play.video, controls: null, fit: _fit, fill: Colors.black),
                   GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: _wake,

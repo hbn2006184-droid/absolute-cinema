@@ -47,7 +47,7 @@ void main() {
     final seen = <String>[];
     while (true) {
       final step = f.failed();
-      if (step is Retry) seen.add('retry');
+      if (step is Reconnect) seen.add('retry');
       if (step is SwitchTo) seen.add(step.variant.channel.id);
       if (step is GiveUp) break;
     }
@@ -56,8 +56,8 @@ void main() {
 
   test('a fixed quality is never changed', () {
     final f = Failover(all, all[0], auto: false);
-    expect(f.failed(), isA<Retry>());
-    expect(f.failed(), isA<Retry>());
+    expect(f.failed(), isA<Reconnect>());
+    expect(f.failed(), isA<Reconnect>());
     expect(f.failed(), isA<GiveUp>());
   });
 }

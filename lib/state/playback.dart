@@ -126,7 +126,7 @@ class Playback extends ChangeNotifier {
     if (_disposed || _pending != null || _failover == null) return;
     final failing = current;
     switch (_failover!.failed()) {
-      case Retry(:final wait):
+      case Reconnect(:final wait):
         status = PlaybackStatus.reconnecting;
         _pending = Timer(wait, () => _open(PlaybackStatus.reconnecting));
         notifyListeners();
