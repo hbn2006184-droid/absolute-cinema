@@ -33,7 +33,7 @@ enum Section {
 }
 
 class Shell extends StatefulWidget {
-  const Shell({super.key, this.start, this.settings = SettingsTab.source});
+  const Shell({super.key, this.start, this.settings = SettingsTab.account});
 
   /// The page to open on; the settings decide when this is null.
   final Section? start;

@@ -3,6 +3,8 @@ import 'package:sqlite3/sqlite3.dart';
 import 'letterboxd_client.dart' show LoggedFilm, Member;
 import 'models.dart';
 
+part 'store_sync.dart';
+
 /// On-device data. Holds no login.
 class Store {
   Store(this._db) {
@@ -41,6 +43,7 @@ CREATE TABLE IF NOT EXISTS delays(source TEXT, grp TEXT, subs REAL, audio REAL, 
       // Earlier versions kept "finished" only beside the stopping place.
       _db.execute('INSERT OR IGNORE INTO seen SELECT source, grp, season, episode, at FROM progress WHERE done = 1');
     }
+    _trackChanges();
   }
   factory Store.open(String path) => Store(sqlite3.open(path));
   factory Store.memory() => Store(sqlite3.openInMemory());

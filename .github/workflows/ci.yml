@@ -25,6 +25,10 @@ jobs:
         run: |
           set -o pipefail
           flutter test --reporter expanded $(ls test/*_test.dart) 2>&1 | tee test.txt || { grep -E '\[E\]|Error|Expected|Actual|\.dart:[0-9]' test.txt | head -40 | sed 's/^ */::error::/'; exit 1; }
+      - name: Account server answers as the app expects
+        run: |
+          set -o pipefail
+          flutter test --reporter expanded test/live 2>&1 | tee live.txt || { grep -E '\[E\]|Expected|Actual|Which' live.txt | head -20 | sed 's/^ */::error::/'; exit 1; }
   windows:
     needs: check
     permissions:

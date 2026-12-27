@@ -1,4 +1,6 @@
 import '../data/grouping.dart';
+import 'dart:async';
+
 import '../data/letterboxd_client.dart';
 import '../data/models.dart';
 import 'app_state.dart';
@@ -37,6 +39,12 @@ class Letterboxd {
     }
     friends.sort((a, b) => (b.$2.at ?? DateTime(1900)).compareTo(a.$2.at ?? DateTime(1900)));
     _friends = friends;
+  }
+
+  /// Accounts added on another device.
+  void reload() {
+    _load();
+    unawaited(refresh());
   }
 
   static Title _asTitle(LoggedFilm f) => Title(

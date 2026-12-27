@@ -10,6 +10,8 @@ import '../data/models.dart';
 import '../data/store.dart';
 import '../data/tmdb_client.dart';
 import '../data/xtream_client.dart';
+import '../data/account_client.dart';
+import 'account.dart';
 import 'letterboxd.dart';
 import 'prefs.dart';
 
@@ -43,9 +45,12 @@ class Shelfful {
 }
 
 class AppState extends ChangeNotifier {
-  AppState(this.store, {FlutterSecureStorage? secure}) : _secure = secure ?? const FlutterSecureStorage() {
+  AppState(this.store, {FlutterSecureStorage? secure, AccountClient? accounts}) : _secure = secure ?? const FlutterSecureStorage() {
+    cloud = Account(this, _secure, client: accounts);
     prefs = Prefs(store, notifyListeners);
   }
+  /// The viewer's account and the other devices.
+  late final Account cloud;
   late final Letterboxd letterboxd = Letterboxd(this);
 
   /// For the parts of the state that live in their own classes.
@@ -122,6 +127,7 @@ class AppState extends ChangeNotifier {
     }
     ready = true;
     notifyListeners();
+    unawaited(cloud.start());
     if (client == null) return;
     final at = store.fetchedAt(source);
     final stale = at == null || DateTime.now().difference(at) > Duration(hours: int.parse(prefs.get(Pick.refreshEvery)));
@@ -183,6 +189,34 @@ class AppState extends ChangeNotifier {
     await _secure.write(key: _loginKey, value: jsonEncode(next.toJson()));
     await _saveOthers();
     await _use(XtreamClient(next));
+  }
+
+  /// Brings in the subscriptions kept in the account. The first is used when this device has none.
+  Future<void> takeSubscriptions(List<XtreamLogin> found) async {
+    final have = {if (client != null) source, for (final l in others) l.sourceKey};
+    final fresh = found.where((l) => !have.contains(l.sourceKey)).toList();
+    if (fresh.isEmpty) return;
+    final first = client == null ? fresh.removeAt(0) : null;
+    others = [...others, ...fresh];
+    await _saveOthers();
+    if (first == null) return notifyListeners();
+    await _secure.write(key: _loginKey, value: jsonEncode(first.toJson()));
+    await _use(XtreamClient(first));
+  }
+
+  /// Shows what other devices changed.
+  void marksArrived(Set<String> kinds) {
+    if (kinds.contains('setting')) {
+      prefs.reload();
+      _loadRows();
+      tmdb?.language = prefs.get(Pick.infoLang);
+      if (client != null) unawaited(reloadLibrary());
+    }
+    if (kinds.contains('lb')) letterboxd.reload();
+    if (client == null) return notifyListeners();
+    favorites = store.favorites(source);
+    recents = store.recents(source);
+    reloadPersonal();
   }
 
   Future<void> _use(XtreamClient next) async {

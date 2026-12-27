@@ -6,7 +6,10 @@ import 'package:flutter/services.dart';
 import '../core/theme.dart';
 import '../data/xtream_client.dart';
 import '../state/app_state.dart';
+import '../data/account_client.dart';
+import 'account_page.dart';
 import 'logo.dart';
+import 'open.dart' show push;
 import 'widgets.dart';
 
 /// Adds a subscription: the first one, or one more from the settings.
@@ -19,7 +22,7 @@ class LoginPage extends StatefulWidget {
 
 class _LoginPageState extends State<LoginPage> {
   final _server = TextEditingController(), _user = TextEditingController(), _pass = TextEditingController();
-  bool _busy = false, _hidden = true;
+  bool _busy = false, _hidden = true, _keep = true;
   String? _error;
   XtreamProblem? _problem;
 
@@ -66,7 +69,15 @@ class _LoginPageState extends State<LoginPage> {
     String? error;
     XtreamProblem? problem;
     try {
-      await AppScope.read(context).signIn(_server.text, _user.text, _pass.text);
+      final s = AppScope.read(context);
+      await s.signIn(_server.text, _user.text, _pass.text);
+      if (s.cloud.signedIn && s.client != null) {
+        try {
+          await (_keep ? s.cloud.saveSubscription(s.client!.login) : s.cloud.keepHere(s.client!.login));
+        } on AccountException {
+          // The subscription works here either way; the settings show that it is on this device only.
+        }
+      }
       if (widget.another && mounted) return Navigator.of(context).popUntil((r) => r.isFirst);
     } on XtreamException catch (e) {
       problem = e.problem;
@@ -128,6 +139,7 @@ class _LoginPageState extends State<LoginPage> {
   @override
   Widget build(BuildContext context) {
     final login = _problem == XtreamProblem.badLogin;
+    final cloud = AppScope.of(context).cloud;
     return Scaffold(
       body: Stack(children: [
         Center(
@@ -169,12 +181,29 @@ class _LoginPageState extends State<LoginPage> {
                 Btn(_busy ? 'دنتأكد من الاشتراك' : 'إضافة الاشتراك', _busy ? null : () => unawaited(_submit()),
                     height: 56, wide: true),
                 const SizedBox(height: 16),
-                const Text('تنحفظ مشفرة على هذا الجهاز',
-                    textAlign: TextAlign.center, style: TextStyle(color: C.muted, fontSize: 14)),
+                if (cloud.signedIn)
+                  SwitchListTile(
+                    value: _keep,
+                    onChanged: _busy ? null : (v) => setState(() => _keep = v),
+                    activeTrackColor: C.red,
+                    activeThumbColor: Colors.white,
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('احفظه بحسابي'),
+                    subtitle: Text(_keep ? 'مشفّر، ويطلع بباقي أجهزتك' : 'يبقى بس بهذا الجهاز',
+                        style: const TextStyle(color: C.muted)),
+                  )
+                else
+                  const Text('تنحفظ مشفرة على هذا الجهاز',
+                      textAlign: TextAlign.center, style: TextStyle(color: C.muted, fontSize: 14)),
                 const SizedBox(height: 14),
                 Center(
                     child: TextButton(
                         onPressed: _busy ? null : () => unawaited(_paste()), child: const Text('عندي رابط كامل، الصقه'))),
+                if (!cloud.signedIn && !widget.another)
+                  Center(
+                      child: TextButton(
+                          onPressed: _busy ? null : () => unawaited(push(context, const AccountPage())),
+                          child: const Text('عندي حساب، ادخل بيه'))),
               ]),
             ),
           ),

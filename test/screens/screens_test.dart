@@ -3,12 +3,14 @@
 import 'dart:math';
 
 import 'package:absolute_cinema/core/theme.dart';
+import 'package:absolute_cinema/data/account_client.dart';
 import 'package:absolute_cinema/data/grouping.dart';
 import 'package:absolute_cinema/data/letterboxd_client.dart';
 import 'package:absolute_cinema/data/models.dart';
 import 'package:absolute_cinema/data/store.dart';
 import 'package:absolute_cinema/data/xtream_client.dart';
 import 'package:absolute_cinema/state/app_state.dart';
+import 'package:absolute_cinema/ui/account_page.dart';
 import 'package:absolute_cinema/ui/pick_dialog.dart';
 import 'package:absolute_cinema/ui/player_host.dart';
 import 'package:absolute_cinema/ui/login_page.dart';
@@ -205,6 +207,9 @@ void main() {
 
   testWidgets('opening, half way', (t) => shoot(t, 'intro', const Intro(ready: false, play: true, child: SizedBox())));
   testWidgets('first subscription', (t) => shoot(t, 'login', const LoginPage()));
+  for (final step in AccountStep.values) {
+    testWidgets('account, ${step.name}', (t) => shoot(t, 'account_${step.name}', AccountPage(step: step, email: 'name@example.com')));
+  }
   testWidgets('first download', (t) => shoot(t, 'preparing', const Shell(), before: (s) {
         s
           ..firstLoad = true
@@ -217,6 +222,10 @@ void main() {
   for (final tab in SettingsTab.values) {
     testWidgets('settings, ${tab.name}', (t) => shoot(t, 'settings_${tab.name}', Shell(start: Section.settings, settings: tab), height: 1250));
   }
+  testWidgets('settings, signed in', (t) => shoot(t, 'settings_signed_in', const Shell(start: Section.settings), height: 1250, before: (s) => s.cloud.pose(
+      Session(access: '', refresh: '', until: DateTime(2100), user: 'x', email: 'name@example.com'),
+      [Device(id: '1', name: 'HBN-PC', platform: 'windows', seen: DateTime.now()), Device(id: '2', name: 'iPhone', platform: 'ios', seen: DateTime.now().subtract(const Duration(hours: 3)))],
+      {s.source})));
   testWidgets('home, whole page', (t) => shoot(t, 'home_long', const Shell(), height: 5200));
   testWidgets('movies', (t) => shoot(t, 'movies', const Shell(start: Section.movies)));
   testWidgets('expiry notice', (t) => shoot(t, 'expiry', const Shell(start: Section.series), before: (s) => s.account = AccountInfo(expires: DateTime.now().add(const Duration(days: 3)))));

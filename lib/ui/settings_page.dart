@@ -4,6 +4,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart' hide Title;
 
 import '../core/theme.dart';
+import '../data/account_client.dart';
 import '../data/grouping.dart';
 import '../data/letterboxd_client.dart';
 import '../data/models.dart';
@@ -11,6 +12,7 @@ import '../data/store.dart';
 import '../state/app_state.dart';
 import '../state/health.dart';
 import '../state/prefs.dart';
+import 'account_page.dart';
 import 'arrange_dialogs.dart';
 import 'login_page.dart';
 import 'logo.dart';
@@ -20,6 +22,7 @@ import 'player_host.dart' show subtitleStyle;
 import 'widgets.dart';
 
 enum SettingsTab {
+  account('الحساب'),
   source('الاشتراك'),
   display('العرض'),
   playback('التشغيل'),
@@ -50,7 +53,7 @@ class _Group {
 }
 
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key, this.start = SettingsTab.source});
+  const SettingsPage({super.key, this.start = SettingsTab.account});
   final SettingsTab start;
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -139,6 +142,7 @@ class _SettingsPageState extends State<SettingsPage> {
   // Sections
 
   List<_Group> _groups(AppState s, SettingsTab tab) => switch (tab) {
+        SettingsTab.account => _account(s),
         SettingsTab.source => _source(s),
         SettingsTab.display => [
             _Group('الصفحات', [
@@ -267,6 +271,98 @@ class _SettingsPageState extends State<SettingsPage> {
             ]),
           ],
       };
+
+  static String ago(DateTime at) {
+    final m = DateTime.now().difference(at).inMinutes;
+    return switch (m) {
+      < 1 => 'هسه',
+      < 60 => 'قبل $m دقيقة',
+      < 1440 => 'قبل ${m ~/ 60} ساعة',
+      _ => '${at.day}/${at.month}/${at.year}',
+    };
+  }
+
+  /// Runs an account request and says what went wrong, if anything.
+  Future<void> _ask(Future<void> Function() work, [String? done]) async {
+    String? text = done;
+    try {
+      await work();
+    } on AccountException catch (e) {
+      text = e.problem.message;
+    }
+    if (mounted && text != null) say(context, text);
+  }
+
+  List<_Group> _account(AppState s) {
+    final c = s.cloud;
+    if (!c.signedIn) {
+      return [
+        _Group('حسابك', [
+          _Row('ادخل لحسابك', c.problem?.message ?? 'بإيميلك وكود يوصلك، بدون كلمة سر',
+              Btn('دخول', () => unawaited(push(context, const AccountPage())), height: 44)),
+        ]),
+        _Group('شنو يستفاد منه', [
+          _Row('تكمل من نفس المكان', 'توقف بجهاز وتكمل بالثاني', const Icon(Icons.play_circle_outline_rounded, color: C.muted)),
+          _Row('كل علاماتك وياك', 'المفضلة، قائمتي، "شفته"، وترتيب الأقسام',
+              const Icon(Icons.bookmark_outline_rounded, color: C.muted)),
+          _Row('اشتراكك جاهز', 'تحفظه مشفّر بحسابك، أو تخليه بس بهذا الجهاز',
+              const Icon(Icons.lock_outline_rounded, color: C.muted)),
+        ]),
+      ];
+    }
+    final login = s.client?.login;
+    return [
+      _Group('حسابك', [
+        _Row(c.email, '', _do('خروج', () async {
+          if (await _sure('تطلع من حسابك؟', 'مشاهداتك تبقى محفوظة بحسابك وعلى هذا الجهاز.', 'اطلع')) {
+            await c.signOut();
+          }
+        }, danger: true)),
+        _Row(
+            'المزامنة',
+            c.problem?.message ?? (c.syncedAt == null ? 'بعدها ما صارت' : 'آخر مرة ${ago(c.syncedAt!)}'),
+            _do(c.syncing ? 'دنزامن' : 'زامن هسه', c.syncing ? null : () => unawaited(c.sync()))),
+        if (login != null)
+          _Row(
+              'حفظ الاشتراك بحسابك',
+              c.isSaved(login) ? 'محفوظ مشفّر، ويطلع بباقي أجهزتك' : 'موجود بس بهذا الجهاز',
+              Semantics(
+                label: 'حفظ الاشتراك بحسابك',
+                child: Switch(
+                  value: c.isSaved(login),
+                  activeTrackColor: C.red,
+                  activeThumbColor: Colors.white,
+                  inactiveTrackColor: Colors.transparent,
+                  inactiveThumbColor: C.muted,
+                  onChanged: c.saved == null
+                      ? null
+                      : (v) => unawaited(_ask(() => v ? c.saveSubscription(login) : c.keepHere(login))),
+                ),
+              )),
+      ]),
+      _Group('أجهزتي', [
+        for (final d in c.devices)
+          _Row(
+              d.name,
+              '${d.platform == 'ios' ? 'iPhone' : 'Windows'}، آخر استعمال ${ago(d.seen)}',
+              d.id == c.thisDevice
+                  ? _say('هذا الجهاز', color: C.good)
+                  : _do('شيله', () async {
+                      if (await _sure('تشيل ${d.name}؟', 'يطلع من حسابك خلال ساعة، ويحتاج كود جديد حتى يرجع.', 'شيله')) {
+                        await _ask(() => c.removeDevice(d), 'انشال ${d.name}');
+                      }
+                    }, danger: true)),
+        if (c.devices.isEmpty) _Row('ما كدرنا نجيب الأجهزة', '', _do('جرب مرة ثانية', () => unawaited(c.refresh()))),
+      ]),
+      _Group('حذف الحساب', [
+        _Row('احذف حسابي', 'ينمسح من السيرفر كل شي: مشاهداتك واشتراكك المحفوظ', _do('حذف', () async {
+          if (await _sure('تحذف حسابك نهائياً؟', 'ينمسح كل شي من السيرفر وما يرجع. اللي على هذا الجهاز يبقى.', 'احذفه')) {
+            await _ask(c.deleteAccount, 'انحذف حسابك');
+          }
+        }, danger: true)),
+      ]),
+    ];
+  }
 
   List<_Group> _letterboxd(AppState s) {
     final lb = s.letterboxd;

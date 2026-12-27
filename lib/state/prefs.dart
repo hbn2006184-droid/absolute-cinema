@@ -41,6 +41,9 @@ class Prefs {
   final void Function() _changed;
   final _known = <String, String?>{};
 
+  /// Reads everything again, after another device changed it.
+  void reload() => _known.clear();
+
   String? _read(String k) => _known.putIfAbsent(k, () => _store.setting('pref:$k'));
   void _write(String k, String v) {
     _known[k] = v;
