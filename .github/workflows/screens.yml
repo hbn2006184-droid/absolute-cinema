@@ -1,0 +1,27 @@
+# Redraws the screen pictures in test/screens/images and commits them to the screens branch.
+name: Screens
+on:
+  push:
+    branches: [main]
+    paths: ['lib/**', 'test/screens/**', '.github/workflows/screens.yml']
+concurrency: { group: screens, cancel-in-progress: true }
+permissions:
+  contents: write
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libsqlite3-dev && flutter pub get
+      - name: Draw
+        run: |
+          flutter test --update-goldens test/screens > draw.txt 2>&1 || grep -E 'Error|error|overflowed|Exception|\.dart:[0-9]' draw.txt | head -40 | sed 's/^ */::warning::/'
+      - name: Save
+        run: |
+          ls test/screens/images || exit 1
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan screens && git rm -rq --cached . && git add -f test/screens/images
+          git commit -qm "Screens for $GITHUB_SHA" && git push -qf origin screens

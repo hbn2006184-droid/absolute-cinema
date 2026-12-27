@@ -4,6 +4,7 @@ import 'dart:isolate';
 
 import 'package:http/http.dart' as http;
 
+import 'grouping.dart';
 import 'models.dart';
 
 enum XtreamProblem {
@@ -27,6 +28,8 @@ class XtreamException implements Exception {
 
 String _s(Object? v) => v == null ? '' : '$v'.trim();
 int? _i(Object? v) => int.tryParse(_s(v));
+double _d(Object? v) => double.tryParse(_s(v)) ?? 0;
+String _url(Object? v) => _s(v).startsWith('http') ? _s(v) : '';
 
 /// Accepts "host:port", a full address, or a pasted playlist link that holds the login.
 XtreamLogin parseLogin(String server, String username, String password) {
@@ -65,7 +68,8 @@ List<Channel> parseChannels(String body) => [
             id: _s(r['stream_id']),
             name: _s(r['name']),
             categoryId: _s(r['category_id']),
-            logo: _s(r['stream_icon']).startsWith('http') ? _s(r['stream_icon']) : '',
+            logo: _url(r['stream_icon']),
+            added: _i(r['added']) ?? 0,
           ),
     ];
 
@@ -89,6 +93,82 @@ List<Programme> parseProgrammes(String body) {
               DateTime.fromMillisecondsSinceEpoch(stop * 1000)),
   ];
 }
+
+Title _titleRow(TitleKind kind, Map<String, dynamic> r) {
+  final raw = _s(r['name']).isNotEmpty ? _s(r['name']) : _s(r['title']);
+  final (name, inName) = cleanTitle(raw);
+  final date = _s(r['releaseDate']).isNotEmpty ? _s(r['releaseDate']) : _s(r['release_date']);
+  final year = inName ?? _i(r['year']) ?? (date.length >= 4 ? int.tryParse(date.substring(0, 4)) : null);
+  final tmdb = _i(r['tmdb']) ?? _i(r['tmdb_id']);
+  return Title(
+    kind: kind,
+    id: _s(kind == TitleKind.movie ? r['stream_id'] : r['series_id']),
+    key: titleKey(kind, name, year),
+    name: name,
+    rawName: raw,
+    poster: _url(kind == TitleKind.movie ? r['stream_icon'] : r['cover']),
+    rating: _d(r['rating']),
+    year: year,
+    categoryId: _s(r['category_id']),
+    added: _i(kind == TitleKind.movie ? r['added'] : r['last_modified']) ?? 0,
+    genre: _s(r['genre']),
+    tmdbId: tmdb == 0 ? null : tmdb,
+    ext: _s(r['container_extension']).isEmpty ? 'mp4' : _s(r['container_extension']),
+  );
+}
+
+List<Title> parseMovies(String body) =>
+    [for (final r in _rows(body)) _titleRow(TitleKind.movie, r)].where((t) => t.id.isNotEmpty && t.name.isNotEmpty).toList();
+List<Title> parseSeries(String body) =>
+    [for (final r in _rows(body)) _titleRow(TitleKind.series, r)].where((t) => t.id.isNotEmpty && t.name.isNotEmpty).toList();
+
+List<String> _names(Object? v) =>
+    _s(v).split(RegExp(r'[,،/|]')).map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+
+String youtubeId(String v) =>
+    RegExp(r'(?:v=|youtu\.be/|embed/)([\w-]{11})').firstMatch(v)?[1] ?? (RegExp(r'^[\w-]{11}$').hasMatch(v) ? v : '');
+
+Details parseDetails(String body) {
+  final json = jsonDecode(body);
+  if (json is! Map) return const Details();
+  final info = json['info'] is Map ? json['info'] as Map : const <String, dynamic>{};
+  final back = info['backdrop_path'];
+  final date = [info['releasedate'], info['releaseDate'], info['release_date']].map(_s).firstWhere((e) => e.length >= 4, orElse: () => '');
+  final raw = json['episodes'];
+  final lists = raw is Map ? raw.values : raw is List ? raw : const <Object>[];
+  final episodes = <Episode>[
+    for (final list in lists.whereType<List<dynamic>>())
+      for (final e in list.whereType<Map<String, dynamic>>())
+        if (_s(e['id']).isNotEmpty)
+          Episode(
+            id: _s(e['id']),
+            season: _i(e['season']) ?? 1,
+            number: _i(e['episode_num']) ?? 0,
+            title: _s(e['title']),
+            ext: _s(e['container_extension']).isEmpty ? 'mp4' : _s(e['container_extension']),
+            image: e['info'] is Map ? _url((e['info'] as Map)['movie_image']) : '',
+            plot: e['info'] is Map ? _s((e['info'] as Map)['plot']) : '',
+            seconds: e['info'] is Map ? _i((e['info'] as Map)['duration_secs']) ?? 0 : 0,
+          ),
+  ]..sort((a, b) => a.season != b.season ? a.season.compareTo(b.season) : a.number.compareTo(b.number));
+  return Details(
+    plot: _s(info['plot']).isNotEmpty ? _s(info['plot']) : _s(info['description']),
+    genres: _names(info['genre']),
+    director: _s(info['director']),
+    cast: [for (final n in _names(_s(info['cast']).isNotEmpty ? info['cast'] : info['actors']).take(14)) Person(n)],
+    trailer: youtubeId(_s(info['youtube_trailer'])),
+    backdrop: back is List && back.isNotEmpty ? _url(back.first) : _url(back),
+    poster: [info['cover_big'], info['movie_image'], info['cover']].map(_url).firstWhere((e) => e.isNotEmpty, orElse: () => ''),
+    minutes: (_i(info['duration_secs']) ?? 0) ~/ 60,
+    year: date.isEmpty ? null : int.tryParse(date.substring(0, 4)),
+    rating: _d(info['rating']),
+    episodes: episodes,
+    tmdbId: switch (_i(info['tmdb_id']) ?? _i(info['tmdb'])) { null || 0 => null, final v => v },
+  );
+}
+
+// Top level, so the work sent to the background holds nothing but the text.
+Future<T> _inBackground<T>(String text, T Function(String) parser) => Isolate.run(() => parser(text));
 
 class XtreamClient {
   XtreamClient(this.login, {http.Client? client}) : _http = client ?? http.Client();
@@ -138,7 +218,7 @@ class XtreamClient {
   Future<T> _parse<T>(Future<String> body, T Function(String) parser) async {
     final text = await body;
     try {
-      return await Isolate.run(() => parser(text));
+      return await _inBackground(text, parser);
     } catch (_) {
       throw const XtreamException(XtreamProblem.badReply);
     }
@@ -147,9 +227,23 @@ class XtreamClient {
   Future<List<Category>> categories() => _parse(_get('get_live_categories'), parseCategories);
   Future<List<Channel>> channels() => _parse(_get('get_live_streams'), parseChannels);
 
+  Future<List<Category>> titleCategories(TitleKind k) =>
+      _parse(_get(k == TitleKind.movie ? 'get_vod_categories' : 'get_series_categories'), parseCategories);
+  Future<List<Title>> titles(TitleKind k) => k == TitleKind.movie
+      ? _parse(_get('get_vod_streams'), parseMovies)
+      : _parse(_get('get_series'), parseSeries);
+  Future<Details> details(Title t) => _parse(
+      t.kind == TitleKind.movie
+          ? _get('get_vod_info', {'vod_id': t.id})
+          : _get('get_series_info', {'series_id': t.id}),
+      parseDetails);
+
+  Uri movieUrl(Title t) => _uri(['movie', login.username, login.password, '${t.id}.${t.ext}']);
+  Uri episodeUrl(Episode e) => _uri(['series', login.username, login.password, '${e.id}.${e.ext}']);
+
   Future<List<Programme>> shortGuide(String id) async {
     try {
-      return parseProgrammes(await _get('get_short_epg', {'stream_id': id, 'limit': '2'}));
+      return parseProgrammes(await _get('get_short_epg', {'stream_id': id, 'limit': '6'}));
     } on FormatException {
       return const [];
     }

@@ -1,0 +1,178 @@
+// Draws the main screens with invented titles, so the design can be looked at without a source.
+// flutter test --update-goldens test/screens
+import 'dart:math';
+
+import 'package:absolute_cinema/core/theme.dart';
+import 'package:absolute_cinema/data/grouping.dart';
+import 'package:absolute_cinema/data/models.dart';
+import 'package:absolute_cinema/data/store.dart';
+import 'package:absolute_cinema/data/xtream_client.dart';
+import 'package:absolute_cinema/state/app_state.dart';
+import 'package:absolute_cinema/ui/pick_dialog.dart';
+import 'package:absolute_cinema/ui/player_host.dart';
+import 'package:absolute_cinema/ui/settings_dialog.dart';
+import 'package:absolute_cinema/ui/shell.dart';
+import 'package:absolute_cinema/ui/title_page.dart';
+import 'package:absolute_cinema/ui/vod_chrome.dart';
+import 'package:absolute_cinema/ui/widgets.dart';
+import 'package:flutter/material.dart' hide Title;
+import 'package:flutter/foundation.dart' show SynchronousFuture;
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// Hills under a sun, different for each address.
+class _Scene extends CustomPainter {
+  _Scene(this.seed);
+  final String seed;
+  @override
+  void paint(Canvas c, Size s) {
+    final r = Random(seed.codeUnits.fold<int>(3, (a, b) => (a * 31 + b) & 0xFFFFFF));
+    final hue = r.nextDouble() * 360;
+    Color tone(double l, [double shift = 0]) => HSLColor.fromAHSL(1, (hue + shift) % 360, .42, l).toColor();
+    c.drawRect(Offset.zero & s, Paint()..color = tone(.3));
+    c.drawCircle(Offset(s.width * (.2 + r.nextDouble() * .6), s.height * .32), s.shortestSide * .17, Paint()..color = tone(.76, 40));
+    for (var i = 0; i < 3; i++) {
+      final y = s.height * (.5 + i * .15);
+      final path = Path()..moveTo(0, y);
+      path.cubicTo(s.width * .3, y - s.height * .16 * r.nextDouble(), s.width * .6, y + s.height * .1, s.width, y - s.height * .08 * r.nextDouble());
+      path
+        ..lineTo(s.width, s.height)
+        ..lineTo(0, s.height)
+        ..close();
+      c.drawPath(path, Paint()..color = tone(.22 - i * .06, -10));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Scene old) => false;
+}
+
+const _names = ['آخر قطار للبصرة', 'حارس المنارة', 'تحت الصفر', 'سوق الليل', 'بيت الجيران', 'الطابق الأخير', 'رمل أحمر', 'صوت البحر', 'مفتاح قديم', 'ساعة الصفر', 'ظل النخيل', 'جسر الأئمة', 'رسالة من الموصل', 'مطر تموز'];
+const _genres = ['Drama', 'Action', 'Horror', 'Comedy', 'Crime'];
+
+class _SampleState extends AppState {
+  _SampleState(super.store);
+  @override
+  Future<Details> details(Title t) => SynchronousDetails(Details(
+        plot: 'سائق قطار برحلته الأخيرة، وراكب ما موجود اسمه بالقائمة. كل محطة تكشف جزء من الحقيقة، والطريق يصير أطول كل ما قربوا من النهاية.',
+        genres: const ['دراما', 'إثارة'], director: 'مخرج تجريبي', minutes: 108, year: 2025, rating: 7.8, age: 'PG-13', trailer: 'abcdefghijk',
+        backdrop: 'wide-${t.name}', poster: t.poster,
+        cast: [for (var i = 1; i < 11; i++) Person('ممثل $i', role: 'شخصية $i', photo: i.isEven ? 'face$i' : '')],
+        episodes: t.kind == TitleKind.movie ? const [] : [
+          for (var s = 1; s < 4; s++)
+            for (var e = 1; e < 9; e++) Episode(id: '$s-$e', season: s, number: e, title: 'عنوان الحلقة', image: 'ep$s$e', plot: 'أحداث الحلقة باختصار'),
+        ],
+      ));
+}
+
+/// Completes in the same frame, so a picture needs no waiting.
+class SynchronousDetails extends SynchronousFuture<Details> {
+  SynchronousDetails(super.value);
+}
+
+_SampleState sample() {
+  final store = Store.memory();
+  final s = _SampleState(store)..client = XtreamClient(parseLogin('sample.invalid', 'a', 'b'));
+  List<Title> titles(TitleKind k) => [
+        for (var i = 0; i < 42; i++)
+          () {
+            final name = '${_names[(i * 5 + k.index * 3) % _names.length]}${i < 14 ? '' : ' ${i ~/ 14 + 1}'}';
+            return Title(kind: k, id: '${k.name}$i', key: titleKey(k, name, 2025), name: name, rawName: '$name FHD مترجم', poster: 'poster-${k.name}$i',
+                rating: 6 + (i * 7 % 29) / 10, year: 2025, categoryId: '${i % 4}', added: 1000 - i, genre: _genres[i % 5]);
+          }(),
+      ];
+  final movies = titles(TitleKind.movie), series = titles(TitleKind.series);
+  movies.add(Title(kind: TitleKind.movie, id: 'v2', key: movies[0].key, name: movies[0].name, rawName: '${movies[0].name} 4K مدبلج', poster: movies[0].poster, categoryId: '1'));
+  const cats = [Category('0', 'أفلام عربية 2026'), Category('1', 'أكشن'), Category('2', 'عائلي'), Category('3', 'كلاسيكيات')];
+  final at = DateTime.now().microsecondsSinceEpoch;
+  for (final (i, t) in [movies[2], series[1], movies[7], series[4]].indexed) {
+    store.saveProgress(s.source, Progress(kind: t.kind, itemId: t.kind == TitleKind.movie ? t.id : '1-${i + 2}', titleKey: t.key, titleId: t.id, season: 1, episode: i + 2, position: 1500 + i * 900, duration: 6500, done: false, at: at - i));
+  }
+  for (final t in [series[8], movies[9]]) {
+    store.setInMyList(s.source, t.key, true);
+  }
+  final channels = [
+    for (final (i, n) in ['رياضة 1', 'أخبار 1', 'سينما 1', 'أطفال 1', 'وثائقي 1', 'رياضة 2', 'أخبار 2', 'سينما 2', 'موسيقى', 'طبخ', 'منوعات', 'رياضة 3'].indexed)
+      for (final q in ['FHD', 'HD']) Channel(id: '$i$q', name: '$n $q', categoryId: '${i % 3}', added: i),
+  ];
+  const live = [Category('0', 'رياضة'), Category('1', 'أخبار'), Category('2', 'ترفيه')];
+  final groups = groupChannels(channels, live);
+  for (final g in groups.take(3)) {
+    store.setFavorite(s.source, g.key, true);
+  }
+  store.addRecent(s.source, groups[4].key);
+  s
+    ..categories = live
+    ..ready = true
+    ..apply(groups, {TitleKind.movie: movies, TitleKind.series: series}, const {TitleKind.movie: cats, TitleKind.series: cats});
+  s.movies.trending = movies.skip(3).take(12).toList();
+  s.series.trending = [...series.skip(5).take(10)];
+  s.recommended = movies.reversed.take(12).toList();
+  return s;
+}
+
+Future<void> shoot(WidgetTester tester, String name, Widget page, {double height = 880, double width = 1440}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = Size(width, height);
+  addTearDown(tester.view.reset);
+  final s = sample();
+  await tester.pumpWidget(AppScope(
+    state: s,
+    child: RepaintBoundary(
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(s.accent),
+        locale: const Locale('ar'),
+        supportedLocales: const [Locale('ar')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: page,
+      ),
+    ),
+  ));
+  await tester.pump(const Duration(milliseconds: 700));
+  await tester.pump(const Duration(milliseconds: 700));
+  final broken = tester.takeException();
+  await expectLater(find.byType(MaterialApp), matchesGoldenFile('images/$name.png'));
+  await tester.pumpWidget(const SizedBox());
+  await tester.pump(const Duration(seconds: 1));
+  expect(broken, isNull, reason: name);
+}
+
+void main() {
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    await (FontLoader('Alexandria')..addFont(rootBundle.load('assets/fonts/Alexandria.ttf'))).load();
+    await (FontLoader('MaterialIcons')..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+    Art.testPicture = (url, fit) => CustomPaint(painter: _Scene(url), size: Size.infinite);
+  });
+
+  testWidgets('home', (t) => shoot(t, 'home', const Shell()));
+  testWidgets('home, whole page', (t) => shoot(t, 'home_long', const Shell(), height: 3300));
+  testWidgets('movies', (t) => shoot(t, 'movies', const Shell(start: Section.movies)));
+  testWidgets('live', (t) => shoot(t, 'live', const Shell(start: Section.live)));
+  testWidgets('search', (t) => shoot(t, 'search', const Shell(start: Section.search)));
+  testWidgets('narrow window', (t) => shoot(t, 'narrow', const Shell(), width: 700, height: 900));
+  testWidgets('movie page', (t) => shoot(t, 'movie', TitlePage(title: sample().movies.titles.first)));
+  testWidgets('series page', (t) => shoot(t, 'series', TitlePage(title: sample().series.titles[1])));
+  testWidgets('pick for me', (t) => shoot(t, 'pick', const Scaffold(body: Dialog(backgroundColor: C.panel, child: PickForMe()))));
+  testWidgets('settings', (t) => shoot(t, 'settings', const Scaffold(body: Dialog(backgroundColor: C.panel, child: SettingsPanel()))));
+  testWidgets('player', (t) => shoot(
+      t,
+      'player',
+      Scaffold(
+        body: Stack(fit: StackFit.expand, children: [
+          CustomPaint(painter: _Scene('film')),
+          VodChrome(
+            title: 'حارس المنارة', subtitle: 'الموسم 1، الحلقة 4', playing: true,
+            position: const Duration(minutes: 42, seconds: 10), duration: const Duration(hours: 1, minutes: 48),
+            onPlay: () {}, onSeek: (_) {}, onBack: () {}, onNext: () {},
+            top: [VolumeControl(value: 70, onChanged: (_) {}, onMute: () {})],
+            bottom: [
+              for (final i in const [Icons.high_quality_rounded, Icons.speed_rounded, Icons.subtitles_rounded, Icons.graphic_eq_rounded, Icons.aspect_ratio_rounded, Icons.picture_in_picture_alt_rounded, Icons.fullscreen_rounded])
+                BarIcon(i, '', () {}),
+            ],
+          ),
+        ]),
+      )));
+}

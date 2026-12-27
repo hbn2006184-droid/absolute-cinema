@@ -9,7 +9,11 @@ abstract final class C {
   static const text = Color(0xFFF3F1EC);
   static const muted = Color(0xFFB9BFCA);
   static const onAccent = Color(0xFF1A0F07);
-  static const accents = [Color(0xFFFF8A3D), Color(0xFF4DA3FF), Color(0xFFB08CFF), Color(0xFFFF6B6B)];
+  static const accents = [
+    Color(0xFFFF8A3D), Color(0xFFFF5C5C), Color(0xFF4DA3FF), Color(0xFFB08CFF),
+    Color(0xFF3FC9A0), Color(0xFFF2C230), Color(0xFFFF7DB4), Color(0xFFD5DAE2),
+  ];
+  static const accentNames = ['برتقالي', 'أحمر', 'أزرق', 'بنفسجي', 'أخضر', 'أصفر', 'وردي', 'فضي'];
   static const cards = [
     Color(0xFF1F5A3C), Color(0xFF24506E), Color(0xFF6B2F35), Color(0xFF4A3A78), Color(0xFF2F5566),
     Color(0xFF73500F), Color(0xFF3B4660), Color(0xFF14566B), Color(0xFF5A3420),

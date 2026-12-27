@@ -1,11 +1,13 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Title;
 
 import '../core/theme.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
-import 'player_page.dart';
+import 'open.dart';
+import 'side_list.dart';
+import 'widgets.dart';
 
 class LivePage extends StatefulWidget {
   const LivePage({super.key});
@@ -28,56 +30,58 @@ class _LivePageState extends State<LivePage> {
     _typing = Timer(const Duration(milliseconds: 220), () => s.search(text));
   }
 
+  bool _table = false;
+
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final list = s.visible;
-    return Scaffold(
-      body: LayoutBuilder(builder: (context, box) {
-        final wide = box.maxWidth >= 860;
-        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(28, 18, 28, 14),
-            child: Row(children: [
-              if (wide) ...[
-                const Text(appName, style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
-                const SizedBox(width: 32),
-              ],
-              Expanded(
-                child: Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 440),
-                    child: TextField(
-                      onChanged: _onSearch,
-                      decoration: const InputDecoration(
-                          hintText: 'ابحث عن قناة', prefixIcon: Icon(Icons.search, color: C.muted), isDense: true),
-                    ),
+    return SideLayout(
+      title: 'مباشر',
+      selected: s.category,
+      items: [
+        const Category(allCategory, 'كل القنوات'),
+        const Category(favoritesCategory, 'المفضلة'),
+        const Category(recentsCategory, 'شوهد مؤخراً'),
+        ...s.categories,
+      ],
+      onSelect: s.selectCategory,
+      child: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+          child: Row(children: [
+            Choice('بطاقات', on: !_table, onTap: () => setState(() => _table = false)),
+            const SizedBox(width: 8),
+            Choice('جدول البرامج', on: _table, onTap: () => setState(() => _table = true)),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 360),
+                  child: TextField(
+                    onChanged: _onSearch,
+                    decoration: const InputDecoration(
+                        hintText: 'ابحث عن قناة', prefixIcon: Icon(Icons.search, color: C.muted), isDense: true),
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
-              _Menu(state: s),
-            ]),
-          ),
-          if (s.refreshing) const LinearProgressIndicator(minHeight: 2),
-          if (s.refreshError != null && s.groups.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(28, 8, 28, 0),
-              child: Text('هاي آخر نسخة محفوظة من القنوات. ${s.refreshError}',
-                  style: const TextStyle(color: Color(0xFFF2C46B), fontSize: 13)),
             ),
-          if (!wide) SizedBox(height: 56, child: _Categories(state: s, horizontal: true)),
-          Expanded(
-            child: Row(children: [
-              if (wide) SizedBox(width: 250, child: _Categories(state: s, horizontal: false)),
-              Expanded(child: _grid(s, list)),
-            ]),
-          ),
-        ]);
-      }),
+          ]),
+        ),
+        Expanded(child: _table && list.isNotEmpty ? _guideTable(list) : _grid(s, list)),
+      ]),
     );
   }
+
+  Widget _guideTable(List<ChannelGroup> list) => ListView.builder(
+        key: const ValueKey('guide'),
+        padding: const EdgeInsets.fromLTRB(24, 4, 24, 30),
+        itemExtent: 74,
+        itemCount: list.length,
+        itemBuilder: (context, i) =>
+            _GuideRow(key: ValueKey(list[i].key), group: list[i], onOpen: () => openChannel(context, list, i)),
+      );
 
   Widget _grid(AppState s, List<ChannelGroup> list) {
     if (s.groups.isEmpty) {
@@ -105,7 +109,7 @@ class _LivePageState extends State<LivePage> {
     }
     return GridView.builder(
       key: ValueKey(s.category),
-      padding: const EdgeInsets.fromLTRB(28, 8, 28, 32),
+      padding: const EdgeInsets.fromLTRB(24, 6, 24, 32),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
           maxCrossAxisExtent: 380, mainAxisExtent: 138, crossAxisSpacing: 14, mainAxisSpacing: 14),
       itemCount: list.length,
@@ -113,100 +117,90 @@ class _LivePageState extends State<LivePage> {
         key: ValueKey(list[i].key),
         group: list[i],
         favorite: s.favorites.contains(list[i].key),
-        onOpen: () => Navigator.of(context)
-            .push(MaterialPageRoute<void>(builder: (_) => PlayerPage(state: s, groups: list, index: i))),
+        onOpen: () => openChannel(context, list, i),
         onFavorite: () => s.toggleFavorite(list[i]),
       ),
     );
   }
 }
 
-class _Menu extends StatelessWidget {
-  const _Menu({required this.state});
-  final AppState state;
-
+class _GuideRow extends StatefulWidget {
+  const _GuideRow({super.key, required this.group, required this.onOpen});
+  final ChannelGroup group;
+  final VoidCallback onOpen;
   @override
-  Widget build(BuildContext context) => PopupMenuButton<String>(
-        tooltip: 'الإعدادات',
-        icon: const Icon(Icons.tune),
-        onSelected: (v) async {
-          if (v == 'refresh') await state.refresh();
-          if (v == 'dead') state.toggleShowDead();
-          if (v.startsWith('c')) state.setAccent(int.parse(v.substring(1)));
-          if (v == 'out' && context.mounted) {
-            final yes = await showDialog<bool>(
-              context: context,
-              builder: (d) => AlertDialog(
-                title: const Text('تطلع من هذا الاشتراك؟'),
-                content: const Text('تنمسح بيانات الدخول من الجهاز. المفضلة تبقى إذا رجعت لنفس الاشتراك.'),
-                actions: [
-                  TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('لا')),
-                  FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('اطلع')),
-                ],
-              ),
-            );
-            if (yes ?? false) await state.signOut();
-          }
-        },
-        itemBuilder: (_) => [
-          const PopupMenuItem(value: 'refresh', child: Text('تحديث القنوات')),
-          CheckedPopupMenuItem(value: 'dead', checked: state.showDead, child: const Text('إظهار القنوات الميتة')),
-          const PopupMenuDivider(),
-          for (final (i, name) in const ['برتقالي', 'أزرق', 'بنفسجي', 'أحمر'].indexed)
-            PopupMenuItem(
-              value: 'c$i',
-              child: Row(children: [
-                Icon(state.accentIndex == i ? Icons.check_circle : Icons.circle, color: C.accents[i], size: 20),
-                const SizedBox(width: 12),
-                Text(name),
-              ]),
-            ),
-          const PopupMenuDivider(),
-          const PopupMenuItem(value: 'out', child: Text('تغيير الاشتراك')),
-        ],
-      );
+  State<_GuideRow> createState() => _GuideRowState();
 }
 
-class _Categories extends StatelessWidget {
-  const _Categories({required this.state, required this.horizontal});
-  final AppState state;
-  final bool horizontal;
+class _GuideRowState extends State<_GuideRow> {
+  List<Programme>? _guide;
+  Timer? _settled;
+
+  @override
+  void initState() {
+    super.initState();
+    _settled = Timer(const Duration(milliseconds: 400), () async {
+      final list = await AppScope.read(context).guide(widget.group);
+      if (mounted) setState(() => _guide = list);
+    });
+  }
+
+  @override
+  void dispose() {
+    _settled?.cancel();
+    super.dispose();
+  }
+
+  String _clock(DateTime t) => '${t.hour}:${'${t.minute}'.padLeft(2, '0')}';
+
+  Widget _cell(Color color, Widget child) => Container(
+        margin: const EdgeInsetsDirectional.only(start: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        alignment: AlignmentDirectional.centerStart,
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(12)),
+        child: child,
+      );
 
   @override
   Widget build(BuildContext context) {
-    final items = [
-      const Category(allCategory, 'كل القنوات'),
-      const Category(favoritesCategory, 'المفضلة'),
-      const Category(recentsCategory, 'شوهد مؤخراً'),
-      ...state.categories,
-    ];
-    return ListView.builder(
-      scrollDirection: horizontal ? Axis.horizontal : Axis.vertical,
-      padding: horizontal ? const EdgeInsets.symmetric(horizontal: 20) : const EdgeInsets.fromLTRB(8, 8, 20, 24),
-      itemCount: items.length,
-      itemBuilder: (context, i) {
-        final on = items[i].id == state.category;
-        return Padding(
-          padding: const EdgeInsets.all(3),
-          child: Material(
-            color: on ? C.raised : Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: () => state.selectCategory(items[i].id),
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 46),
-                alignment: horizontal ? Alignment.center : AlignmentDirectional.centerStart,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Text(items[i].name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14, color: on ? C.text : C.muted, fontWeight: FontWeight.w500)),
-              ),
+    final now = DateTime.now();
+    final list = (_guide ?? const <Programme>[]).take(4).toList();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SizedBox(
+          width: 190,
+          child: Tappable(
+            label: 'قناة ${widget.group.name}',
+            onTap: widget.onOpen,
+            child: Container(
+              color: cardColor(widget.group.key),
+              alignment: AlignmentDirectional.centerStart,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Text(widget.group.name,
+                  maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
             ),
           ),
-        );
-      },
+        ),
+        if (list.isEmpty)
+          Expanded(
+              child: _cell(
+                  C.panel,
+                  Text(_guide == null ? '' : 'ماكو جدول لهذه القناة', style: const TextStyle(color: C.muted)))),
+        for (final (i, p) in list.indexed)
+          Expanded(
+            // Width follows the length, within limits that keep the text readable.
+            flex: p.end.difference(i == 0 ? now : p.start).inMinutes.clamp(25, 120),
+            child: _cell(
+              i == 0 ? C.raised : C.panel,
+              Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(i == 0 ? 'هسه، لحد ${_clock(p.end)}' : _clock(p.start),
+                    maxLines: 1, style: const TextStyle(fontSize: 12, color: C.muted)),
+                Text(p.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+              ]),
+            ),
+          ),
+      ]),
     );
   }
 }

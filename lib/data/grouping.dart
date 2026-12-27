@@ -1,3 +1,5 @@
+import 'dart:isolate';
+
 import 'models.dart';
 
 final _tokens = RegExp(
@@ -61,3 +63,28 @@ List<ChannelVariant> _bestFirst(List<ChannelVariant> list) {
     });
   return [for (final e in indexed) e.$2];
 }
+
+final _year = RegExp(r'[\(\[]?\b(19[2-9]\d|20[0-4]\d)\b[\)\]]?');
+final _prefix = RegExp(r'^[A-Z]{2,4}\s*[-|:]\s*');
+final _versionWords = RegExp(r'مترجمة|مترجم|مدبلجة|مدبلج|\b(multi|dubbed|subbed|dual audio|bluray|web-?dl|webrip|x26[45])\b',
+    caseSensitive: false);
+
+/// Name and year of a movie or series, without quality and language words.
+(String, int?) cleanTitle(String raw) {
+  var s = displayName(raw.trim().replaceFirst(_prefix, '')).replaceAll(_versionWords, ' ');
+  int? year;
+  // The last year in the name, unless the name is only that ("1917").
+  final m = _year.allMatches(s).lastOrNull;
+  if (m != null && s.replaceRange(m.start, m.end, '').replaceAll(_noise, '').isNotEmpty) {
+    year = int.parse(m[1]!);
+    s = s.replaceRange(m.start, m.end, ' ');
+  }
+  s = s.replaceAll(RegExp(r'\(\s*\)|\[\s*\]'), ' ').replaceAll(RegExp(r'\s+'), ' ');
+  s = s.replaceAll(RegExp(r'^[\s|:\-]+|[\s|:\-]+$'), '');
+  return (s.isEmpty ? raw.trim() : s, year);
+}
+
+String titleKey(TitleKind kind, String name, int? year) => '${kind.name}/${normalize(name)}/${year ?? ''}';
+
+Future<List<ChannelGroup>> groupInBackground(List<Channel> channels, List<Category> categories) =>
+    Isolate.run(() => groupChannels(channels, categories));

@@ -24,7 +24,7 @@ jobs:
       - name: Test
         run: |
           set -o pipefail
-          flutter test --reporter expanded 2>&1 | tee test.txt || { grep -E '\[E\]|Error|Expected|Actual|\.dart:[0-9]' test.txt | head -40 | sed 's/^ */::error::/'; exit 1; }
+          flutter test --reporter expanded $(ls test/*_test.dart) 2>&1 | tee test.txt || { grep -E '\[E\]|Error|Expected|Actual|\.dart:[0-9]' test.txt | head -40 | sed 's/^ */::error::/'; exit 1; }
   windows:
     needs: check
     runs-on: windows-latest

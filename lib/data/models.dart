@@ -1,5 +1,6 @@
-import 'package:crypto/crypto.dart';
 import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 
 enum Quality {
   sd('SD'), normal('عادي'), hd('HD'), fhd('FHD'), uhd('4K');
@@ -32,7 +33,8 @@ class Category {
 }
 
 class Channel {
-  const Channel({required this.id, required this.name, required this.categoryId, this.logo = ''});
+  const Channel({required this.id, required this.name, required this.categoryId, this.logo = '', this.added = 0});
+  final int added;
   final String id;
   final String name;
   final String categoryId;
@@ -64,4 +66,90 @@ class Programme {
     final total = end.difference(start).inSeconds;
     return total <= 0 ? 0 : (now.difference(start).inSeconds / total).clamp(0.0, 1.0);
   }
+}
+
+enum TitleKind {
+  movie('فلم'), series('مسلسل');
+
+  const TitleKind(this.label);
+  final String label;
+}
+
+/// A movie or series in a source's catalogue, or a TMDB title the source lacks.
+class Title {
+  const Title({
+    required this.kind, required this.id, required this.key, required this.name, this.rawName = '',
+    this.poster = '', this.rating = 0, this.year, this.categoryId = '', this.added = 0, this.genre = '',
+    this.tmdbId, this.ext = 'mp4', this.available = true,
+  });
+  final TitleKind kind;
+  final String id;
+
+  /// Same for every version of one title.
+  final String key;
+  final String name, rawName, poster, categoryId, genre, ext;
+  final double rating;
+  final int? year, tmdbId;
+  final int added;
+  final bool available;
+}
+
+class Person {
+  const Person(this.name, {this.role = '', this.photo = ''});
+  final String name, role, photo;
+}
+
+class Episode {
+  const Episode({required this.id, required this.season, required this.number, required this.title,
+      this.ext = 'mp4', this.image = '', this.plot = '', this.seconds = 0});
+  final String id, title, ext, image, plot;
+  final int season, number, seconds;
+}
+
+class Details {
+  const Details({this.plot = '', this.genres = const [], this.director = '', this.cast = const [], this.trailer = '',
+      this.backdrop = '', this.poster = '', this.logo = '', this.minutes = 0, this.year, this.rating = 0,
+      this.age = '', this.episodes = const [], this.similar = const [], this.tmdbId});
+  final String plot, director, trailer, backdrop, poster, logo, age;
+  final List<String> genres;
+  final List<Person> cast;
+  final int minutes;
+  final int? year, tmdbId;
+  final double rating;
+  final List<Episode> episodes;
+  final List<Title> similar;
+
+  List<int> get seasons => ({for (final e in episodes) e.season}.toList())..sort();
+
+  /// TMDB wins where it has something; episodes always come from the source.
+  Details enrichedBy(Details t) => Details(
+        plot: t.plot.isNotEmpty ? t.plot : plot,
+        genres: t.genres.isNotEmpty ? t.genres : genres,
+        director: t.director.isNotEmpty ? t.director : director,
+        cast: t.cast.isNotEmpty ? t.cast : cast,
+        trailer: t.trailer.isNotEmpty ? t.trailer : trailer,
+        backdrop: t.backdrop.isNotEmpty ? t.backdrop : backdrop,
+        poster: t.poster.isNotEmpty ? t.poster : poster,
+        logo: t.logo,
+        minutes: t.minutes > 0 ? t.minutes : minutes,
+        year: t.year ?? year,
+        rating: t.rating > 0 ? t.rating : rating,
+        age: t.age,
+        episodes: episodes,
+        similar: t.similar,
+        tmdbId: t.tmdbId,
+      );
+}
+
+/// Where the viewer stopped in a movie or an episode.
+class Progress {
+  const Progress({required this.kind, required this.itemId, required this.titleKey, required this.titleId,
+      this.season = 0, this.episode = 0, required this.position, required this.duration, required this.done, required this.at});
+  final TitleKind kind;
+  final String itemId, titleKey, titleId;
+  final int season, episode, position, duration, at;
+  final bool done;
+  double get fraction => duration <= 0 ? 0 : (position / duration).clamp(0.0, 1.0);
+  int get minutesLeft => ((duration - position) / 60).ceil().clamp(0, 9999);
+  bool get resumable => !done && position > 30;
 }

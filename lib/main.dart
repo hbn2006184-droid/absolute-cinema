@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Title;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:path/path.dart' as p;
@@ -10,15 +10,16 @@ import 'package:window_manager/window_manager.dart';
 import 'core/theme.dart';
 import 'data/store.dart';
 import 'state/app_state.dart';
-import 'ui/live_page.dart';
 import 'ui/login_page.dart';
+import 'ui/shell.dart';
+import 'ui/widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   if (Platform.isWindows) {
     await windowManager.ensureInitialized();
-    const options = WindowOptions(size: Size(1360, 820), minimumSize: Size(420, 240), center: true, title: appName);
+    const options = WindowOptions(size: Size(1440, 880), minimumSize: Size(420, 240), center: true, title: appName);
     await windowManager.waitUntilReadyToShow(options, () async {
       await windowManager.show();
       await windowManager.focus();
@@ -44,6 +45,7 @@ class CinemaApp extends StatelessWidget {
             title: appName,
             debugShowCheckedModeBanner: false,
             theme: buildTheme(s.accent),
+            scrollBehavior: const DragScroll(),
             locale: const Locale('ar'),
             supportedLocales: const [Locale('ar'), Locale('en')],
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -51,7 +53,7 @@ class CinemaApp extends StatelessWidget {
                 ? const Scaffold(body: Center(child: CircularProgressIndicator()))
                 : s.client == null
                     ? const LoginPage()
-                    : const LivePage(),
+                    : const Shell(),
           );
         }),
       );
