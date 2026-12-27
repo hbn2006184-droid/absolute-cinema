@@ -48,11 +48,18 @@ Name: "{autodesktop}\Absolute Cinema"; Filename: "{app}\absolute_cinema.exe"
 
 [Run]
 Filename: "{app}\absolute_cinema.exe"; Description: "{cm:LaunchProgram,Absolute Cinema}"; Flags: nowait postinstall skipifsilent
+; The app started this itself to update, so it comes back by itself too.
+Filename: "{app}\absolute_cinema.exe"; Flags: nowait; Check: Updating
 
 [Messages]
 ar.FinishedLabel=تم تنصيب [name]. بعد هاي المرة افتحه من الأيقونة على سطح المكتب، وما تحتاج هذا الملف بعد.
 
 [Code]
+function Updating(): Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
+end;
+
 { Opening this file again when the same version is already here opens the app instead of installing it once more. }
 function InitializeSetup(): Boolean;
 var

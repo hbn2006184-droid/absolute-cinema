@@ -1,0 +1,30 @@
+# Gives a built version to every installed copy. Runs when a tag such as live-0.6.0 is pushed.
+name: Publish
+on:
+  push:
+    tags: ['live-*']
+permissions:
+  contents: read
+  id-token: write # GitHub vouches for this workflow to the update server.
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Publish the installer of this version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#live-}"
+          grep -q "^version: $version+" pubspec.yaml || { echo "::error::The tag does not match pubspec.yaml"; exit 1; }
+          gh release download "v$version" -p AbsoluteCinema-Setup.exe
+          sha=$(sha256sum AbsoluteCinema-Setup.exe | cut -d' ' -f1); size=$(stat -c %s AbsoluteCinema-Setup.exe)
+          pass=$(curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=absolute-cinema-release" | jq -r .value)
+          say() { jq -n --arg a "$1" --arg v "$version" --arg s "$sha" --argjson z "$size" --rawfile n installer/notes.txt '{action:$a,version:$v,sha256:$s,size:$z,notes:$n}' |
+            curl -sS --fail-with-body -H "Authorization: Bearer $pass" -H 'Content-Type: application/json' -d @- https://xieiyjhwaojchxbamhgd.supabase.co/functions/v1/release; }
+          url=$(say start | jq -r .url)
+          curl -sS --fail-with-body -X PUT -H 'Content-Type: application/octet-stream' -H 'cache-control: max-age=31536000' --data-binary @AbsoluteCinema-Setup.exe "$url" > /dev/null
+          say publish | jq -r '"::notice::Published \(.version), \(.size) bytes"'
+          curl -sSf -o back.exe "https://xieiyjhwaojchxbamhgd.supabase.co/storage/v1/object/public/app-updates/AbsoluteCinema-$version-${sha:0:12}.exe"
+          cmp back.exe AbsoluteCinema-Setup.exe

@@ -1,7 +1,7 @@
 name: absolute_cinema
 description: Personal IPTV player for Windows and iPhone.
 publish_to: none
-version: 0.5.0+7
+version: 0.6.0+8
 environment:
   sdk: ^3.5.0
 dependencies:

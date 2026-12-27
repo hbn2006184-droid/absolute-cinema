@@ -14,6 +14,7 @@ import '../data/account_client.dart';
 import 'account.dart';
 import 'letterboxd.dart';
 import 'prefs.dart';
+import 'updates.dart';
 
 const allCategory = 'all', favoritesCategory = 'favorites', recentsCategory = 'recents';
 
@@ -51,6 +52,7 @@ class AppState extends ChangeNotifier {
   }
   /// The viewer's account and the other devices.
   late final Account cloud;
+  late final Updates updates = Updates(notifyListeners);
   late final Letterboxd letterboxd = Letterboxd(this);
 
   /// For the parts of the state that live in their own classes.
@@ -128,6 +130,7 @@ class AppState extends ChangeNotifier {
     ready = true;
     notifyListeners();
     unawaited(cloud.start());
+    updates.start();
     if (client == null) return;
     final at = store.fetchedAt(source);
     final stale = at == null || DateTime.now().difference(at) > Duration(hours: int.parse(prefs.get(Pick.refreshEvery)));

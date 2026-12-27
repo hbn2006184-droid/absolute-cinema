@@ -91,32 +91,46 @@ class _ShellState extends State<Shell> {
             Positioned(top: 0, left: 0, right: 0, child: _TopBar(at: _at, onGo: _go)),
             if (s.refreshing)
               const Positioned(top: 0, left: 0, right: 0, child: LinearProgressIndicator(minHeight: 2)),
-            if (days != null && _at != Section.settings)
-              Positioned(
-                bottom: 20,
-                left: 0,
-                right: 0,
-                child: Center(
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 20),
-                    padding: const EdgeInsetsDirectional.fromSTEB(22, 10, 10, 10),
-                    decoration: BoxDecoration(
-                        color: C.raised,
-                        borderRadius: BorderRadius.circular(12),
-                        boxShadow: const [BoxShadow(color: Colors.black, blurRadius: 24)]),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Flexible(
-                          child: Text(expiryText(days), style: const TextStyle(fontWeight: FontWeight.w600))),
-                      const SizedBox(width: 18),
-                      TextButton(onPressed: s.hushExpiry, child: const Text('ذكرني باچر')),
-                    ]),
-                  ),
-                ),
-              ),
+            if (_at != Section.settings && s.updates.ready != null && !s.updates.hushed)
+              _Notice('نسخة \u2066${s.updates.ready}\u2069 جاهزة${s.updates.notes.isEmpty ? '' : '. ${s.updates.notes}'}', [
+                TextButton(onPressed: s.updates.hush, child: const Text('بعدين')),
+                const SizedBox(width: 8),
+                Btn('حدّث هسه', () => unawaited(AppWindow.update(s.updates)), height: 44),
+              ])
+            else if (days != null && _at != Section.settings)
+              _Notice(expiryText(days), [TextButton(onPressed: s.hushExpiry, child: const Text('ذكرني باچر'))]),
           ]),
         ),
     );
   }
+}
+
+/// One line at the bottom of the page, with what can be done about it.
+class _Notice extends StatelessWidget {
+  const _Notice(this.text, this.actions);
+  final String text;
+  final List<Widget> actions;
+  @override
+  Widget build(BuildContext context) => Positioned(
+        bottom: 20,
+        left: 0,
+        right: 0,
+        child: Center(
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 20),
+            padding: const EdgeInsetsDirectional.fromSTEB(22, 10, 10, 10),
+            decoration: BoxDecoration(
+                color: C.raised,
+                borderRadius: BorderRadius.circular(12),
+                boxShadow: const [BoxShadow(color: Colors.black, blurRadius: 24)]),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(child: Text(text, style: const TextStyle(fontWeight: FontWeight.w600))),
+              const SizedBox(width: 18),
+              ...actions,
+            ]),
+          ),
+        ),
+      );
 }
 
 String expiryText(int days) => switch (days) {

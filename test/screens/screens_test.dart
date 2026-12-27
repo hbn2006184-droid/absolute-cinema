@@ -229,6 +229,9 @@ void main() {
   testWidgets('home, whole page', (t) => shoot(t, 'home_long', const Shell(), height: 5200));
   testWidgets('movies', (t) => shoot(t, 'movies', const Shell(start: Section.movies)));
   testWidgets('expiry notice', (t) => shoot(t, 'expiry', const Shell(start: Section.series), before: (s) => s.account = AccountInfo(expires: DateTime.now().add(const Duration(days: 3)))));
+  testWidgets('update notice', (t) => shoot(t, 'update', const Shell(start: Section.series), before: (s) => s.updates
+    ..ready = '0.7.0'
+    ..notes = 'مثال على شنو الجديد'));
   testWidgets('live', (t) => shoot(t, 'live', const Shell(start: Section.live)));
   testWidgets('search', (t) => shoot(t, 'search', const Shell(start: Section.search)));
   testWidgets('narrow window', (t) => shoot(t, 'narrow', const Shell(), width: 700, height: 900));

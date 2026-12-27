@@ -12,6 +12,7 @@ import '../data/store.dart';
 import '../state/app_state.dart';
 import '../state/health.dart';
 import '../state/prefs.dart';
+import '../state/updates.dart';
 import 'account_page.dart';
 import 'arrange_dialogs.dart';
 import 'login_page.dart';
@@ -20,6 +21,7 @@ import 'motion.dart';
 import 'open.dart';
 import 'player_host.dart' show subtitleStyle;
 import 'widgets.dart';
+import 'window.dart';
 
 enum SettingsTab {
   account('الحساب'),
@@ -261,6 +263,7 @@ class _SettingsPageState extends State<SettingsPage> {
         SettingsTab.about => [
             _Group('Absolute Cinema', [
               _Row('النسخة', '', _say(appVersion, ltr: true)),
+              if (s.updates.enabled) _update(s.updates),
             ], top: const Padding(
                 padding: EdgeInsets.all(28),
                 child: Align(alignment: AlignmentDirectional.centerStart, child: Logo(width: 96, on: C.panel)))),
@@ -271,6 +274,22 @@ class _SettingsPageState extends State<SettingsPage> {
             ]),
           ],
       };
+
+  _Row _update(Updates u) {
+    if (u.ready case final v?) {
+      return _Row('نسخة \u2066$v\u2069 جاهزة', u.notes, Btn('حدّث هسه', () => unawaited(AppWindow.update(u)), height: 44));
+    }
+    return _Row(
+        'التحديث',
+        u.busy
+            ? (u.progress > 0 ? 'دننزل نسخة جديدة، ${(u.progress * 100).round()}%' : '')
+            : u.failed
+                ? 'ما كدرنا نتأكد، تأكد من النت'
+                : u.newest == true
+                    ? 'عندك آخر نسخة'
+                    : 'يتأكد لوحده وينزلها بالخلفية',
+        _do(u.busy ? 'دنتأكد' : 'تأكد هسه', u.busy ? null : () => unawaited(u.check())));
+  }
 
   static String ago(DateTime at) {
     final m = DateTime.now().difference(at).inMinutes;

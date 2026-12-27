@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../data/store.dart';
+import '../state/updates.dart';
 
 /// The window's size state, shared by the whole app and the players.
 abstract final class AppWindow {
@@ -33,6 +34,11 @@ abstract final class AppWindow {
         unawaited(toggle());
         return true;
       });
+
+  /// Hands over to the installer of a new version, which opens the app again.
+  static Future<void> update(Updates updates) async {
+    if (await updates.install()) exit(0);
+  }
 
   /// Opens the way the window was left.
   static Future<void> restore(Store store) async {

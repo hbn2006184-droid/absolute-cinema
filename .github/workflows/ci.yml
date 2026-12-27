@@ -141,6 +141,11 @@ jobs:
           if ($app.HasExited) { Write-Output "::error::The app closed by itself with code $($app.ExitCode)"; exit 1 }
           Write-Output "::notice::Installer $([int]($setup.Length / 1MB)) MB, memory $([int]($app.WorkingSet64 / 1MB)) MB"
           Stop-Process $app
+          # An update over the running app: it closes, and the new copy opens.
+          $app = Start-Process $exe -PassThru; Start-Sleep 8
+          Start-Process $setup '/SILENT /SUPPRESSMSGBOXES /NORESTART /UPDATE=1' -Wait; Start-Sleep 8; Shot 'updated'
+          $opened = Get-Process absolute_cinema -ErrorAction SilentlyContinue
+          if ($opened -and $opened.Id -notcontains $app.Id) { Write-Host "::notice::Updating closed the app and opened the new one"; Stop-Process $opened } else { Write-Host "::error::Updating did not reopen the app"; $bad = $true }
           if ($bad) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
