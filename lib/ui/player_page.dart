@@ -10,6 +10,8 @@ import '../state/playback.dart';
 import 'logo.dart';
 import 'phone.dart';
 import 'player_host.dart';
+import 'player_panels.dart';
+import 'vod_chrome.dart';
 import 'widgets.dart' show ChannelLogo;
 
 /// Live channels.
@@ -28,6 +30,8 @@ class PlayerPage extends StatefulWidget {
 class _PlayerPageState extends State<PlayerPage> with PlayerHost<PlayerPage> {
   late final Playback _play = widget.playing ?? Playback(widget.state);
   bool _asked = false;
+  List<Programme>? _guide;
+  late final Timer _minute;
   late int _index = widget.index;
   @override
   Player get player => _play.player;
@@ -42,19 +46,37 @@ class _PlayerPageState extends State<PlayerPage> with PlayerHost<PlayerPage> {
       if (mounted && widget.playing == null) unawaited(_play.openGroup(widget.groups[_index]));
     });
     _play.addListener(_watch);
-    enterPhone();
+    _minute = Timer.periodic(const Duration(minutes: 1), (_) => unawaited(_askGuide()));
+    unawaited(_askGuide());
+    enterHost();
     wake();
   }
 
   @override
   void dispose() {
     _play.removeListener(_watch);
+    _minute.cancel();
     disposeHost();
     if (widget.playing == null) _play.dispose();
     super.dispose();
   }
 
+  /// What the channel shows now; the state remembers answers, so asking often costs nothing.
+  Future<void> _askGuide() async {
+    final g = widget.groups[_index];
+    // Passing over channels quickly asks for none of them.
+    if (_guide == null) await Future<void>.delayed(const Duration(milliseconds: 500));
+    if (!mounted || g.key != widget.groups[_index].key) return;
+    final list = await app.guide(g);
+    if (mounted && g.key == widget.groups[_index].key) setState(() => _guide = list);
+  }
+
+  PlaybackStatus? _was;
   void _watch() {
+    if (_play.status != _was) {
+      _was = _play.status;
+      if (_was == PlaybackStatus.playing) unawaited(measure());
+    }
     if (_play.status != PlaybackStatus.failed) {
       _asked = false;
       why = null;
@@ -67,8 +89,21 @@ class _PlayerPageState extends State<PlayerPage> with PlayerHost<PlayerPage> {
   void _step(int by) => _show((_index + by) % widget.groups.length);
 
   void _show(int i) {
-    setState(() => _index = i);
+    setState(() {
+      _index = i;
+      _guide = null;
+      badge = '';
+    });
+    unawaited(_askGuide());
     unawaited(_play.openGroup(widget.groups[i]));
+    wake();
+  }
+
+  void _channels() {
+    setState(() {
+      side = !side;
+      panel = null;
+    });
     wake();
   }
 
@@ -88,9 +123,10 @@ class _PlayerPageState extends State<PlayerPage> with PlayerHost<PlayerPage> {
     } else if (k == LogicalKeyboardKey.arrowDown) {
       _step(1);
     } else if (place == PhysicalKeyboardKey.keyL) {
-      setState(() => side = !side);
+      _channels();
     } else if (k == LogicalKeyboardKey.escape) {
       escape();
+      return KeyEventResult.handled;
     } else {
       return KeyEventResult.ignored;
     }
@@ -121,8 +157,8 @@ class _PlayerPageState extends State<PlayerPage> with PlayerHost<PlayerPage> {
                   ),
                 ),
               // Keeps the keyboard on the player instead of on the last button pressed.
-              if (controls || failed || side) ExcludeFocus(child: mini ? miniBar() : _bars(context)),
-              if (side && !mini)
+              if (controls || failed || side || panel != null) ExcludeFocus(child: _bars(context, failed)),
+              if (side)
                 SideList(
                   title: 'القنوات',
                   count: widget.groups.length,
@@ -140,76 +176,53 @@ class _PlayerPageState extends State<PlayerPage> with PlayerHost<PlayerPage> {
         },
       );
 
-  Widget _bars(BuildContext context) {
+  Widget _bars(BuildContext context, bool failed) {
     final g = widget.groups[_index];
     final fav = AppScope.of(context).favorites.contains(g.key);
     final phone = Phone.of(context);
-    final cut = MediaQuery.paddingOf(context);
-    return Stack(children: [
-      Positioned(
-        top: 0,
-        left: 0,
-        right: 0,
-        child: Container(
-          decoration: topShade,
-          padding: phone
-              ? EdgeInsets.fromLTRB(16 + cut.left, 10, 16 + cut.right, 24)
-              : const EdgeInsets.fromLTRB(20, 16, 20, 40),
-          child: Row(children: [
-            BarIcon(Icons.arrow_back, 'رجوع', () => unawaited(Navigator.of(context).maybePop())),
-            const SizedBox(width: 16),
-            Expanded(
-                child: Text(g.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: phone ? 17 : 22, fontWeight: FontWeight.w700))),
-            BarIcon(fav ? Icons.favorite : Icons.favorite_border, fav ? 'شيل من المفضلة' : 'أضف للمفضلة',
-                () => widget.state.toggleFavorite(g)),
-            if (!phone) ...[const SizedBox(width: 8), volumeControl()],
-          ]),
-        ),
-      ),
-      Positioned(
-        bottom: 0,
-        left: 0,
-        right: 0,
-        child: Container(
-          decoration: bottomShade,
-          padding: phone
-              ? EdgeInsets.fromLTRB(16 + cut.left, 24, 16 + cut.right, 12 + cut.bottom * .5)
-              : const EdgeInsets.fromLTRB(20, 50, 20, 20),
-          child: Row(children: [
-            playButton(size: 58, filled: true),
-            const SizedBox(width: 10),
-            BarIcon(Icons.keyboard_arrow_up_rounded, 'القناة السابقة', () => _step(-1)),
-            const SizedBox(width: 6),
-            BarIcon(Icons.keyboard_arrow_down_rounded, 'القناة التالية', () => _step(1)),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 8, children: [
-                if (_play.status != PlaybackStatus.connecting || g.variants.length > 1)
-                  menu<int>(
-                      Icons.high_quality_rounded,
-                      'الجودة',
-                      text: _play.auto ? 'تلقائي' : _play.current.quality.label,
-                      () => [
-                            CheckedPopupMenuItem(value: -1, checked: _play.auto, child: const Text('تلقائي')),
-                            for (final (i, v) in g.variants.indexed)
-                              CheckedPopupMenuItem(
-                                value: i,
-                                checked: !_play.auto && identical(_play.current, v),
-                                child: Text('${v.quality.label}  ${v.channel.name}',
-                                    maxLines: 1, overflow: TextOverflow.ellipsis),
-                              ),
-                          ],
-                      (i) => unawaited(_play.choose(i < 0 ? null : g.variants[i]))),
-                ...trackButtons(),
-                BarIcon(Icons.format_list_bulleted_rounded, 'القنوات', () => setState(() => side = !side)),
-              ]),
-            ),
-          ]),
-        ),
-      ),
-    ]);
+    final now = DateTime.now();
+    final guide = _guide?.where((p) => p.end.isAfter(now)).toList();
+    final on = guide?.where((p) => !p.start.isAfter(now)).firstOrNull;
+    PlayerTab tab(String label, String name) => PlayerTab(label, () => togglePanel(name), on: panel == name);
+    final known = _play.opened;
+    return PlayerChrome(
+      name: PlayingName(name: g.name, under: on?.title ?? '', mark: ChannelLogo(g, size: phone ? 40 : 60)),
+      badge: badge,
+      onBack: () => unawaited(Navigator.of(context).maybePop()),
+      corner: corner(),
+      centre: failed
+          ? const []
+          : [
+              BarIcon.soft(Icons.skip_previous_rounded, 'القناة السابقة', () => _step(-1), size: phone ? 50 : 58),
+              // The film strip turns here until the picture comes.
+              if (_play.status == PlaybackStatus.playing) playButton(phone ? 62 : 72) else const SizedBox(width: 190),
+              BarIcon.soft(Icons.skip_next_rounded, 'القناة التالية', () => _step(1), size: phone ? 50 : 58),
+            ],
+      tools: [
+        BarIcon.plain(fav ? Icons.favorite : Icons.favorite_border, fav ? 'شيل من المفضلة' : 'أضف للمفضلة', () {
+          widget.state.toggleFavorite(g);
+          wake();
+        }),
+        ...trackTools(),
+        sizeTool(),
+      ],
+      bar: on == null ? null : ProgrammeBar(start: on.start, end: on.end, done: on.progress(now)),
+      tabs: [
+        PlayerTab('القنوات', _channels, on: side),
+        tab('الجدول', 'guide'),
+        if (known) tab('الجودة', 'quality'),
+      ],
+      panel: switch (panel) {
+        'guide' => GuidePanel(guide: guide, now: now),
+        'quality' when known => ChoicePanel(
+            options: ['تلقائي', for (final v in g.variants) '${v.quality.label}  ${v.channel.name}'],
+            now: _play.auto ? 0 : g.variants.indexWhere((v) => identical(v, _play.current)) + 1,
+            onPick: (i) {
+              togglePanel(null);
+              unawaited(_play.choose(i == 0 ? null : g.variants[i - 1]));
+            }),
+        _ => null,
+      },
+    );
   }
 }

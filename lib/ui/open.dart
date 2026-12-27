@@ -13,17 +13,26 @@ import 'person_page.dart';
 import 'player_page.dart';
 import 'title_page.dart';
 import 'vod_player_page.dart';
+import 'window.dart';
 
 /// Pages fade in, quicker than the platform default.
-Future<void> push(BuildContext context, Widget page) => Navigator.of(context).push(PageRouteBuilder<void>(
+Future<void> push(BuildContext context, Widget page) => Navigator.of(context).push(_fade(page));
+
+PageRoute<void> _fade(Widget page) => PageRouteBuilder<void>(
       transitionDuration: const Duration(milliseconds: 220),
       reverseTransitionDuration: const Duration(milliseconds: 160),
       pageBuilder: (_, __, ___) => page,
       transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
-    ));
+    );
 
-void openTitle(BuildContext context, Title t) => unawaited(push(context, TitlePage(title: t)));
-void openPerson(BuildContext context, Person p) => unawaited(push(context, PersonPage(person: p)));
+void openTitle(BuildContext context, Title t) => unawaited(push(context, EscapeOut(child: TitlePage(title: t))));
+void openPerson(BuildContext context, Person p) => unawaited(push(context, EscapeOut(child: PersonPage(person: p))));
+
+/// Takes the place of the player, which closes and keeps its stopping place.
+void openTitleInstead(BuildContext context, Title t) =>
+    unawaited(Navigator.of(context).pushReplacement(_fade(EscapeOut(child: TitlePage(title: t)))));
+void openPersonInstead(BuildContext context, Person p) =>
+    unawaited(Navigator.of(context).pushReplacement(_fade(EscapeOut(child: PersonPage(person: p)))));
 
 /// With [playing], the channel already on screen carries on without connecting again.
 Future<void> openChannel(BuildContext context, List<ChannelGroup> groups, int index, {Playback? playing}) =>

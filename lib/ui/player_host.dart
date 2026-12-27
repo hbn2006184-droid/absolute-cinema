@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
-import 'package:window_manager/window_manager.dart';
 
 import '../core/theme.dart';
 import '../data/subtitles_client.dart';
@@ -31,25 +30,42 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
   /// Name the delays are kept under; null hides them.
   String? get delayKey => null;
 
-  /// The list beside the picture: episodes or channels.
+  /// The list of channels beside the picture.
   bool side = false;
+
+  /// The panel open under the bar.
+  String? panel;
 
   /// Why playback failed, when the source can tell.
   String? why;
   final focus = FocusNode();
   Timer? _hide;
-  bool controls = true, mini = false;
-
-  /// Whether this player made the window full, and so puts it back on the way out.
-  bool _filled = false;
+  bool controls = true;
   bool get full => AppWindow.full.value;
-  Size? _sizeBefore;
+  final _picture = GlobalKey<VideoState>();
+  bool _raised = false;
+
+  /// The picture's size and frames, for the pill at the top.
+  String badge = '';
+  StreamSubscription<int?>? _size;
   late BoxFit fit = app.prefs.get(Pick.fit) == 'cover' ? BoxFit.cover : BoxFit.contain;
   double subDelay = 0, audioDelay = 0;
   double _lastVolume = 100;
 
+  void _drawn() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> measure() async {
+    final now = await tuning.pictureOf(player);
+    if (mounted && now != badge) setState(() => badge = now);
+  }
+
   /// A phone lies down for the picture and hides its own bars.
-  void enterPhone() {
+  void enterHost() {
+    _size = player.stream.width.listen((_) => unawaited(measure()));
+    AppWindow.full.addListener(_drawn);
+    unawaited(measure());
     if (!Phone.device) return;
     unawaited(SystemChrome.setPreferredOrientations(
         const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]));
@@ -63,8 +79,8 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
     }
     _hide?.cancel();
     focus.dispose();
-    if (mini) unawaited(_restoreWindow());
-    if (_filled) unawaited(AppWindow.setFull(false));
+    unawaited(_size?.cancel());
+    AppWindow.full.removeListener(_drawn);
   }
 
   /// Reads the delays kept for this title and applies them.
@@ -105,13 +121,19 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
     };
     return SubtitleViewConfiguration(
       style: subtitleStyle(p, size, color),
-      padding: switch (p.get(Pick.subPlace)) {
-        'raised' => const EdgeInsets.fromLTRB(24, 0, 24, 130),
-        'top' => EdgeInsets.fromLTRB(24, 0, 24, (MediaQuery.sizeOf(context).height - 170).clamp(24.0, 4000.0)),
-        _ => const EdgeInsets.fromLTRB(24, 0, 24, 40),
-      },
+      padding: _subtitleRoom,
     );
   }
+
+  EdgeInsets get _subtitleRoom => EdgeInsets.fromLTRB(
+      24,
+      0,
+      24,
+      switch (app.prefs.get(Pick.subPlace)) {
+        'raised' => 130,
+        'top' => (MediaQuery.sizeOf(context).height - 170).clamp(24.0, 4000.0),
+        _ => _raised ? (Phone.of(context) ? 140 : 230) : 40,
+      });
 
   void holdControls() => _hide?.cancel();
 
@@ -120,46 +142,41 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
     _hide?.cancel();
     if (!controls) setState(() => controls = true);
     _hide = Timer(const Duration(seconds: 4), () {
-      if (mounted && !side) setState(() => controls = false);
+      if (mounted && !side && panel == null) setState(() => controls = false);
     });
   }
 
-  Future<void> _restoreWindow() async {
-    await windowManager.setAlwaysOnTop(false);
-    final s = _sizeBefore;
-    if (s != null) await windowManager.setSize(s);
-  }
-
+  /// Fills the screen with the whole app; it stays so after the film, until the viewer ends it.
   Future<void> toggleFull() async {
     if (!Platform.isWindows) return;
-    if (mini) await toggleMini();
-    _filled = !full;
     await AppWindow.toggle();
-    if (mounted) {
-      focus.requestFocus();
-      setState(() {});
-    }
+    if (mounted) focus.requestFocus();
   }
 
-  Future<void> toggleMini() async {
-    if (!Platform.isWindows) return;
-    if (mini) {
-      mini = false;
-      await _restoreWindow();
-    } else {
-      if (full) {
-        await AppWindow.setFull(false);
-      }
-      if (await windowManager.isMaximized()) await windowManager.unmaximize();
-      _sizeBefore = await windowManager.getSize();
-      mini = true;
-      await windowManager.setAlwaysOnTop(true);
-      await windowManager.setSize(const Size(480, 300));
-    }
-    if (mounted) setState(() {});
+  /// Opens a panel under the bar, or closes it when it is the one open.
+  void togglePanel(String? p) {
+    setState(() {
+      side = false;
+      panel = panel == p ? null : p;
+    });
+    wake();
   }
 
-  void escape() => side ? setState(() => side = false) : full && _filled ? unawaited(toggleFull()) : unawaited(Navigator.of(context).maybePop());
+  bool get _open => side || panel != null;
+  void _close() {
+    setState(() {
+      side = false;
+      panel = null;
+    });
+    wake();
+  }
+
+  /// One step out at a time: the open list, then full screen, then the player.
+  void escape() => _open
+      ? _close()
+      : full
+          ? unawaited(toggleFull())
+          : unawaited(Navigator.of(context).maybePop());
 
   void volume(double by) {
     unawaited(player.setVolume((player.state.volume + by).clamp(0.0, 100.0)));
@@ -182,8 +199,16 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
           required VoidCallback onTap,
           required bool shown,
           void Function(int seconds)? onJump,
-          required List<Widget> layers}) =>
-      Scaffold(
+          required List<Widget> layers}) {
+    // Subtitles stand above the controls while those are on screen.
+    final raised = controls && app.prefs.get(Pick.subPlace) == 'low';
+    if (raised != _raised) {
+      _raised = raised;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _picture.currentState?.setSubtitleViewPadding(_subtitleRoom);
+      });
+    }
+    return Scaffold(
         backgroundColor: Colors.black,
         body: Focus(
           focusNode: focus,
@@ -191,13 +216,18 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
           onKeyEvent: onKey,
           child: Listener(
             onPointerSignal: (e) {
-              if (e is PointerScrollEvent) volume(e.scrollDelta.dy > 0 ? -5 : 5);
+              // A list under the mouse takes the wheel first.
+              if (e is PointerScrollEvent) {
+                GestureBinding.instance.pointerSignalResolver
+                    .register(e, (_) => volume(e.scrollDelta.dy > 0 ? -5 : 5));
+              }
             },
             child: MouseRegion(
               cursor: shown ? MouseCursor.defer : SystemMouseCursors.none,
               onHover: (_) => wake(),
               child: Stack(fit: StackFit.expand, children: [
                 Video(
+                    key: _picture,
                     controller: video,
                     controls: null,
                     fit: fit,
@@ -208,7 +238,10 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
                     onTap: () {
                       if (!controls) return wake();
                       _hide?.cancel();
-                      setState(() => controls = side = false);
+                      setState(() {
+                        controls = side = false;
+                        panel = null;
+                      });
                     },
                     onJump: onJump,
                     volume: () => player.state.volume,
@@ -217,7 +250,7 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
                 else
                   GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: onTap,
+                      onTap: _open ? _close : onTap,
                       onDoubleTap: () => unawaited(toggleFull())),
                 ...layers,
               ]),
@@ -225,6 +258,7 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
           ),
         ),
       );
+  }
 
   Widget failure(String text, VoidCallback again) => Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -241,28 +275,27 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
         ]),
       );
 
-  Widget playButton({double size = 48, bool filled = false}) => StreamBuilder<bool>(
+  Widget playButton(double size) => StreamBuilder<bool>(
         stream: player.stream.playing,
         initialData: player.state.playing,
         builder: (_, s) {
           final on = s.data ?? false;
-          return BarIcon(on ? Icons.pause_rounded : Icons.play_arrow_rounded, on ? 'إيقاف' : 'تشغيل',
-              () => unawaited(player.playOrPause()),
-              size: size, filled: filled);
+          return BarIcon.soft(on ? Icons.pause_rounded : Icons.play_arrow_rounded, on ? 'إيقاف' : 'تشغيل', () {
+            unawaited(player.playOrPause());
+            wake();
+          }, size: size);
         },
       );
 
-  Widget miniBar() => Align(
-        alignment: Alignment.bottomCenter,
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            playButton(),
-            const SizedBox(width: 8),
-            BarIcon(Icons.open_in_full_rounded, 'كبّر النافذة', () => unawaited(toggleMini())),
-          ]),
-        ),
-      );
+  /// Volume and full screen, for the corner. A phone has its own ways to both.
+  List<Widget> corner() => [
+        if (!Phone.of(context)) volumeControl(),
+        if (Platform.isWindows) ...[
+          const SizedBox(width: 10),
+          BarIcon(full ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+              full ? 'صغّر الشاشة (F)' : 'ملء الشاشة (F)', () => unawaited(toggleFull())),
+        ],
+      ];
 
   Widget volumeControl() => StreamBuilder<double>(
         stream: player.stream.volume,
@@ -340,45 +373,56 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
     }
   }
 
-  /// Audio, subtitle, picture size and window buttons, the same in both players.
-  List<Widget> trackButtons({bool alwaysSubtitles = false}) {
+  /// Subtitles with everything that belongs to them, and the sound's language when there is a choice.
+  List<Widget> trackTools({bool alwaysSubtitles = false}) {
     final audio = player.state.tracks.audio.where((t) => t.id != 'auto' && t.id != 'no').toList();
     final subs = player.state.tracks.subtitle.where((t) => t.id != 'auto' && t.id != 'no').toList();
     String name(String id, String? title, String? language) => title ?? language ?? 'مسار $id';
     final now = player.state.track;
+    if (subs.isEmpty && audio.length < 2 && !alwaysSubtitles) return const [];
+    PopupMenuEntry<Object> heading(String text) => PopupMenuItem(
+        enabled: false, height: 36, child: Text(text, style: const TextStyle(color: C.muted, fontSize: 13)));
     return [
-      if (subs.isNotEmpty || alwaysSubtitles)
-        menu<Object>(
-            Icons.subtitles_rounded,
-            'الترجمة',
-            () => [
-                  PopupMenuItem(
-                      value: SubtitleTrack.no(), child: Text(subs.isEmpty ? 'ماكو ترجمة مرفقة' : 'بدون ترجمة')),
+      menu<Object>(
+          Icons.subtitles_outlined,
+          'الترجمة والصوت',
+          () => [
+                if (subs.isNotEmpty || alwaysSubtitles) ...[
+                  heading('الترجمة'),
+                  if (subs.isEmpty)
+                    const PopupMenuItem(enabled: false, child: Text('ماكو ترجمة مرفقة'))
+                  else
+                    CheckedPopupMenuItem(
+                        value: SubtitleTrack.no(), checked: now.subtitle.id == 'no', child: const Text('بدون ترجمة')),
                   for (final t in subs)
                     CheckedPopupMenuItem(
                         value: t, checked: now.subtitle.id == t.id, child: Text(name(t.id, t.title, t.language))),
                   if (wanted != null) const PopupMenuItem(value: 'find', child: Text('دوّر على ترجمة')),
+                  if (delayKey != null)
+                    const PopupMenuItem(value: 'delay', child: Text('تأخير الترجمة والصوت')),
                 ],
-            (t) => t is SubtitleTrack ? unawaited(player.setSubtitleTrack(t)) : unawaited(_findSubtitle())),
-      if (audio.length > 1)
-        menu<AudioTrack>(
-            Icons.graphic_eq_rounded,
-            'لغة الصوت',
-            () => [
+                if (audio.length > 1) ...[
+                  if (subs.isNotEmpty || alwaysSubtitles) const PopupMenuDivider(),
+                  heading('لغة الصوت'),
                   for (final t in audio)
                     CheckedPopupMenuItem(
                         value: t, checked: now.audio.id == t.id, child: Text(name(t.id, t.title, t.language))),
                 ],
-            (t) => unawaited(player.setAudioTrack(t))),
-      if (delayKey != null) BarIcon(Icons.av_timer_rounded, 'تأخير الترجمة والصوت', () => unawaited(_showDelays())),
-      BarIcon(Icons.aspect_ratio_rounded, fit == BoxFit.contain ? 'املأ الشاشة بالصورة' : 'الحجم الأصلي', toggleFit),
-      if (Platform.isWindows) ...[
-        BarIcon(Icons.picture_in_picture_alt_rounded, 'نافذة صغيرة', () => unawaited(toggleMini())),
-        BarIcon(full ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
-            full ? 'صغّر الشاشة' : 'ملء الشاشة', () => unawaited(toggleFull())),
-      ],
+              ],
+          (v) => unawaited(switch (v) {
+                final SubtitleTrack t => player.setSubtitleTrack(t),
+                final AudioTrack t => player.setAudioTrack(t),
+                'find' => _findSubtitle(),
+                _ => _showDelays(),
+              })),
     ];
   }
+
+  Widget sizeTool() => BarIcon.plain(Icons.aspect_ratio_rounded,
+      fit == BoxFit.contain ? 'املأ الشاشة بالصورة' : 'الحجم الأصلي', () {
+        toggleFit();
+        wake();
+      });
 }
 
 TextStyle subtitleStyle(Prefs p, double size, Color color) => TextStyle(
@@ -394,14 +438,17 @@ TextStyle subtitleStyle(Prefs p, double size, Color color) => TextStyle(
       },
       shadows: switch (p.get(Pick.subEdge)) {
         'shadow' => const [Shadow(offset: Offset(2, 3), blurRadius: 5)],
-        'outline' => const [
-            Shadow(offset: Offset(-2, -2)), Shadow(offset: Offset(2, -2)), Shadow(offset: Offset(-2, 2)), Shadow(offset: Offset(2, 2)),
+        // All the way around, with a little softness, so it reads over snow too.
+        'outline' => [
+            for (final (x, y) in const [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0), (0.0, -1.4), (0.0, 1.4), (-1.4, 0.0), (1.4, 0.0)])
+              Shadow(offset: Offset(x * size / 26, y * size / 26)),
+            Shadow(blurRadius: size / 6),
           ],
         _ => null,
       },
     );
 
-/// A list over the end of the picture, opened from the bar: episodes or channels.
+/// The channels, over the end of the picture.
 class SideList extends StatefulWidget {
   const SideList(
       {super.key,
@@ -601,12 +648,18 @@ const bottomShade = BoxDecoration(
         begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [Color(0xF20A0A0C), Color(0x000A0A0C)]));
 
 class BarIcon extends StatelessWidget {
-  const BarIcon(this.icon, this.tip, this.onTap, {super.key, this.size = 48, this.filled = false});
+  const BarIcon(this.icon, this.tip, this.onTap, {super.key, this.size = 48}) : back = C.glass;
+
+  /// For the middle of the picture: hardly covers it.
+  const BarIcon.soft(this.icon, this.tip, this.onTap, {super.key, this.size = 58}) : back = const Color(0x660A0A0C);
+
+  /// Only the drawing, with nothing behind it.
+  const BarIcon.plain(this.icon, this.tip, this.onTap, {super.key, this.size = 48}) : back = Colors.transparent;
   final IconData icon;
   final String tip;
   final VoidCallback onTap;
   final double size;
-  final bool filled;
+  final Color back;
   @override
   Widget build(BuildContext context) => Lift(
         radius: size,
@@ -614,11 +667,11 @@ class BarIcon extends StatelessWidget {
         child: IconButton(
           tooltip: tip,
           style: IconButton.styleFrom(
-            backgroundColor: filled ? C.red : C.glass,
+            backgroundColor: back,
             foregroundColor: Colors.white,
             fixedSize: Size(size, size),
           ),
-          iconSize: size * .52,
+          iconSize: size * .54,
           onPressed: onTap,
           icon: Icon(icon),
         ),
@@ -676,10 +729,10 @@ class BarMenu<V> extends StatelessWidget {
         itemBuilder: (_) => items(),
         child: Container(
           height: 48,
-          padding: const EdgeInsets.symmetric(horizontal: 13),
-          decoration: BoxDecoration(color: const Color(0xB30A0A0C), borderRadius: BorderRadius.circular(24)),
+          constraints: const BoxConstraints(minWidth: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 11),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 24),
+            Icon(icon, size: 26),
             if (text != null) ...[
               const SizedBox(width: 8),
               Text(text!, style: const TextStyle(fontWeight: FontWeight.w600)),

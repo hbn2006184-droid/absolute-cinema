@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 const appName = 'Absolute Cinema';
-const appVersion = '0.8.0';
+const appVersion = '0.9.0';
 
 abstract final class C {
   static const bg = Color(0xFF0A0A0C);

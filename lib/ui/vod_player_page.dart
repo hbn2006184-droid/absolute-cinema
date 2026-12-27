@@ -12,9 +12,11 @@ import '../state/prefs.dart';
 import '../state/tuning.dart';
 import 'logo.dart';
 import 'phone.dart';
+import 'open.dart' show openPersonInstead, openTitleInstead;
 import 'player_host.dart';
+import 'player_panels.dart';
 import 'vod_chrome.dart';
-import 'widgets.dart' show Btn, SeenMark;
+import 'widgets.dart' show Btn;
 
 /// Movies and episodes: remembers the place, retries, and moves on to the next episode.
 class VodPlayerPage extends StatefulWidget {
@@ -54,6 +56,9 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
   double _speed = 1;
   int _seconds = 0;
   int? _tmdbId;
+  Details? _details;
+  List<Person> _people = const [];
+  List<Title> _similar = const [];
   List<(Duration, Duration)> _intros = const [];
 
   @override
@@ -91,9 +96,21 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     ];
     _tick = Timer.periodic(const Duration(seconds: 1), (_) => _check());
     unawaited(_open(widget.fromStart ? Duration.zero : _savedPlace()));
-    unawaited(app.details(_title).then((d) => _tmdbId = d.tmdbId));
-    enterPhone();
+    unawaited(_learn());
+    enterHost();
     wake();
+  }
+
+  /// What the panels show.
+  Future<void> _learn() async {
+    final d = await app.details(_title);
+    if (!mounted) return;
+    setState(() {
+      _details = d;
+      _tmdbId = d.tmdbId;
+      _people = [...d.crew, ...d.cast.where((c) => !d.crew.any((m) => m.name == c.name))];
+      _similar = app.similarTo(_title, d);
+    });
   }
 
   Duration _savedPlace() {
@@ -242,6 +259,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     // A cut connection also reports the end, long before the real one.
     if (_duration > Duration.zero && _position < _duration * .97) return _trouble();
     _save();
+    panel = null;
     if (_hasNext) {
       setState(() => _nextIn = app.prefs.on(Flag.autoNext) ? 8 : 0);
     } else {
@@ -269,6 +287,11 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     if (!quiet) wake();
   }
 
+  KeyEventResult _panelKey(String p) {
+    togglePanel(p);
+    return KeyEventResult.handled;
+  }
+
   KeyEventResult _key(FocusNode _, KeyEvent e) {
     if (e is KeyUpEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
@@ -293,9 +316,10 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     } else if (place == PhysicalKeyboardKey.keyN && _hasNext) {
       _playAt(_index + 1);
     } else if (place == PhysicalKeyboardKey.keyL && widget.episodes.isNotEmpty) {
-      setState(() => side = !side);
+      return _panelKey('episodes');
     } else if (k == LogicalKeyboardKey.escape) {
       escape();
+      return KeyEventResult.handled;
     } else {
       return KeyEventResult.ignored;
     }
@@ -307,7 +331,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
   Widget build(BuildContext context) {
     final e = _episode;
     // On a computer a pause keeps the controls up; on a phone a tap decides.
-    final show = controls || (!Phone.of(context) && _started && !player.state.playing);
+    final show = controls || panel != null || (!Phone.of(context) && _started && !player.state.playing);
     return stage(
       video: _video,
       onKey: _key,
@@ -318,54 +342,27 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
       shown: show || _failed,
       onJump: (by) => _seek(_position + Duration(seconds: by), quiet: true),
       layers: [
-        if (app.prefs.on(Flag.skipButton) && !mini && _nextIn == null)
+        if (app.prefs.on(Flag.skipButton) && panel == null && _nextIn == null)
           if (_intro case final i?)
             PositionedDirectional(
-                end: 30, bottom: Phone.of(context) ? 96 : 170, child: Btn('تخطي المقدمة', () => _seek(i.$2), icon: Icons.fast_forward_rounded)),
+                end: 32, bottom: _above(show), child: Btn('تخطي المقدمة', () => _seek(i.$2), icon: Icons.fast_forward_rounded)),
         if (!_started && !_failed) const IgnorePointer(child: Center(child: Loading(width: 80))),
-        if (show && mini) ExcludeFocus(child: miniBar()),
-        if ((show || _failed) && !mini)
+        if (show || _failed)
           ExcludeFocus(
-            child: VodChrome(
-              title: _title.name,
-              subtitle: e == null ? '' : 'الموسم ${e.season}، الحلقة ${e.number}',
-              playing: player.state.playing,
-              waiting: !_started || _failed,
-              position: _position,
-              duration: _duration,
-              onPlay: () => unawaited(player.playOrPause()),
-              onSeek: _seek,
+            child: PlayerChrome(
+              name: PlayingName(
+                  name: _title.name,
+                  logo: _details?.logo ?? '',
+                  under: e == null ? '' : 'الموسم ${e.season}، الحلقة ${e.number}${e.title.isEmpty ? '' : '  |  ${e.title}'}'),
+              badge: badge,
               onBack: () => unawaited(Navigator.of(context).maybePop()),
-              onNext: _hasNext ? () => _playAt(_index + 1) : null,
-              top: [volumeControl()],
-              bottom: _tools(),
+              corner: corner(),
+              centre: !_started || _failed ? const [] : _centre(),
+              tools: _tools(),
+              bar: SeekBar(position: _position, duration: _duration, onSeek: _seek),
+              tabs: _tabs(),
+              panel: _panel(),
             ),
-          ),
-        if (side && !mini)
-          SideList(
-            title: 'الحلقات',
-            count: widget.episodes.length,
-            now: _index,
-            onPick: (i) {
-              setState(() => side = false);
-              _playAt(i);
-            },
-            onClose: () => setState(() => side = false),
-            row: (i) {
-              final x = widget.episodes[i];
-              return Row(children: [
-                Expanded(
-                  child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('م${x.season} ح${x.number}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                        if (x.title.isNotEmpty) Text(x.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      ]),
-                ),
-                if (app.episodeSeen(_title, x)) const SeenMark(size: 24),
-              ]);
-            },
           ),
         if (_failed)
           failure('ما كدرنا نشغله هسه', () {
@@ -374,8 +371,8 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
           }),
         if (_nextIn case final n?)
           PositionedDirectional(
-            end: 30,
-            bottom: Phone.of(context) ? 80 : 170,
+            end: 32,
+            bottom: _above(show),
             child: Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(color: const Color(0xF217171A), borderRadius: BorderRadius.circular(16)),
@@ -397,24 +394,63 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     );
   }
 
-  List<Widget> _tools() {
-    final versions = _episode == null ? widget.state.versions(_title) : const <Title>[];
+  /// Room for something that stands over the bar, or low when the bar is away.
+  double _above(bool shown) => Phone.of(context) ? (shown ? 150 : 40) : (shown ? 250 : 60);
+
+  List<Widget> _centre() {
+    final phone = Phone.of(context);
+    void jump(int by) => _seek(_position + Duration(seconds: by));
     return [
-      if (versions.length > 1)
-        menu<Title>(
-            Icons.high_quality_rounded,
-            'النسخة',
-            () => [
-                  for (final v in versions)
-                    CheckedPopupMenuItem(
-                        value: v,
-                        checked: v.id == _title.id,
-                        child: Text(v.rawName, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                ], (v) {
-          _title = v;
-          _retries = 0;
-          unawaited(_open(_position));
-        }),
+      BarIcon.soft(Icons.replay_10_rounded, '10 ثواني لورا', () => jump(-10), size: phone ? 50 : 58),
+      playButton(phone ? 62 : 72),
+      BarIcon.soft(Icons.forward_10_rounded, '10 ثواني لقدام', () => jump(10), size: phone ? 50 : 58),
+    ];
+  }
+
+  List<Title> get _versions => _episode == null ? app.versions(_title) : const [];
+
+  List<PlayerTab> _tabs() {
+    PlayerTab tab(String label, String name) => PlayerTab(label, () => togglePanel(name), on: panel == name);
+    return [
+      tab('معلومات', 'info'),
+      if (widget.episodes.length > 1) tab('الحلقات', 'episodes'),
+      if (_hasNext) PlayerTab('الحلقة التالية', () => _playAt(_index + 1), icon: Icons.skip_next_rounded),
+      if (_people.isNotEmpty) tab('الممثلين', 'people'),
+      if (_similar.isNotEmpty) tab('مشابه', 'similar'),
+      if (_versions.length > 1) tab('النسخة', 'versions'),
+    ];
+  }
+
+  Widget? _panel() => switch (panel) {
+        'info' => InfoPanel(title: _title, details: _details, episode: _episode),
+        'episodes' => EpisodesPanel(
+            title: _title,
+            episodes: widget.episodes,
+            now: _index,
+            picture: _details?.backdrop ?? '',
+            onPick: (i) {
+              panel = null;
+              _playAt(i);
+            }),
+        // These leave the film, which keeps its place, so that only one stream is ever open.
+        'people' => PeoplePanel(people: _people, onPick: (p) => openPersonInstead(context, p)),
+        'similar' => SimilarPanel(titles: _similar, onPick: (t) => openTitleInstead(context, t)),
+        'versions' => ChoicePanel(
+            options: [for (final v in _versions) v.rawName],
+            now: _versions.indexWhere((v) => v.id == _title.id),
+            onPick: (i) {
+              _title = _versions[i];
+              _retries = 0;
+              panel = null;
+              unawaited(_open(_position));
+              wake();
+            }),
+        _ => null,
+      };
+
+  List<Widget> _tools() {
+    return [
+      ...trackTools(alwaysSubtitles: true),
       menu<double>(
           Icons.speed_rounded,
           'السرعة',
@@ -426,9 +462,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
         setState(() => _speed = v);
         unawaited(player.setRate(v));
       }),
-      ...trackButtons(alwaysSubtitles: true),
-      if (widget.episodes.length > 1)
-        BarIcon(Icons.format_list_bulleted_rounded, 'الحلقات', () => setState(() => side = !side)),
+      sizeTool(),
     ];
   }
 }

@@ -1,12 +1,28 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../data/store.dart';
 import '../state/updates.dart';
+
+/// Esc on an opened page: ends full screen first, then goes back.
+class EscapeOut extends StatelessWidget {
+  const EscapeOut({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Focus(
+        autofocus: true,
+        onKeyEvent: (_, e) {
+          if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.escape) return KeyEventResult.ignored;
+          unawaited(AppWindow.full.value ? AppWindow.setFull(false) : Navigator.of(context).maybePop());
+          return KeyEventResult.handled;
+        },
+        child: child,
+      );
+}
 
 /// The window's size state, shared by the whole app and the players.
 abstract final class AppWindow {

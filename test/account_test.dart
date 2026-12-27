@@ -216,6 +216,47 @@ void main() {
     expect((server.subscriptions.length, a.cloud.isSaved(login), a.cloud.shouldAsk(login)), (0, false, false));
   });
 
+  /// A source that takes one password and refuses the rest.
+  XtreamClient source(XtreamLogin l) => XtreamClient(l,
+      client: MockClient((r) async => r.url.queryParameters['action'] == null && l.password != 'wrong'
+          ? http.Response(jsonEncode({'user_info': {'auth': 1, 'status': 'Active'}}), 200)
+          : http.Response(jsonEncode({'user_info': {'auth': 0}}), 200)));
+
+  test('changing a subscription keeps the marks and the copy in the account', () async {
+    final server = _Server();
+    final a = _device(server)..connect = source;
+    addTearDown(() => a.client?.close());
+    final first = a.client!.login;
+    a.toggleMyList(_film);
+    a.saveProgress(_stop(600));
+    a.store.saveTitles(a.source, TitleKind.movie, const [Category('1', 'x')], const [_film]);
+    await a.cloud.enter('a@test.invalid', '123456');
+    await a.cloud.saveSubscription(first);
+
+    await expectLater(a.editLogin(first, 'sample.invalid', 'a', 'wrong'), throwsA(isA<XtreamException>()));
+    expect((a.client!.login.password, a.inMyList(_film)), ('b', true), reason: 'a wrong one changes nothing');
+
+    await a.editLogin(first, 'sample.invalid', 'a2', 'c');
+    final second = a.client!.login;
+    await a.cloud.replaceSubscription(first, second, keep: true);
+    expect((second.username, a.inMyList(_film), a.others.length), ('a2', true, 0));
+    expect(a.store.progress(a.source).single.itemId, 'e|7', reason: 'the same provider, so its numbers hold');
+    expect(server.subscriptions.keys, [second.sourceKey]);
+
+    await a.editLogin(second, 'other.invalid', 'a2', 'c');
+    expect(a.inMyList(_film), isTrue);
+    final p = a.store.progress(a.source).single;
+    expect((p.itemId, p.position, p.titleKey), ('moved:e|7', 600, _show.key));
+    const same = Episode(id: '99', season: 1, number: 7, title: ''), stranger = Episode(id: 'e|7', season: 3, number: 1, title: '');
+    expect((a.placeFor(_show, same)?.position, a.placeFor(_show, stranger)?.position), (600, null));
+    a.saveProgress(Progress(
+        kind: TitleKind.series, itemId: '99', titleKey: _show.key, titleId: 's9', season: 1, episode: 7,
+        position: 700, duration: 3000, done: false, at: DateTime.now().microsecondsSinceEpoch));
+    expect(a.store.progress(a.source).single.itemId, '99', reason: 'the carried place has done its work');
+    await a.cloud.sync();
+    expect(a.cloud.problem, isNull);
+  });
+
   test('deleting the account empties the server and leaves the device as it was', () async {
     final server = _Server();
     final a = _device(server);

@@ -12,6 +12,7 @@ import 'logo.dart';
 import 'open.dart';
 import 'phone.dart';
 import 'side_list.dart';
+import 'vod_chrome.dart' show clockOf;
 import 'widgets.dart';
 
 class LivePage extends StatefulWidget {
@@ -168,7 +169,6 @@ class _LivePageState extends State<LivePage> {
       );
 }
 
-String clockOf(DateTime t) => '${t.hour}:${'${t.minute}'.padLeft(2, '0')}';
 
 class _ChannelRow extends StatelessWidget {
   const _ChannelRow(

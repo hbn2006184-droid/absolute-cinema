@@ -28,7 +28,7 @@ Future<void> main(List<String> args) async {
   final store = Store.open(p.join(dir.path, 'library.sqlite'));
   if (Platform.isWindows) {
     await windowManager.ensureInitialized();
-    const options = WindowOptions(size: Size(1440, 880), minimumSize: Size(420, 240), center: true, title: appName, backgroundColor: C.bg);
+    const options = WindowOptions(size: Size(1440, 880), minimumSize: Size(640, 480), center: true, title: appName, backgroundColor: C.bg);
     AppWindow.watchKeys();
     await windowManager.waitUntilReadyToShow(options, () async {
       await AppWindow.restore(store);

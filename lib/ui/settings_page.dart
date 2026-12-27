@@ -469,7 +469,10 @@ class _SettingsPageState extends State<SettingsPage> {
     return [
       _Group('الاشتراك الحالي', [
         _Row(login?.server.host ?? '', 'اسم المستخدم: ${login?.username ?? ''}',
-            _do('حذف', () => unawaited(_forget(s)), danger: true)),
+            Wrap(spacing: 10, runSpacing: 8, children: [
+              if (login != null) _edit(login),
+              _do('حذف', () => unawaited(_forget(s)), danger: true),
+            ])),
         if (a == null)
           _Row('معلومات الاشتراك', '', _do('جيبها', () => unawaited(s.checkAccount())))
         else ...[
@@ -513,12 +516,20 @@ class _SettingsPageState extends State<SettingsPage> {
       ]),
       _Group('اشتراكات ثانية', [
         for (final l in s.others)
-          _Row(l.server.host, 'اسم المستخدم: ${l.username}', _do('استعمله', () => unawaited(s.switchTo(l)))),
+          _Row(
+              l.server.host,
+              'اسم المستخدم: ${l.username}',
+              Wrap(spacing: 10, runSpacing: 8, children: [
+                _edit(l),
+                _do('استعمله', () => unawaited(s.switchTo(l))),
+              ])),
         _Row('إضافة اشتراك', '',
             _open('إضافة اشتراك', () => unawaited(push(context, const LoginPage(another: true))))),
       ]),
     ];
   }
+
+  Widget _edit(XtreamLogin l) => _do('تعديل', () => unawaited(push(context, LoginPage(edit: l))));
 
   static String expiryNote(int days) => switch (days) {
         <= 0 => 'انتهى',

@@ -227,6 +227,21 @@ class Account {
     app.changed();
   }
 
+  /// The viewer changed the details of [old]; the copy in the account follows, when there is or should be one.
+  Future<void> replaceSubscription(XtreamLogin old, XtreamLogin next, {required bool keep}) async {
+    if (keep) {
+      await saveSubscription(next);
+      if (old.sourceKey != next.sourceKey && isSaved(old)) {
+        await _as((s) => _client.removeSubscription(s, old.sourceKey));
+        saved = {...?saved}..remove(old.sourceKey);
+        app.changed();
+      }
+    } else {
+      if (old.sourceKey != next.sourceKey && isSaved(old)) await keepHere(old);
+      await keepHere(next);
+    }
+  }
+
   /// Keeps it on this device only, and takes it out of the account if it was there.
   Future<void> keepHere(XtreamLogin l) async {
     if (isSaved(l)) await _as((s) => _client.removeSubscription(s, l.sourceKey));

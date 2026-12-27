@@ -2,44 +2,167 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../core/theme.dart';
+import 'motion.dart';
 import 'phone.dart';
 import 'player_host.dart';
-import 'widgets.dart' show Btn;
 
 String clock(Duration d) {
   String two(int n) => '$n'.padLeft(2, '0');
-  final rest = '${two(d.inSeconds % 60)}';
+  final rest = two(d.inSeconds % 60);
   return d.inHours > 0 ? '${d.inHours}:${two(d.inMinutes % 60)}:$rest' : '${d.inMinutes}:$rest';
 }
 
-/// The movie controls. Holds no player, so it can be drawn on its own.
-class VodChrome extends StatefulWidget {
-  const VodChrome(
-      {super.key,
-      required this.title,
-      this.subtitle = '',
-      required this.playing,
-      required this.position,
-      required this.duration,
-      required this.onPlay,
-      required this.onSeek,
-      required this.onBack,
-      this.onNext,
-      required this.top,
-      required this.bottom,
-      this.waiting = false});
-  final String title, subtitle;
-  final bool playing, waiting;
-  final Duration position, duration;
-  final VoidCallback onPlay, onBack;
-  final VoidCallback? onNext;
-  final void Function(Duration) onSeek;
-  final List<Widget> top, bottom;
-  @override
-  State<VodChrome> createState() => _VodChromeState();
+/// One of the words under the bar.
+class PlayerTab {
+  const PlayerTab(this.label, this.onTap, {this.icon, this.on = false});
+  final String label;
+  final VoidCallback onTap;
+  final IconData? icon;
+
+  /// Whether its panel is open.
+  final bool on;
 }
 
-class _VodChromeState extends State<VodChrome> {
+/// Everything around the picture, for films, episodes and channels. Holds no player, so it can be drawn on its own.
+class PlayerChrome extends StatelessWidget {
+  const PlayerChrome(
+      {super.key,
+      required this.name,
+      required this.onBack,
+      required this.bar,
+      this.badge = '',
+      this.corner = const [],
+      this.centre = const [],
+      this.tools = const [],
+      this.tabs = const [],
+      this.panel});
+
+  /// What is playing: its logo or its name, above the bar.
+  final Widget name;
+  final VoidCallback onBack;
+  final Widget? bar;
+
+  /// The picture's size and frames, such as "1080p · 25".
+  final String badge;
+  final List<Widget> corner, centre, tools;
+  final List<PlayerTab> tabs;
+
+  /// Opens under the words and pushes the rest up.
+  final Widget? panel;
+
+  @override
+  Widget build(BuildContext context) {
+    final phone = Phone.of(context);
+    // The camera cut-out sits at one side when a phone lies down.
+    final cut = MediaQuery.paddingOf(context);
+    final side = phone ? 18.0 : 32.0;
+    final sides = EdgeInsets.only(left: side + cut.left, right: side + cut.right);
+    final roomy = MediaQuery.sizeOf(context).height > 860;
+    return Stack(fit: StackFit.expand, children: [
+      Align(
+        alignment: Alignment.topCenter,
+        child: Container(
+          decoration: topShade,
+          padding: sides + EdgeInsets.only(top: phone ? 10 : 20, bottom: phone ? 24 : 48),
+          child: Row(children: [
+            BarIcon(Icons.arrow_back, 'رجوع', onBack, size: phone ? 42 : 48),
+            if (badge.isNotEmpty) ...[
+              const SizedBox(width: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(color: C.glass, borderRadius: BorderRadius.circular(20)),
+                child: Text(badge,
+                    textDirection: TextDirection.ltr,
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              ),
+            ],
+            const Spacer(),
+            ...corner,
+          ]),
+        ),
+      ),
+      if (centre.isNotEmpty && (panel == null || (roomy && !phone)))
+        Center(
+          // Playback runs left to right in every language, so these don't mirror.
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              for (final (i, c) in centre.indexed) ...[if (i > 0) SizedBox(width: phone ? 40 : 34), c],
+            ]),
+          ),
+        ),
+      Align(
+        alignment: Alignment.bottomCenter,
+        child: Container(
+          decoration: bottomShade,
+          padding: EdgeInsets.only(top: phone ? 24 : 70, bottom: phone ? 4 + cut.bottom * .6 : 16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (!phone || panel == null)
+              Padding(
+                padding: sides,
+                child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  Expanded(child: name),
+                  SizedBox(width: phone ? 12 : 24),
+                  for (final (i, t) in tools.indexed) ...[if (i > 0) SizedBox(width: phone ? 2 : 8), t],
+                ]),
+              ),
+            if (bar != null) Padding(padding: sides, child: bar)
+            else SizedBox(height: phone ? 8 : 14),
+            Padding(
+              padding: sides,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(children: [for (final t in tabs) _word(context, t, phone)]),
+              ),
+            ),
+            AnimatedSize(
+              duration: motion(context, 180) + const Duration(milliseconds: 1),
+              curve: Curves.easeOut,
+              alignment: Alignment.topCenter,
+              child: panel == null
+                  ? const SizedBox(width: double.infinity)
+                  : SizedBox(height: phone ? 176 : 236, child: Padding(padding: const EdgeInsets.only(top: 8), child: panel)),
+            ),
+          ]),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _word(BuildContext context, PlayerTab t, bool phone) => Padding(
+        padding: const EdgeInsetsDirectional.only(end: 6),
+        child: Semantics(
+          selected: t.on,
+          child: TextButton(
+            onPressed: t.onTap,
+            style: TextButton.styleFrom(
+              backgroundColor: t.on ? const Color(0x33FFFFFF) : Colors.transparent,
+              foregroundColor: Colors.white,
+              minimumSize: Size(48, phone ? 38 : 44),
+              padding: EdgeInsets.symmetric(horizontal: phone ? 12 : 16),
+              shape: const StadiumBorder(),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (t.icon != null) ...[Icon(t.icon, size: 22), const SizedBox(width: 6)],
+              Text(t.label,
+                  style: TextStyle(fontFamily: 'Alexandria', fontSize: phone ? 14 : 16, fontWeight: FontWeight.w600)),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// The film's own bar, with the time passed and the time left at its ends.
+class SeekBar extends StatefulWidget {
+  const SeekBar({super.key, required this.position, required this.duration, required this.onSeek});
+  final Duration position, duration;
+  final void Function(Duration) onSeek;
+  @override
+  State<SeekBar> createState() => _SeekBarState();
+}
+
+class _SeekBarState extends State<SeekBar> {
   double? _drag;
 
   void _dropped(double v) {
@@ -55,105 +178,62 @@ class _VodChromeState extends State<VodChrome> {
     final total = widget.duration.inMilliseconds.toDouble();
     final at = (_drag ?? widget.position.inMilliseconds.toDouble()).clamp(0.0, total <= 0 ? 0.0 : total);
     final shown = Duration(milliseconds: at.round());
-    void jump(int s) => widget.onSeek(widget.position + Duration(seconds: s));
-    final phone = Phone.of(context);
-    // The camera cut-out sits at one side when a phone lies down.
-    final cut = MediaQuery.paddingOf(context);
-    final time = TextStyle(fontWeight: FontWeight.w600, fontSize: phone ? 13 : null);
-    return Stack(fit: StackFit.expand, children: [
-      Positioned(
-        top: 0,
-        left: 0,
-        right: 0,
-        child: Container(
-          decoration: topShade,
-          padding: phone
-              ? EdgeInsets.fromLTRB(16 + cut.left, 10, 16 + cut.right, 24)
-              : const EdgeInsets.fromLTRB(20, 16, 20, 40),
-          child: Row(children: [
-            BarIcon(Icons.arrow_back, 'رجوع', widget.onBack, size: phone ? 42 : 48),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(widget.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: phone ? 17 : 22, fontWeight: FontWeight.w700)),
-                if (widget.subtitle.isNotEmpty)
-                  Text(widget.subtitle,
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: phone ? 12 : 14)),
-              ]),
+    final time = TextStyle(fontWeight: FontWeight.w600, fontSize: Phone.of(context) ? 13 : 15);
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Row(children: [
+        ConstrainedBox(constraints: const BoxConstraints(minWidth: 56), child: Text(clock(shown), style: time)),
+        Expanded(
+          child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+                trackHeight: 4,
+                inactiveTrackColor: const Color(0x4DFFFFFF),
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 18)),
+            child: Slider(
+              semanticFormatterCallback: (v) => clock(Duration(milliseconds: v.round())),
+              max: total <= 0 ? 1 : total,
+              value: at,
+              onChanged: total <= 0 ? null : (v) => setState(() => _drag = v),
+              onChangeEnd: _dropped,
             ),
-            if (!phone) ...widget.top,
-            if (phone) ...[
-              for (final (i, b) in widget.bottom.indexed) ...[if (i > 0) const SizedBox(width: 6), b],
-            ],
-          ]),
-        ),
-      ),
-      if (!widget.waiting)
-        Center(
-          // Playback runs left to right in every language, so these don't mirror.
-          child: Directionality(
-            textDirection: TextDirection.ltr,
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              BarIcon(Icons.replay_10_rounded, '10 ثواني لورا', () => jump(-10), size: phone ? 50 : 62),
-              SizedBox(width: phone ? 44 : 30),
-              BarIcon(widget.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                  widget.playing ? 'إيقاف' : 'تشغيل', widget.onPlay,
-                  size: phone ? 66 : 86, filled: true),
-              SizedBox(width: phone ? 44 : 30),
-              BarIcon(Icons.forward_10_rounded, '10 ثواني لقدام', () => jump(10), size: phone ? 50 : 62),
-            ]),
           ),
         ),
-      Align(
-        alignment: Alignment.bottomCenter,
-        child: Container(
-          decoration: bottomShade,
-          padding: phone
-              ? EdgeInsets.fromLTRB(16 + cut.left, 24, 16 + cut.right, 6 + cut.bottom * .6)
-              : const EdgeInsets.fromLTRB(24, 50, 24, 20),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Directionality(
-              textDirection: TextDirection.ltr,
-              child: Row(children: [
-                SizedBox(width: 74, child: Text(clock(shown), style: time)),
-                Expanded(
-                  child: SliderTheme(
-                    data: SliderTheme.of(context).copyWith(trackHeight: 5, inactiveTrackColor: const Color(0x55FFFFFF)),
-                    child: Slider(
-                      semanticFormatterCallback: (v) => clock(Duration(milliseconds: v.round())),
-                      max: total <= 0 ? 1 : total,
-                      value: at,
-                      onChanged: total <= 0 ? null : (v) => setState(() => _drag = v),
-                      onChangeEnd: _dropped,
-                    ),
-                  ),
-                ),
-                SizedBox(
-                    width: 82, child: Text('-${clock(widget.duration - shown)}', textAlign: TextAlign.end, style: time)),
-              ]),
-            ),
-            if (!phone) const SizedBox(height: 8),
-            if (phone && widget.onNext != null)
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: TextButton.icon(
-                    onPressed: widget.onNext,
-                    icon: const Icon(Icons.skip_next_rounded, color: Colors.white),
-                    label: const Text('الحلقة التالية', style: TextStyle(color: Colors.white))),
-              ),
-            if (!phone)
-              Row(children: [
-              if (widget.onNext != null)
-                Btn('الحلقة التالية', widget.onNext, icon: Icons.skip_next_rounded, height: 48),
-              Expanded(
-                  child: Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 8, children: widget.bottom)),
-            ]),
-          ]),
-        ),
-      ),
-    ]);
+        ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 64),
+            child: Text('-${clock(widget.duration - shown)}', textAlign: TextAlign.end, style: time)),
+      ]),
+    );
   }
 }
+
+/// How far the programme on a channel has come.
+class ProgrammeBar extends StatelessWidget {
+  const ProgrammeBar({super.key, required this.start, required this.end, required this.done});
+  final DateTime start, end;
+  final double done;
+  @override
+  Widget build(BuildContext context) {
+    final time = TextStyle(fontWeight: FontWeight.w600, fontSize: Phone.of(context) ? 13 : 15);
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(children: [
+          Text(clockOf(start), style: time),
+          const SizedBox(width: 16),
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(2),
+              child: LinearProgressIndicator(value: done, minHeight: 4, backgroundColor: const Color(0x4DFFFFFF)),
+            ),
+          ),
+          const SizedBox(width: 16),
+          Text(clockOf(end), style: time),
+        ]),
+      ),
+    );
+  }
+}
+
+String clockOf(DateTime t) => '${t.hour}:${'${t.minute}'.padLeft(2, '0')}';

@@ -289,6 +289,41 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// How a subscription is reached. Tests put their own source here.
+  @visibleForTesting
+  XtreamClient Function(XtreamLogin) connect = XtreamClient.new;
+
+  /// Changes the details of a subscription. The new ones are tried first; when they fail nothing changes.
+  Future<void> editLogin(XtreamLogin old, String server, String username, String password) async {
+    final login = parseLogin(server, username, password);
+    if (login.username.isEmpty || login.password.isEmpty) throw const XtreamException(XtreamProblem.badLogin);
+    final next = connect(login);
+    final current = client?.login.sourceKey == old.sourceKey;
+    final AccountInfo info;
+    try {
+      info = await next.signIn();
+      if (current) await _secure.write(key: _loginKey, value: jsonEncode(login.toJson()));
+    } catch (_) {
+      next.close();
+      rethrow;
+    }
+    if (login.sourceKey != old.sourceKey) {
+      store.carryOver(old.sourceKey, login.sourceKey, same: login.server.host == old.server.host);
+    }
+    others = [
+      for (final l in others)
+        if (l.sourceKey == old.sourceKey) login else if (l.sourceKey != login.sourceKey) l,
+    ];
+    await _saveOthers();
+    if (current) {
+      await _use(next);
+      account = info;
+    } else {
+      next.close();
+    }
+    notifyListeners();
+  }
+
   Future<void> signIn(String server, String username, String password) async {
     final login = parseLogin(server, username, password);
     if (login.username.isEmpty || login.password.isEmpty) throw const XtreamException(XtreamProblem.badLogin);
@@ -749,8 +784,9 @@ class AppState extends ChangeNotifier {
         .progress(source)
         .where((p) =>
             p.kind == t.kind &&
-            (p.itemId == (e?.id ?? t.id) ||
-                (share && p.titleKey == t.key && p.season == (e?.season ?? 0) && p.episode == (e?.number ?? 0))))
+            // The number alone is not enough: another provider gives it to another film.
+            ((p.itemId == (e?.id ?? t.id) && p.titleKey == t.key) ||
+                ((share || p.itemId.startsWith('moved:')) && p.titleKey == t.key && p.season == (e?.season ?? 0) && p.episode == (e?.number ?? 0))))
         .firstOrNull;
   }
 

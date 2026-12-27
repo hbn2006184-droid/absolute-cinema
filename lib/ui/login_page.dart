@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/theme.dart';
+import '../data/models.dart' show XtreamLogin;
 import '../data/xtream_client.dart';
 import '../state/app_state.dart';
 import '../data/account_client.dart';
@@ -17,8 +18,13 @@ import 'widgets.dart';
 
 /// Adds a subscription: the first one, or one more from the settings.
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key, this.another = false});
+  const LoginPage({super.key, bool another = false, this.edit}) : another = another || edit != null;
+
+  /// Whether it opened from the settings, over the app.
   final bool another;
+
+  /// The subscription whose details are being changed; a new one is added when null.
+  final XtreamLogin? edit;
   @override
   State<LoginPage> createState() => _LoginPageState();
 }
@@ -28,6 +34,17 @@ class _LoginPageState extends State<LoginPage> {
   bool _busy = false, _hidden = true, _keep = true;
   String? _error;
   XtreamProblem? _problem;
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.edit;
+    if (e == null) return;
+    _server.text = '${e.server}';
+    _user.text = e.username;
+    _pass.text = e.password;
+    _keep = AppScope.read(context).cloud.isSaved(e);
+  }
 
   @override
   void dispose() {
@@ -73,6 +90,22 @@ class _LoginPageState extends State<LoginPage> {
     XtreamProblem? problem;
     try {
       final s = AppScope.read(context);
+      final old = widget.edit;
+      if (old != null) {
+        await s.editLogin(old, _server.text, _user.text, _pass.text);
+        if (s.cloud.signedIn) {
+          try {
+            await s.cloud.replaceSubscription(old, parseLogin(_server.text, _user.text, _pass.text), keep: _keep);
+          } on AccountException {
+            // As below: it works here either way.
+          }
+        }
+        if (mounted) {
+          say(context, 'تعدّل الاشتراك');
+          Navigator.of(context).popUntil((r) => r.isFirst);
+        }
+        return;
+      }
       await s.signIn(_server.text, _user.text, _pass.text);
       if (s.cloud.signedIn && s.client != null) {
         try {
@@ -88,6 +121,7 @@ class _LoginPageState extends State<LoginPage> {
         XtreamProblem.badLogin => 'اسم المستخدم أو كلمة السر غلط، تأكد منهم وجرب مرة ثانية',
         _ => e.problem.message,
       };
+      if (widget.edit != null) error = '$error. اشتراكك القديم باقي مثل ما هو';
     } catch (_) {
       error = 'ما كدرنا نحفظ الاشتراك على هذا الجهاز';
     }
@@ -159,11 +193,15 @@ class _LoginPageState extends State<LoginPage> {
                     textDirection: TextDirection.ltr,
                     style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 28),
-                Text(widget.another ? 'ضيف اشتراك ثاني' : 'ضيف اشتراكك',
+                Text(widget.edit != null ? 'تعديل الاشتراك' : widget.another ? 'ضيف اشتراك ثاني' : 'ضيف اشتراكك',
                     textAlign: TextAlign.center, style: TextStyle(fontSize: Phone.of(context) ? 26 : 32, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 8),
-                const Text('اكتب معلومات Xtream اللي وصلتك من صاحب الاشتراك',
-                    textAlign: TextAlign.center, style: TextStyle(color: C.muted, fontSize: 16)),
+                Text(
+                    widget.edit != null
+                        ? 'غيّر اللي تريده، وقائمتك ومشاهداتك تبقى'
+                        : 'اكتب معلومات Xtream اللي وصلتك من صاحب الاشتراك',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: C.muted, fontSize: 16)),
                 const SizedBox(height: 30),
                 _field('رابط السيرفر', _server,
                     hint: 'http://example.com:8080',
@@ -187,7 +225,7 @@ class _LoginPageState extends State<LoginPage> {
                         child: Text(_error!, style: const TextStyle(color: C.redText, height: 1.7))),
                   ),
                 const SizedBox(height: 24),
-                Btn(_busy ? 'دنتأكد من الاشتراك' : 'إضافة الاشتراك', _busy ? null : () => unawaited(_submit()),
+                Btn(_busy ? 'دنتأكد من الاشتراك' : widget.edit != null ? 'احفظ التعديل' : 'إضافة الاشتراك', _busy ? null : () => unawaited(_submit()),
                     height: 56, wide: true),
                 const SizedBox(height: 16),
                 if (cloud.signedIn)

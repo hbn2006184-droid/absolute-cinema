@@ -16,6 +16,7 @@ import 'package:absolute_cinema/ui/live_page.dart';
 import 'package:absolute_cinema/ui/phone.dart';
 import 'package:absolute_cinema/ui/pick_dialog.dart';
 import 'package:absolute_cinema/ui/player_host.dart';
+import 'package:absolute_cinema/ui/player_panels.dart';
 import 'package:absolute_cinema/ui/login_page.dart';
 import 'package:absolute_cinema/ui/logo.dart';
 import 'package:absolute_cinema/ui/person_page.dart';
@@ -279,7 +280,16 @@ void main() {
   testWidgets('movie page', (t) => shoot(t, 'movie', TitlePage(title: sample().movies.titles.first), height: 1300));
   testWidgets('series page', (t) => shoot(t, 'series', TitlePage(title: sample().series.titles[1]), height: 1500));
   testWidgets('pick for me', (t) => shoot(t, 'pick', const Scaffold(body: Dialog(backgroundColor: C.panel, child: PickForMe()))));
-  testWidgets('player', (t) => shoot(t, 'player', _player));
+  testWidgets('player', (t) => shoot(t, 'player', _film()));
+  for (final p in ['info', 'people', 'similar']) {
+    testWidgets('player, $p', (t) => shoot(t, 'player_$p', _film(p)));
+  }
+  testWidgets('player, small window', (t) => shoot(t, 'player_small', _film('similar'), width: 700, height: 500));
+  testWidgets('player, series', (t) => shoot(t, 'player_series', _series()));
+  testWidgets('player, episodes', (t) => shoot(t, 'player_episodes', _series(true)));
+  testWidgets('player, channel', (t) => shoot(t, 'player_channel', _channel()));
+  testWidgets('player, guide', (t) => shoot(t, 'player_guide', _channel(true)));
+  testWidgets('changing a subscription', (t) => shoot(t, 'edit', LoginPage(edit: parseLogin('http://sample.invalid:8080', 'viewer', 'secret'))));
 
   for (final (name, page) in [('welcome', const WelcomePage()), ('profile', const ProfilePage()), ('ready', const ReadyPage())]) {
     testWidgets('first run, $name', (t) => shoot(t, 'first_$name', page));
@@ -313,21 +323,82 @@ void main() {
       ])));
   testWidgets('phone, first subscription', (t) => phone(t, 'login', const LoginPage()));
   testWidgets('phone, code', (t) => phone(t, 'code', const AccountPage(step: AccountStep.code, email: 'name@example.com')));
-  testWidgets('phone, player', (t) => phone(t, 'player', _playerWith(5), lying: true));
+  testWidgets('phone, player', (t) => phone(t, 'player', _series(), lying: true));
+  testWidgets('phone, player, episodes', (t) => phone(t, 'player_episodes', _series(true), lying: true));
 }
 
-final _player = _playerWith(7);
-Widget _playerWith(int icons) => Scaffold(
-        body: Stack(fit: StackFit.expand, children: [
-          CustomPaint(painter: _Scene('film')),
-          VodChrome(
-            title: 'حارس المنارة', subtitle: 'الموسم 1، الحلقة 4', playing: true,
-            position: const Duration(minutes: 42, seconds: 10), duration: const Duration(hours: 1, minutes: 48),
-            onPlay: () {}, onSeek: (_) {}, onBack: () {}, onNext: () {},
-            top: [VolumeControl(value: 70, onChanged: (_) {}, onMute: () {})],
-            bottom: [
-              for (final i in const [Icons.high_quality_rounded, Icons.speed_rounded, Icons.subtitles_rounded, Icons.graphic_eq_rounded, Icons.aspect_ratio_rounded, Icons.picture_in_picture_alt_rounded, Icons.fullscreen_rounded].take(icons))
-                BarIcon(i, '', () {}),
-            ],
-          ),
-        ]));
+/// The player as it stands over a film. [panel] is the one open under the bar.
+Widget _film([String? panel]) => Builder(builder: (context) {
+      final s = AppScope.of(context);
+      final t = s.movies.titles.first;
+      return FutureBuilder<Details>(
+          future: s.details(t),
+          builder: (_, d) => _over(
+                name: PlayingName(name: t.name),
+                bar: SeekBar(position: const Duration(minutes: 42, seconds: 10), duration: const Duration(hours: 1, minutes: 48), onSeek: (_) {}),
+                tabs: const {'info': 'معلومات', 'people': 'الممثلين', 'similar': 'مشابه', 'versions': 'النسخة'},
+                on: panel,
+                panel: switch (panel) {
+                  'info' => InfoPanel(title: t, details: d.data),
+                  'people' => PeoplePanel(people: d.data!.cast, onPick: (_) {}),
+                  'similar' => SimilarPanel(titles: s.movies.titles.take(16).toList(), onPick: (_) {}),
+                  _ => null,
+                },
+              ));
+    });
+
+Widget _series([bool open = false]) => Builder(builder: (context) {
+      final s = AppScope.of(context);
+      final t = s.series.titles[1];
+      return FutureBuilder<Details>(
+          future: s.details(t),
+          builder: (_, d) => _over(
+                name: PlayingName(name: t.name, under: 'الموسم 1، الحلقة 4  |  عنوان الحلقة'),
+                bar: SeekBar(position: const Duration(minutes: 12), duration: const Duration(minutes: 45), onSeek: (_) {}),
+                tabs: const {'info': 'معلومات', 'episodes': 'الحلقات', 'next': 'الحلقة التالية', 'people': 'الممثلين', 'similar': 'مشابه'},
+                on: open ? 'episodes' : null,
+                panel: open ? EpisodesPanel(title: t, episodes: d.data!.episodes, now: 3, picture: 'wide', onPick: (_) {}) : null,
+              ));
+    });
+
+Widget _channel([bool open = false]) => Builder(builder: (context) {
+      final g = AppScope.of(context).groups.first;
+      final now = DateTime(2026, 12, 27, 20, 40);
+      return _over(
+        live: true,
+        name: PlayingName(name: g.name, under: 'مباراة الليلة', mark: ChannelLogo(g, size: 60)),
+        bar: ProgrammeBar(start: DateTime(2026, 12, 27, 20), end: DateTime(2026, 12, 27, 22), done: .33),
+        tabs: const {'list': 'القنوات', 'guide': 'الجدول', 'quality': 'الجودة'},
+        on: open ? 'guide' : null,
+        panel: open
+            ? GuidePanel(now: now, guide: [
+                for (final (i, n) in ['مباراة الليلة', 'الاستوديو التحليلي', 'أهداف الأسبوع', 'نشرة الرياضة', 'وثائقي الملاعب', 'إعادة المباراة'].indexed)
+                  Programme(n, DateTime(2026, 12, 27, 20 + i), DateTime(2026, 12, 27, 21 + i)),
+              ])
+            : null,
+      );
+    });
+
+Widget _over({required Widget name, required Widget bar, required Map<String, String> tabs, String? on, Widget? panel, bool live = false}) => Builder(builder: (context) {
+      final phone = Phone.of(context);
+      final small = phone ? 50.0 : 58.0;
+      return Scaffold(
+          body: Stack(fit: StackFit.expand, children: [
+        CustomPaint(painter: _Scene('film')),
+        PlayerChrome(
+          name: name, bar: bar, panel: panel, badge: '1080p · 25', onBack: () {},
+          corner: phone ? const [] : [VolumeControl(value: 70, onChanged: (_) {}, onMute: () {}), const SizedBox(width: 10), BarIcon(Icons.fullscreen_rounded, '', () {})],
+          centre: [
+            BarIcon.soft(live ? Icons.skip_previous_rounded : Icons.replay_10_rounded, '', () {}, size: small),
+            BarIcon.soft(Icons.pause_rounded, '', () {}, size: phone ? 62 : 72),
+            BarIcon.soft(live ? Icons.skip_next_rounded : Icons.forward_10_rounded, '', () {}, size: small),
+          ],
+          tools: [
+            BarMenu<int>(icon: Icons.subtitles_outlined, tip: '', items: () => const [], onSelected: (_) {}, onOpened: () {}, onClosed: () {}),
+            if (live) BarIcon.plain(Icons.favorite_border, '', () {}) else BarMenu<int>(icon: Icons.speed_rounded, tip: '', items: () => const [], onSelected: (_) {}, onOpened: () {}, onClosed: () {}),
+            BarIcon.plain(Icons.aspect_ratio_rounded, '', () {}),
+          ],
+          tabs: [for (final e in tabs.entries) PlayerTab(e.value, () {}, on: e.key == on, icon: e.key == 'next' ? Icons.skip_next_rounded : null)],
+        ),
+      ]));
+    });

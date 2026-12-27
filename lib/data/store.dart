@@ -110,8 +110,50 @@ CREATE TABLE IF NOT EXISTS delays(source TEXT, grp TEXT, subs REAL, audio REAL, 
       ? _db.execute('INSERT OR REPLACE INTO my_list VALUES(?,?,?)', [source, key, _now])
       : _db.execute('DELETE FROM my_list WHERE source = ? AND grp = ?', [source, key]);
 
-  void saveProgress(String source, Progress p) => _db.execute('INSERT OR REPLACE INTO progress VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-      [source, p.kind.name, p.itemId, p.titleKey, p.titleId, p.season, p.episode, p.position, p.duration, p.done ? 1 : 0, p.at]);
+  void saveProgress(String source, Progress p) {
+    // The place carried over from another provider has done its work.
+    _db.execute("DELETE FROM progress WHERE source = ? AND grp = ? AND season = ? AND episode = ? AND item LIKE 'moved:%'",
+        [source, p.titleKey, p.season, p.episode]);
+    _db.execute('INSERT OR REPLACE INTO progress VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+        [source, p.kind.name, p.itemId, p.titleKey, p.titleId, p.season, p.episode, p.position, p.duration, p.done ? 1 : 0, p.at]);
+  }
+
+  /// Gives everything kept under one source to another, when the viewer changes the details of a subscription.
+  /// The old marks stay too: another device may still use the old details, and would lose them otherwise.
+  /// With [same] the provider is the same one, so its own numbers still hold.
+  void carryOver(String from, String to, {required bool same}) => _transaction(() {
+        void copy(String table, List<String> keys, List<String> rest, {String? newer, Map<String, String> as = const {}}) {
+          final all = [...keys, ...rest];
+          final update = newer == null
+              ? 'DO NOTHING'
+              : 'DO UPDATE SET ${rest.map((c) => '$c = excluded.$c').join(', ')} WHERE excluded.$newer > $table.$newer';
+          _db.execute(
+              'INSERT INTO $table(source, ${all.join(', ')}) SELECT ?, ${all.map((c) => as[c] ?? c).join(', ')} '
+              'FROM $table WHERE source = ? ON CONFLICT(source, ${keys.join(', ')}) $update',
+              [to, from]);
+        }
+
+        // Known by name, so they hold anywhere.
+        for (final t in const ['favorites', 'recents', 'my_list']) {
+          copy(t, ['grp'], ['at'], newer: 'at');
+        }
+        copy('seen', ['grp', 'season', 'episode'], ['at'], newer: 'at');
+        copy('matches', ['grp'], ['tmdb']);
+        copy('delays', ['grp'], ['subs', 'audio']);
+        copy('lb_applied', ['film', 'wanted'], []);
+        copy('watch_log', ['day', 'kind', 'genre'], ['secs']);
+        copy('progress', ['kind', 'item'], ['grp', 'title', 'season', 'episode', 'pos', 'dur', 'done', 'at'], newer: 'at',
+            // Another provider's numbers would point at the wrong film; the name still finds the right one.
+            as: same ? const {} : const {'item': "CASE WHEN item LIKE 'moved:%' THEN item ELSE 'moved:' || item END", 'title': "''"});
+        if (!same) return;
+        copy('preferred_quality', ['grp'], ['channel']);
+        copy('episode_counts', ['grp'], ['n', 'at'], newer: 'at');
+        for (final t in const ['health', 'categories', 'channels', 'titles']) {
+          _db.execute('DELETE FROM $t WHERE source = ?', [to]);
+          _db.execute('UPDATE $t SET source = ? WHERE source = ?', [to, from]);
+        }
+        _db.execute('INSERT OR REPLACE INTO settings SELECT replace(k, ?, ?), v FROM settings WHERE instr(k, ?) > 0', [from, to, from]);
+      });
 
   void clearProgress(String source, String key) =>
       _db.execute('DELETE FROM progress WHERE source = ? AND grp = ?', [source, key]);

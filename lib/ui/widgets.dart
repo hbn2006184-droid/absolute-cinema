@@ -665,8 +665,11 @@ class Ratings extends StatelessWidget {
 }
 
 class PersonCard extends StatelessWidget {
-  const PersonCard(this.person, {super.key});
+  const PersonCard(this.person, {super.key, this.onTap});
   final Person person;
+
+  /// Opens the person's page when null.
+  final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) {
     final phone = Phone.of(context);
@@ -681,7 +684,7 @@ class PersonCard extends StatelessWidget {
           label: '${person.name}، ${person.role}',
           radius: size / 2,
           scale: 1.07,
-          onTap: () => openPerson(context, person),
+          onTap: onTap ?? () => openPerson(context, person),
           glow: person.photo.isEmpty ? null : art,
           child: SizedBox.square(dimension: size, child: art),
         ),
