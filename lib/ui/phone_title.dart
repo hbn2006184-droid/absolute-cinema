@@ -143,7 +143,7 @@ class _PhoneTitleState extends State<PhoneTitle> {
     final watched = s.watchedOf(_t);
     if (p != null && (p.resumable || p.upNext)) {
       // The version on this page wins over the one it was started with.
-      return ('كمّل، ${timeLeft(p)}', _movie ? () => playMovie(context, _t) : () => unawaited(resume(context, _t, p)));
+      return (_movie ? 'كمّل، ${timeLeft(p)}' : 'كمّل م${p.season} ح${p.episode}', _movie ? () => playMovie(context, _t) : () => unawaited(resume(context, _t, p)));
     }
     if (_movie) return (watched.all ? 'شوفه مرة ثانية' : 'شوف هسه', () => playMovie(context, _t));
     final next = d.episodes.indexWhere((e) => !s.episodeSeen(_t, e));

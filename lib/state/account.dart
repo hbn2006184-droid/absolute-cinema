@@ -191,8 +191,10 @@ class Account {
 
   static String get _platform => Platform.isIOS ? 'ios' : 'windows';
   static String get _deviceName {
+    // Phones only call themselves "localhost".
+    if (Platform.isIOS) return 'iPhone';
     final n = Platform.localHostname.trim();
-    return n.isEmpty ? (Platform.isIOS ? 'iPhone' : 'حاسبة') : n;
+    return n.isEmpty ? 'حاسبة' : n;
   }
 
   Future<void> refresh() async {

@@ -300,8 +300,15 @@ class _HeroBannerState extends State<HeroBanner> {
                       ],
                       const SizedBox(height: 14),
                       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        Btn(going ? 'كمّل، ${timeLeft(p)}' : 'شوف هسه', () => unawaited(playTitle(context, t)),
-                            icon: Icons.play_arrow_rounded, height: 46),
+                        Btn(
+                            !going
+                                ? 'شوف هسه'
+                                : t.kind == TitleKind.movie
+                                    ? 'كمّل، ${timeLeft(p)}'
+                                    : 'كمّل م${p.season} ح${p.episode}',
+                            () => unawaited(playTitle(context, t)),
+                            icon: Icons.play_arrow_rounded,
+                            height: 46),
                         const SizedBox(width: 10),
                         RoundButton(s.inMyList(t) ? Icons.check_rounded : Icons.add_rounded,
                             s.inMyList(t) ? 'شيل من قائمتي' : 'أضف لقائمتي', () => s.toggleMyList(t),

@@ -1,9 +1,9 @@
-# Gives a built version to every installed copy. Runs when the version written in installer/live.txt changes.
+# Gives a built version to every installed copy. Runs when a version written in installer/live*.txt changes.
 name: Publish
 on:
   push:
     branches: [main]
-    paths: [installer/live.txt]
+    paths: [installer/live.txt, installer/live-ios.txt]
 permissions:
   contents: read
   id-token: write # GitHub vouches for this workflow to the update server.
@@ -12,20 +12,39 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Publish the installer of this version
+        with: { fetch-depth: 2 }
+      - name: Publish what changed
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          version=$(tr -d "[:space:]" < installer/live.txt)
-          grep -q "^version: $version+" pubspec.yaml || { echo "::error::live.txt does not match pubspec.yaml"; exit 1; }
-          gh release download "v$version" -p AbsoluteCinema-Setup.exe
-          sha=$(sha256sum AbsoluteCinema-Setup.exe | cut -d' ' -f1); size=$(stat -c %s AbsoluteCinema-Setup.exe)
+          base=https://xieiyjhwaojchxbamhgd.supabase.co
           pass=$(curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=absolute-cinema-release" | jq -r .value)
-          say() { jq -n --arg a "$1" --arg v "$version" --arg s "$sha" --argjson z "$size" --rawfile n installer/notes.txt '{action:$a,version:$v,sha256:$s,size:$z,notes:$n}' |
-            curl -sS --fail-with-body -H "Authorization: Bearer $pass" -H 'Content-Type: application/json' -d @- https://xieiyjhwaojchxbamhgd.supabase.co/functions/v1/release; }
-          url=$(say start | jq -r .url)
-          curl -sS --fail-with-body -X PUT -H 'Content-Type: application/octet-stream' -H 'cache-control: max-age=31536000' --data-binary @AbsoluteCinema-Setup.exe "$url" > /dev/null
-          say publish | jq -r '"::notice::Published \(.version), \(.size) bytes"'
-          curl -sSf -o back.exe "https://xieiyjhwaojchxbamhgd.supabase.co/storage/v1/object/public/app-updates/AbsoluteCinema-$version-${sha:0:12}.exe"
-          cmp back.exe AbsoluteCinema-Setup.exe
+          ask() { curl -sS --fail-with-body -H "Authorization: Bearer $pass" -H 'Content-Type: application/json' -d @- $base/functions/v1/release; }
+          put() { curl -sS --fail-with-body -X PUT -H "Content-Type: $1" -H "cache-control: max-age=$2" --data-binary @"$3" "$4" > /dev/null; }
+          publish() { # kind, file, release, version, build, oldest system
+            gh release download "$3" -p "$2" --clobber
+            sha=$(sha256sum "$2" | cut -d' ' -f1); size=$(stat -c %s "$2")
+            say() { jq -n --arg a "$1" --arg k "$kind" --arg v "$version" --arg b "$build" --arg m "$min" --arg s "$sha" --argjson z "$size" --rawfile n installer/notes.txt \
+              '{action:$a,kind:$k,version:$v,build:$b,min_os:$m,sha256:$s,size:$z,notes:$n}' | ask; }
+            kind=$1 version=$4 build=$5 min=$6
+            start=$(say start)
+            put application/octet-stream 31536000 "$2" "$(jq -r .url <<< "$start")"
+            say publish | jq -r '"::notice::Published \(.version), \(.size) bytes"'
+            curl -sSf -o back "$base/storage/v1/object/public/app-updates/$(jq -r .file <<< "$start")"; cmp back "$2"
+          }
+          changed() { git diff --name-only HEAD~1 | grep -qx "$1"; }
+          if changed installer/live.txt; then
+            v=$(tr -d '[:space:]' < installer/live.txt)
+            grep -q "^version: $v+" pubspec.yaml || { echo "::error::live.txt does not match pubspec.yaml"; exit 1; }
+            publish windows AbsoluteCinema-Setup.exe "v$v" "$v" 1 15.0
+          fi
+          if changed installer/live-ios.txt; then
+            put image/png 3600 ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png "$(echo '{"action":"icon"}' | ask | jq -r .url)"
+            # The number comes from the file itself, since AltStore compares the two.
+            gh release download ios -p AbsoluteCinema.ipa; unzip -qo AbsoluteCinema.ipa 'Payload/Runner.app/Info.plist'
+            python3 -c "import plistlib;p=plistlib.load(open('Payload/Runner.app/Info.plist','rb'));print(p['CFBundleShortVersionString'],p['CFBundleVersion'],p['MinimumOSVersion'])" > about
+            read -r v b m < about
+            [ "$v" = "$(tr -d '[:space:]' < installer/live-ios.txt)" ] || { echo "::error::The built iPhone app is $v"; exit 1; }
+            publish ios AbsoluteCinema.ipa ios "$v" "$b" "$m"
+          fi
