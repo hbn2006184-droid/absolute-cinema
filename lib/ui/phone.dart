@@ -17,7 +17,10 @@ double padOf(BuildContext context) => Phone.of(context) ? 18 : 48;
 double topOf(BuildContext context) => MediaQuery.paddingOf(context).top;
 
 /// Height of the tabs at the bottom of a phone, with the room under them.
-double tabsOf(BuildContext context) => Phone.of(context) ? 58 + MediaQuery.paddingOf(context).bottom : 0;
+double tabsOf(BuildContext context) => Phone.of(context) ? barOf(context) + 70 : 0;
+
+/// Where the floating tabs stand above the edge of the screen.
+double barOf(BuildContext context) => (MediaQuery.paddingOf(context).bottom - 12).clamp(12.0, 60.0);
 
 TextStyle headingOf(BuildContext context) =>
     TextStyle(fontSize: Phone.of(context) ? 18 : 23, fontWeight: FontWeight.w700);

@@ -107,8 +107,48 @@ class AppState extends ChangeNotifier {
   String get source => client!.login.sourceKey;
   Shelfful shelf(TitleKind k) => k == TitleKind.movie ? movies : series;
 
+  // Who is watching
+
+  static const avatars = [
+    'popcorn', 'monkey', 'bear', 'wolf', 'cat', 'fox', 'lion', 'panda', 'owl', 'rabbit', 'tiger', 'penguin', //
+  ];
+  String get profileName => store.setting('profile_name') ?? '';
+  String get avatar => switch (store.setting('profile_avatar')) {
+        final v? when avatars.contains(v) => v,
+        _ => avatars.first,
+      };
+
+  /// False until the viewer chose a name, or said later.
+  bool get hasProfile => profileName.isNotEmpty || store.setting('profile_later') != null;
+
+  void setProfile(String name, String avatar) {
+    store.setSetting('profile_name', name.trim());
+    store.setSetting('profile_avatar', avatar);
+    notifyListeners();
+  }
+
+  void profileLater() {
+    store.setSetting('profile_later', '1');
+    notifyListeners();
+  }
+
+  /// Whether the very first page was passed, by signing in or by going on without an account.
+  bool get welcomed => cloud.signedIn || client != null || store.setting('welcomed') != null;
+  void welcome() {
+    store.setSetting('welcomed', '1');
+    notifyListeners();
+  }
+
+  /// Shows what a new subscription holds, until the viewer goes in.
+  bool summary = false;
+  void goIn() {
+    summary = false;
+    notifyListeners();
+  }
+
   Future<void> init() async {
     _loadRows();
+    await cloud.open();
     try {
       final own = await _secure.read(key: _tmdbKey);
       final token = own ?? _sharedTmdbKey;
@@ -465,6 +505,7 @@ class AppState extends ChangeNotifier {
     refreshError = null;
     partsDone = 0;
     firstLoad = groups.isEmpty && movies.titles.isEmpty && series.titles.isEmpty;
+    if (firstLoad) summary = true;
     notifyListeners();
     final src = source;
     // Each part stands alone: a source without series still gets its movies.
@@ -773,6 +814,17 @@ class AppState extends ChangeNotifier {
   void forget(Title t) {
     store.clearProgress(source, t.key);
     reloadPersonal();
+  }
+
+  /// For the banner of the movies or the series page.
+  List<Title> heroOf(TitleKind k) {
+    final s = shelf(k);
+    final have = s.trending.where((t) => t.available).take(8).toList();
+    if (have.length >= 4) return have;
+    return (s.newest.take(150).where((t) => t.poster.isNotEmpty && t.rating < 9.9).toList()
+          ..sort((a, b) => b.rating.compareTo(a.rating)))
+        .take(8)
+        .toList();
   }
 
   List<Title> get heroTitles {

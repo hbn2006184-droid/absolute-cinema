@@ -121,10 +121,10 @@ class HomePage extends StatelessWidget {
         return _posters(context, r.label, s.recommended, subtitle: 'على أساس اللي شفته وحفظته');
       case HomeRow.newMovies:
         return _posters(context, r.label, s.movies.newest.take(30).toList(),
-            onMore: () => onSection(TitleKind.movie));
+            badge: Phone.of(context) ? 'جديد' : null, onMore: () => onSection(TitleKind.movie));
       case HomeRow.newSeries:
         return _posters(context, r.label, s.series.newest.take(30).toList(),
-            onMore: () => onSection(TitleKind.series));
+            badge: Phone.of(context) ? 'جديد' : null, onMore: () => onSection(TitleKind.series));
       case HomeRow.newChannels:
         return _channels(context, r.label, s.newChannels);
     }
@@ -258,7 +258,7 @@ class _HeroBannerState extends State<HeroBanner> {
     );
   }
 
-  /// On a phone the banner stands tall, is swiped by hand, and keeps to the name and one large button.
+  /// On a phone the banner fills most of the screen and is swiped by hand. A tap opens the title.
   Widget _phone(BuildContext context, int at, Title t) => GestureDetector(
         onTap: () => openTitle(context, t),
         onHorizontalDragEnd: (e) {
@@ -267,7 +267,7 @@ class _HeroBannerState extends State<HeroBanner> {
           if (v.abs() > 120) _go(v > 0 ? 1 : widget.titles.length - 1);
         },
         child: SizedBox(
-          height: (MediaQuery.sizeOf(context).height * .64).clamp(400.0, 620.0),
+          height: (MediaQuery.sizeOf(context).height * .73).clamp(480.0, 700.0),
           child: AnimatedSwitcher(
             duration: motion(context, 400),
             child: FutureBuilder<Details>(
@@ -278,36 +278,44 @@ class _HeroBannerState extends State<HeroBanner> {
                 final d = snap.data ?? const Details();
                 final p = s.lastProgress(t);
                 final going = p != null && (p.resumable || p.upNext);
+                final rating = d.rating > 0 ? d.rating : t.rating;
                 return Stack(fit: StackFit.expand, children: [
                   BackPicture(title: t, details: d),
                   Positioned(
-                    left: 24,
-                    right: 24,
-                    bottom: 4,
+                    left: 22,
+                    right: 22,
+                    bottom: 6,
                     child: Column(children: [
                       TitleName(title: t, details: d),
                       const SizedBox(height: 10),
-                      TitleFacts(title: t, details: d),
-                      const SizedBox(height: 16),
-                      Row(children: [
-                        Expanded(
-                          child: Btn(going ? 'كمّل، ${timeLeft(p)}' : 'شوف هسه', () => unawaited(playTitle(context, t)),
-                              icon: Icons.play_arrow_rounded, height: 48),
-                        ),
+                      if (rating > 0) ...[FiveStars(rating), const SizedBox(height: 8)],
+                      TitleFacts(title: t, details: d, rated: false),
+                      if (d.plot.isNotEmpty) ...[
+                        const SizedBox(height: 9),
+                        Text(d.plot,
+                            maxLines: 2,
+                            textAlign: TextAlign.center,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 14, height: 1.65, color: Color(0xFFBDB9B5))),
+                      ],
+                      const SizedBox(height: 14),
+                      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Btn(going ? 'كمّل، ${timeLeft(p)}' : 'شوف هسه', () => unawaited(playTitle(context, t)),
+                            icon: Icons.play_arrow_rounded, height: 46),
                         const SizedBox(width: 10),
                         RoundButton(s.inMyList(t) ? Icons.check_rounded : Icons.add_rounded,
                             s.inMyList(t) ? 'شيل من قائمتي' : 'أضف لقائمتي', () => s.toggleMyList(t),
-                            color: C.raised, size: 48),
+                            color: C.raised, size: 46),
                       ]),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 16),
                       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                         for (var i = 0; i < widget.titles.length; i++)
                           Container(
-                            width: i == at ? 18 : 6,
-                            height: 6,
-                            margin: const EdgeInsets.symmetric(horizontal: 3),
+                            width: i == at ? 18 : 7,
+                            height: 7,
+                            margin: const EdgeInsets.symmetric(horizontal: 3.5),
                             decoration: BoxDecoration(
-                                color: i == at ? C.text : const Color(0xFF77747A), borderRadius: BorderRadius.circular(3)),
+                                color: i == at ? C.text : const Color(0xFF69666C), borderRadius: BorderRadius.circular(4)),
                           ),
                       ]),
                     ]),
@@ -389,7 +397,9 @@ class BackPicture extends StatelessWidget {
     final phone = Phone.of(context);
     return Stack(fit: StackFit.expand, children: [
       const ColoredBox(color: C.bg),
-      if (wide)
+      if (phone && details.tall.isNotEmpty)
+        Art(details.tall, cacheWidth: 1100, align: const Alignment(0, -.7))
+      else if (wide)
         Art(details.backdrop, cacheWidth: phone ? 1280 : 1600, align: const Alignment(0, -.6))
       else if (phone)
         Art(poster, cacheWidth: 900, align: const Alignment(0, -.8))
@@ -422,8 +432,8 @@ class BackPicture extends StatelessWidget {
           gradient: LinearGradient(
               begin: Alignment.bottomCenter,
               end: Alignment.topCenter,
-              stops: phone ? const [0, .3, .62] : const [0, .4, .7],
-              colors: [C.bg, Color(phone ? 0xB30A0A0C : 0x660A0A0C), C.clear]),
+              stops: phone ? const [0, .26, .62] : const [0, .4, .7],
+              colors: [C.bg, Color(phone ? 0xD90A0A0C : 0x660A0A0C), C.clear]),
         ),
       ),
     ]);

@@ -10,6 +10,7 @@ import 'package:window_manager/window_manager.dart';
 import 'core/theme.dart';
 import 'data/store.dart';
 import 'state/app_state.dart';
+import 'ui/first_run.dart';
 import 'ui/login_page.dart';
 import 'ui/shell.dart';
 import 'ui/logo.dart';
@@ -72,9 +73,15 @@ class _Start extends StatelessWidget {
       play: s.prefs.on(Flag.intro),
       child: !s.ready
           ? const SizedBox()
-          : s.client == null
-              ? const LoginPage()
-              : Shell(key: ValueKey(s.source)),
+          : !s.welcomed
+              ? const WelcomePage()
+              : !s.hasProfile
+                  ? const ProfilePage()
+                  : s.client == null
+                      ? const LoginPage()
+                      : s.firstLoad || s.summary
+                          ? const ReadyPage()
+                          : Shell(key: ValueKey(s.source)),
     );
   }
 }

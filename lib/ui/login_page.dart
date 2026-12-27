@@ -8,6 +8,7 @@ import '../data/xtream_client.dart';
 import '../state/app_state.dart';
 import '../data/account_client.dart';
 import 'account_page.dart';
+import 'first_run.dart' show StepDots;
 import 'logo.dart';
 import 'notice.dart';
 import 'open.dart' show push;
@@ -147,7 +148,7 @@ class _LoginPageState extends State<LoginPage> {
         Center(
           child: SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(
-                28, 28 + topOf(context) + (Phone.of(context) ? 24 : 0), 28, 28 + MediaQuery.paddingOf(context).bottom),
+                28, 28 + topOf(context) + 24, 28, 28 + MediaQuery.paddingOf(context).bottom),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 520),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -216,6 +217,8 @@ class _LoginPageState extends State<LoginPage> {
             ),
           ),
         ),
+        if (!widget.another)
+          Positioned(top: topOf(context) + 26, left: 0, right: 0, child: const StepDots(at: 2)),
         if (UpdateNotice.due(AppScope.of(context))) const UpdateNotice(),
         if (widget.another)
           PositionedDirectional(

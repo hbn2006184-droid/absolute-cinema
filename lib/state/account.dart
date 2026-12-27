@@ -38,7 +38,8 @@ class Account {
   /// True when another viewer's marks are still on this device.
   bool get hasPastViewer => !signedIn && _store.syncUser != null;
 
-  Future<void> start() async {
+  /// Reads the pass kept on this device, before the first page is chosen.
+  Future<void> open() async {
     try {
       final kept = await _secure.read(key: _sessionKey);
       if (kept == null) return;
@@ -46,7 +47,10 @@ class Account {
     } catch (_) {
       return; // Unreadable pass: the viewer signs in again.
     }
-    app.changed();
+  }
+
+  Future<void> start() async {
+    if (!signedIn) return;
     _watch();
     await sync();
     await refresh();

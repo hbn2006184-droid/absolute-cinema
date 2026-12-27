@@ -195,12 +195,14 @@ class _ShelfState extends State<Shelf> {
                     onTap: widget.onMore,
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       Flexible(child: Text(widget.title, style: headingOf(context), maxLines: 1, overflow: TextOverflow.ellipsis)),
-                      if (widget.onMore != null) const Icon(Icons.chevron_right, color: C.muted),
+                      if (widget.onMore != null && !Phone.of(context)) const Icon(Icons.chevron_right, color: C.muted),
                     ]),
                   ),
                 ),
               ),
               if (widget.trailing != null) widget.trailing!,
+              if (widget.onMore != null && Phone.of(context))
+                InkWell(onTap: widget.onMore, child: const Icon(Icons.chevron_right_rounded, size: 26, color: C.muted)),
             ]),
           ),
           if (widget.subtitle != null)
@@ -292,7 +294,7 @@ SliverGridDelegate posterGrid(BuildContext context, double w) => Phone.of(contex
         maxCrossAxisExtent: w + 24, childAspectRatio: 2 / 3, crossAxisSpacing: 18, mainAxisSpacing: 20);
 
 /// Room for the large number beside a ranked poster.
-double rankWidth(BuildContext context) => Phone.of(context) ? 46 : 76;
+double rankWidth(BuildContext context) => Phone.of(context) ? 38 : 76;
 
 class PosterCard extends StatelessWidget {
   const PosterCard(this.title, {super.key, required this.onTap, this.rank, this.badge, this.dim = false});
@@ -346,6 +348,16 @@ class PosterCard extends StatelessWidget {
             ),
           if (watched.all)
             PositionedDirectional(top: edge, start: edge, child: SeenMark(size: small ? 22 : 28))
+          else if (badge != null && small)
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+                decoration: BoxDecoration(color: C.red, borderRadius: BorderRadius.circular(12)),
+                child: Text(badge!, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+              ),
+            )
           else if (badge != null)
             PositionedDirectional(top: 9, start: 9, child: Tag.text(badge!)),
           if (part)
@@ -376,17 +388,42 @@ class PosterCard extends StatelessWidget {
     final phone = Phone.of(context);
     final shown = dim ? Opacity(opacity: .5, child: card) : card;
     if (rank == null) return shown;
+    if (phone) {
+      // The number stands behind the poster, half hidden by it.
+      const size = TextStyle(fontFamily: 'Alexandria', fontSize: 92, height: 1, fontWeight: FontWeight.w700);
+      return Stack(clipBehavior: Clip.none, children: [
+        PositionedDirectional(
+          start: rank! > 9 ? -16 : -2,
+          bottom: 2,
+          child: Stack(children: [
+            ShaderMask(
+              shaderCallback: (box) => const LinearGradient(
+                      begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF4A0A10), C.bright])
+                  .createShader(box),
+              child: Text('$rank', style: size.copyWith(color: Colors.white)),
+            ),
+            Text('$rank',
+                style: size.copyWith(
+                    foreground: Paint()
+                      ..style = PaintingStyle.stroke
+                      ..strokeWidth = 2.4
+                      ..color = const Color(0xFFF6F3EF))),
+          ]),
+        ),
+        PositionedDirectional(start: rankWidth(context), end: 0, top: 0, bottom: 0, child: shown),
+      ]);
+    }
     return Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
       SizedBox(
-        width: phone ? 44 : 72,
+        width: 72,
         child: FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.bottomCenter,
           child: Text('$rank',
-              style: TextStyle(fontSize: phone ? 76 : 112, height: .95, fontWeight: FontWeight.w700, color: C.red)),
+              style: const TextStyle(fontSize: 112, height: .95, fontWeight: FontWeight.w700, color: C.red)),
         ),
       ),
-      SizedBox(width: phone ? 2 : 4),
+      const SizedBox(width: 4),
       Expanded(child: shown),
     ]);
   }
@@ -661,9 +698,35 @@ class PersonCard extends StatelessWidget {
   }
 }
 
+/// A rating out of ten as five stars and its number.
+class FiveStars extends StatelessWidget {
+  const FiveStars(this.rating, {super.key});
+  final double rating;
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: 'التقييم ${rating.toStringAsFixed(1)} من 10',
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          for (var i = 0; i < 5; i++)
+            Icon(
+                rating / 2 >= i + .75
+                    ? Icons.star_rounded
+                    : rating / 2 >= i + .25
+                        ? Icons.star_half_rounded
+                        : Icons.star_outline_rounded,
+                size: 20,
+                color: const Color(0xFFF2C230)),
+          const SizedBox(width: 6),
+          Text(rating.toStringAsFixed(1), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+        ]),
+      );
+}
+
 /// Rating, genre, year, length and age rating on one line.
 class TitleFacts extends StatelessWidget {
-  const TitleFacts({super.key, required this.title, required this.details});
+  const TitleFacts({super.key, required this.title, required this.details, this.rated = true});
+
+  /// Whether the rating stands with the rest.
+  final bool rated;
   final Title title;
   final Details details;
   @override
@@ -683,7 +746,7 @@ class TitleFacts extends StatelessWidget {
         spacing: Phone.of(context) ? 11 : 16,
         runSpacing: 6,
         crossAxisAlignment: WrapCrossAlignment.center, children: [
-      if (rating > 0)
+      if (rating > 0 && rated)
         Row(mainAxisSize: MainAxisSize.min, children: [
           const Icon(Icons.star_rounded, size: 20, color: Color(0xFFF2C230)),
           const SizedBox(width: 4),

@@ -141,6 +141,7 @@ class TmdbClient {
     videos.sort((a, b) => rank(b).compareTo(rank(a)));
     final logos = _maps(sub('images')['logos']).where((l) => '${l['file_path']}'.endsWith('.png'));
     final logo = logos.where((l) => l['iso_639_1'] == 'ar').firstOrNull ?? logos.firstOrNull;
+    final tall = _maps(sub('images')['posters']).where((p) => p['iso_639_1'] == null).firstOrNull;
     final ratings = kind == TitleKind.movie
         ? _maps(sub('release_dates')['results']).where((r) => r['iso_3166_1'] == 'US').expand((r) => _maps(r['release_dates'])).map((r) => '${r['certification'] ?? ''}')
         : _maps(sub('content_ratings')['results']).where((r) => r['iso_3166_1'] == 'US').map((r) => '${r['rating'] ?? ''}');
@@ -164,6 +165,7 @@ class TmdbClient {
       backdrop: image(j['backdrop_path'], 'w1280'),
       poster: image(j['poster_path'], 'w500'),
       logo: image(logo?['file_path'], 'w500'),
+      tall: image(tall?['file_path'], 'w780'),
       minutes: (j['runtime'] as int?) ?? 0,
       year: _yearOf(j),
       rating: (j['vote_average'] as num?)?.toDouble() ?? 0,

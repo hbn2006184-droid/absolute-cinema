@@ -35,7 +35,7 @@ final _tracked = [
   const _Tracked('lb', 'lb_members', '@name', ['name'], ['shown', 'me', 'at'], source: "'all'", at: '@at / 1000'),
   _Tracked('setting', 'settings', '@k', const ['k'], const ['v'],
       source: "'all'",
-      when: "(@k IN ('row_order', 'row_hidden') OR @k LIKE 'cats\\_%' ESCAPE '\\' OR (@k LIKE 'pref:%' AND "
+      when: "(@k IN ('row_order', 'row_hidden', 'profile_name', 'profile_avatar') OR @k LIKE 'cats\\_%' ESCAPE '\\' OR (@k LIKE 'pref:%' AND "
           "@k NOT IN (${_screenOnly.map((k) => "'pref:$k'").join(', ')})))"),
 ];
 

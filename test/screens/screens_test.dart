@@ -11,6 +11,7 @@ import 'package:absolute_cinema/data/store.dart';
 import 'package:absolute_cinema/data/xtream_client.dart';
 import 'package:absolute_cinema/state/app_state.dart';
 import 'package:absolute_cinema/ui/account_page.dart';
+import 'package:absolute_cinema/ui/first_run.dart';
 import 'package:absolute_cinema/ui/live_page.dart';
 import 'package:absolute_cinema/ui/phone.dart';
 import 'package:absolute_cinema/ui/pick_dialog.dart';
@@ -152,6 +153,7 @@ _SampleState sample() {
     store.logWatching(s.source, 'movie', i.isEven ? 'دراما' : 'أكشن', m * 60, DateTime.now().subtract(Duration(days: i)));
   }
   s
+    ..setProfile('HBN', 'monkey')
     ..categories = live
     ..ready = true
     ..account = AccountInfo(expires: DateTime.now().add(const Duration(days: 24)), maxConnections: 1, activeConnections: 1)
@@ -185,6 +187,13 @@ Future<void> shoot(WidgetTester tester, String name, Widget page, {double height
       ),
     ),
   ));
+  // Pictures that come with the app need real time to load.
+  await tester.runAsync(() async {
+    for (final e in find.byType(Image).evaluate().toList()) {
+      final i = (e.widget as Image).image;
+      if (i is AssetImage) await precacheImage(i, e);
+    }
+  });
   await tester.pump(const Duration(milliseconds: 700));
   if (over != null) {
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -271,9 +280,18 @@ void main() {
   testWidgets('pick for me', (t) => shoot(t, 'pick', const Scaffold(body: Dialog(backgroundColor: C.panel, child: PickForMe()))));
   testWidgets('player', (t) => shoot(t, 'player', _player));
 
+  for (final (name, page) in [('welcome', const WelcomePage()), ('profile', const ProfilePage()), ('ready', const ReadyPage())]) {
+    testWidgets('first run, $name', (t) => shoot(t, 'first_$name', page));
+    testWidgets('phone, first run, $name', (t) => phone(t, 'first_$name', page));
+  }
+  testWidgets('phone, getting ready', (t) => phone(t, 'first_loading', const ReadyPage(), before: (s) => s
+    ..firstLoad = true
+    ..refreshing = true
+    ..partsDone = 1));
   testWidgets('phone, home', (t) => phone(t, 'home', const Shell()));
   testWidgets('phone, home, whole page', (t) => phone(t, 'home_long', const Shell(), height: 3300));
   testWidgets('phone, movies', (t) => phone(t, 'movies', const Shell(start: Section.movies)));
+  testWidgets('phone, series list', (t) => phone(t, 'movies_long', const Shell(start: Section.series), height: 2000));
   testWidgets('phone, live', (t) => phone(t, 'live', const Shell(start: Section.live)));
   testWidgets('phone, live with a picture', (t) {
     LivePage.pretend = LiveFrame(name: 'رياضة 1', picture: CustomPaint(painter: _Scene('live')), onEnlarge: () {}, onClose: () {});

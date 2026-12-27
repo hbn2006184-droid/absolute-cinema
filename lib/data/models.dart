@@ -155,9 +155,12 @@ class Episode {
 
 class Details {
   const Details({this.plot = '', this.genres = const [], this.director = '', this.crew = const [], this.cast = const [], this.trailer = '',
-      this.backdrop = '', this.poster = '', this.logo = '', this.minutes = 0, this.year, this.rating = 0,
+      this.backdrop = '', this.tall = '', this.poster = '', this.logo = '', this.minutes = 0, this.year, this.rating = 0,
       this.age = '', this.episodes = const [], this.similar = const [], this.tmdbId, this.originalName = ''});
   final String plot, director, trailer, backdrop, poster, logo, age;
+
+  /// An upright picture with no words on it.
+  final String tall;
 
   /// The name in the title's own language, from TMDB.
   final String originalName;
@@ -185,6 +188,7 @@ class Details {
         backdrop: t.backdrop.isNotEmpty ? t.backdrop : backdrop,
         poster: t.poster.isNotEmpty ? t.poster : poster,
         logo: t.logo,
+        tall: t.tall,
         minutes: t.minutes > 0 ? t.minutes : minutes,
         year: t.year ?? year,
         rating: t.rating > 0 ? t.rating : rating,

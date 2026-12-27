@@ -15,6 +15,7 @@ import '../state/prefs.dart';
 import '../state/updates.dart';
 import 'account_page.dart';
 import 'arrange_dialogs.dart';
+import 'first_run.dart';
 import 'login_page.dart';
 import 'logo.dart';
 import 'motion.dart';
@@ -320,8 +321,24 @@ class _SettingsPageState extends State<SettingsPage> {
 
   List<_Group> _account(AppState s) {
     final c = s.cloud;
+    final who = _Group('ملفك', const [],
+        top: InkWell(
+          onTap: () => unawaited(push(context, const ProfilePage(edit: true))),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+            child: Row(children: [
+              Avatar(s.avatar, size: 60),
+              const SizedBox(width: 16),
+              Expanded(
+                  child: Text(s.profileName.isEmpty ? 'اختار اسمك وصورتك' : s.profileName,
+                      style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700))),
+              const Icon(Icons.edit_rounded, size: 20, color: C.muted),
+            ]),
+          ),
+        ));
     if (!c.signedIn) {
       return [
+        who,
         _Group('حسابك', [
           _Row('ادخل لحسابك', c.problem?.message ?? 'بإيميلك وكود يوصلك، بدون كلمة سر',
               Btn('دخول', () => unawaited(push(context, const AccountPage())), height: 44)),
@@ -337,6 +354,7 @@ class _SettingsPageState extends State<SettingsPage> {
     }
     final login = s.client?.login;
     return [
+      who,
       _Group('حسابك', [
         _Row(c.email, '', _do('خروج', () async {
           if (await _sure('تطلع من حسابك؟', 'مشاهداتك تبقى محفوظة بحسابك وعلى هذا الجهاز.', 'اطلع')) {
@@ -733,7 +751,30 @@ class _SettingsPageState extends State<SettingsPage> {
                     child: Material(
                       color: C.panel,
                       child: Column(children: [
-                        for (final t in SettingsTab.values)
+                        InkWell(
+                          onTap: () => setState(() {
+                            _tab = SettingsTab.account;
+                            _inside = true;
+                          }),
+                          child: Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: C.raised))),
+                            child: Row(children: [
+                              Avatar(_s.avatar, size: 56),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  Text(_s.profileName.isEmpty ? 'اختار اسمك وصورتك' : _s.profileName,
+                                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                                  Text(_s.cloud.signedIn ? _s.cloud.email : 'بدون حساب',
+                                      style: const TextStyle(fontSize: 13, color: C.muted)),
+                                ]),
+                              ),
+                              const Icon(Icons.chevron_right_rounded, color: C.muted),
+                            ]),
+                          ),
+                        ),
+                        for (final t in SettingsTab.values.skip(1))
                           InkWell(
                             onTap: () => setState(() {
                               _tab = t;

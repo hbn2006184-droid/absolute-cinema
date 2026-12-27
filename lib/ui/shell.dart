@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
@@ -9,6 +10,7 @@ import '../data/models.dart';
 import '../state/app_state.dart';
 import '../state/prefs.dart';
 import 'browse_page.dart';
+import 'first_run.dart' show Avatar;
 import 'home_page.dart';
 import 'live_page.dart';
 import 'logo.dart';
@@ -115,75 +117,126 @@ String expiryText(int days) => switch (days) {
       _ => 'باقي $days يوم على انتهاء اشتراكك',
     };
 
-/// The phone's top line: where you are, search, and the settings.
+/// The phone's top line: the logo or the page's name, and the viewer, who opens the settings.
 class _PhoneTop extends StatelessWidget {
   const _PhoneTop({required this.at, required this.onSettings});
   final Section at;
   final VoidCallback onSettings;
   @override
   Widget build(BuildContext context) {
-    final home = at == Section.home;
-    final tone = home ? C.glass : const Color(0xFF232327);
-    return Container(
-      decoration: BoxDecoration(
-          color: home ? null : C.bg,
-          gradient: home
-              ? const LinearGradient(
-                  begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xCC0A0A0C), C.clear])
-              : null),
-      padding: EdgeInsets.fromLTRB(padOf(context), topOf(context) + 6, padOf(context), 8),
-      child: SizedBox(
-        height: 44,
-        child: Row(children: [
-          if (home)
-            const Logo(width: 36)
-          else
-            Text(at.label, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
-          const Spacer(),
-          RoundButton(Icons.search_rounded, 'بحث', () => unawaited(openSearch(context)), color: tone, size: 42),
-          const SizedBox(width: 10),
-          RoundButton(Section.settings.icon, Section.settings.label, onSettings, color: tone, size: 42),
-        ]),
-      ),
+    final top = topOf(context) + 6, side = padOf(context);
+    final live = at == Section.live;
+    return SizedBox(
+      height: top + 54,
+      child: Stack(children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                  color: live ? C.bg : null,
+                  gradient: live
+                      ? null
+                      : const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          stops: [0, .45, 1],
+                          colors: [Color(0xE60A0A0C), Color(0x990A0A0C), C.clear])),
+            ),
+          ),
+        ),
+        if (at == Section.home)
+          PositionedDirectional(top: top + 5, start: side, child: const IgnorePointer(child: Logo(width: 38)))
+        else if (live)
+          PositionedDirectional(
+              top: top + 1,
+              start: side,
+              child: Text(at.label, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w700))),
+        PositionedDirectional(
+          top: top,
+          end: side,
+          child: Semantics(
+            button: true,
+            label: 'ملفك والإعدادات',
+            child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: onSettings,
+                child: Avatar(AppScope.of(context).avatar, size: 44, ring: const Color(0x40FFFFFF))),
+          ),
+        ),
+      ]),
     );
   }
 }
 
+/// The phone's tabs float over the page like a pane of dark glass, with search beside them.
 class _PhoneTabs extends StatelessWidget {
   const _PhoneTabs({required this.at, required this.onGo});
   final Section at;
   final void Function(Section) onGo;
+
+  static const _height = 64.0;
+
+  Widget _glass({required Widget child, double? width}) => ClipRRect(
+        borderRadius: BorderRadius.circular(_height / 2),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: Container(
+            width: width,
+            height: _height,
+            decoration: BoxDecoration(
+                color: const Color(0xA61A1A1E),
+                borderRadius: BorderRadius.circular(_height / 2),
+                border: Border.all(color: const Color(0x2EFFFFFF))),
+            child: child,
+          ),
+        ),
+      );
+
+  Widget _tab(BuildContext context, Section x) {
+    final on = x == at;
+    final color = on ? const Color(0xFFFF5A63) : C.text;
+    return Expanded(
+      child: Semantics(
+        selected: on,
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => onGo(x),
+          child: AnimatedContainer(
+            duration: motion(context, 180),
+            margin: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+                color: on ? const Color(0x33FFFFFF) : const Color(0x00FFFFFF), borderRadius: BorderRadius.circular(28)),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(x.icon, size: 23, color: color),
+              const SizedBox(height: 2),
+              Text(x.label,
+                  maxLines: 1,
+                  style: TextStyle(fontSize: 10.5, height: 1.4, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: color)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => Container(
-        height: tabsOf(context),
-        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
-        decoration: const BoxDecoration(color: Color(0xFF0F0F12), border: Border(top: BorderSide(color: Color(0xFF232327)))),
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.fromLTRB(16, 0, 16, barOf(context)),
         child: Row(children: [
-          for (final x in Section.tabs)
-            Expanded(
-              child: Semantics(
-                selected: x == at,
-                button: true,
-                child: InkResponse(
-                  onTap: () => onGo(x),
-                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    AnimatedContainer(
-                      duration: motion(context, 160),
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
-                      decoration: BoxDecoration(
-                          color: x == at ? C.red : Colors.transparent, borderRadius: BorderRadius.circular(16)),
-                      child: Icon(x.icon, size: 22, color: x == at ? Colors.white : C.muted),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(x.label,
-                        style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: x == at ? FontWeight.w700 : FontWeight.w500,
-                            color: x == at ? C.text : C.muted)),
-                  ]),
-                ),
-              ),
-            ),
+          Expanded(
+              child: _glass(
+                  child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      child: Row(children: [for (final x in Section.tabs) _tab(context, x)])))),
+          const SizedBox(width: 9),
+          _glass(
+            width: _height,
+            child: IconButton(
+                tooltip: 'بحث',
+                onPressed: () => unawaited(openSearch(context)),
+                icon: const Icon(Icons.search_rounded, size: 27)),
+          ),
         ]),
       );
 }
@@ -285,6 +338,18 @@ class _TopBar extends StatelessWidget {
                       _ => const Color(0xFF232327),
                     },
                     iconColor: at == Section.settings ? C.bg : Colors.white),
+                  const SizedBox(width: 12),
+                  Lift(
+                    radius: 24,
+                    scale: 1.08,
+                    child: Tooltip(
+                      message: 'ملفك',
+                      child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () => onGo(Section.settings),
+                          child: Avatar(AppScope.of(context).avatar, ring: const Color(0x40FFFFFF))),
+                    ),
+                  ),
                 ]),
               ),
             ),

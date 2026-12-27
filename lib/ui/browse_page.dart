@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart' hide Title;
 
 import '../core/theme.dart';
@@ -76,6 +78,7 @@ class _BrowsePageState extends State<BrowsePage> {
     if (s.titles.isEmpty) return LibraryStatus(state: app);
     final movie = widget.kind == TitleKind.movie;
     final grid = _cat != allCategory || _filtered || _sort != _Sort.added;
+    if (Phone.of(context)) return _phone(app, s, grid || _all);
     return SideLayout(
       title: movie ? 'أفلام' : 'مسلسلات',
       selected: _cat,
@@ -86,6 +89,82 @@ class _BrowsePageState extends State<BrowsePage> {
         Expanded(child: grid ? _grid(app, s) : _rows(app, s)),
       ]),
     );
+  }
+
+  /// On a phone: everything in one grid with its filters, chosen from the menu.
+  bool _all = false;
+
+  void _home() => setState(() {
+        _all = _unseen = false;
+        _cat = allCategory;
+        _sort = _Sort.added;
+        _genre = null;
+        _years = null;
+        _rating = 0;
+      });
+
+  Widget _phone(AppState app, Shelfful s, bool grid) {
+    final top = topOf(context) + 6;
+    return PopScope(
+      canPop: !grid,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _home();
+      },
+      child: Stack(children: [
+        Positioned.fill(
+          child: grid
+              ? Padding(
+                  padding: EdgeInsets.only(top: top + 54),
+                  child: Column(children: [_filters(), Expanded(child: _grid(app, s))]))
+              : _rows(app, s),
+        ),
+        PositionedDirectional(
+          top: top,
+          start: padOf(context),
+          child: Row(children: [
+            grid
+                ? RoundButton(Icons.arrow_back, 'رجوع', _home, color: C.raised, size: 44)
+                : RoundButton(Icons.more_horiz_rounded, 'الأقسام والفلاتر', () => unawaited(_menu(s)), size: 44),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  Future<void> _menu(Shelfful s) async {
+    final all = widget.kind == TitleKind.movie ? 'كل الأفلام' : 'كل المسلسلات';
+    final id = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: C.panel,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheet) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: .62,
+        maxChildSize: .92,
+        builder: (_, scroll) => ListView(
+            controller: scroll,
+            padding: EdgeInsets.only(bottom: 20 + MediaQuery.paddingOf(sheet).bottom),
+            children: [
+              ListTile(
+                  leading: const Icon(Icons.tune_rounded, color: C.redText),
+                  title: Text('$all والفلاتر', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: const Text('النوع، السنة، التقييم، والترتيب', style: TextStyle(color: C.muted, fontSize: 13)),
+                  onTap: () => Navigator.pop(sheet, allCategory)),
+              const Divider(height: 1, color: C.raised),
+              for (final c in s.categories)
+                ListTile(
+                    title: Text(c.name),
+                    trailing: const Icon(Icons.chevron_right_rounded, color: C.muted),
+                    onTap: () => Navigator.pop(sheet, c.id)),
+            ]),
+      ),
+    );
+    if (id == null || !mounted) return;
+    setState(() {
+      _cat = id;
+      _all = id == allCategory;
+    });
   }
 
   /// Room at the start of the page, beside the categories on a computer.
@@ -146,7 +225,7 @@ class _BrowsePageState extends State<BrowsePage> {
                 child: const Text('شيل الفلاتر')),
         ];
 
-  Widget _shelf(String title, List<Title> list, {bool ranked = false, VoidCallback? onMore}) {
+  Widget _shelf(String title, List<Title> list, {bool ranked = false, String? badge, VoidCallback? onMore}) {
     if (list.isEmpty) return const SizedBox.shrink();
     final w = posterWidth(context);
     return Shelf(
@@ -156,24 +235,32 @@ class _BrowsePageState extends State<BrowsePage> {
         height: w * 1.5,
         itemWidth: ranked ? w + rankWidth(context) : w,
         count: list.length,
-        item: (c, i) => PosterCard(list[i], rank: ranked ? i + 1 : null, onTap: () => openTitle(c, list[i])));
+        item: (c, i) => PosterCard(list[i], rank: ranked ? i + 1 : null, badge: badge, onTap: () => openTitle(c, list[i])));
   }
 
   Widget _rows(AppState app, Shelfful s) {
     final started = app.resumeItems.where((e) => e.$1.kind == widget.kind).toList();
     var trending = s.trending;
     if (app.prefs.on(Flag.onlyMine)) trending = trending.where((t) => t.available).toList();
+    final phone = Phone.of(context);
+    final hero = phone && app.prefs.on(Flag.hero) ? app.heroOf(widget.kind) : const <Title>[];
     return ListView.builder(
-      padding: EdgeInsets.only(top: 10, bottom: 30 + tabsOf(context)),
-      itemCount: 3 + s.categories.length,
-      itemBuilder: (context, i) => switch (i) {
+      padding: phone
+          ? EdgeInsets.only(top: hero.isEmpty ? topOf(context) + 64 : 0, bottom: 30 + tabsOf(context))
+          : const EdgeInsets.only(top: 10, bottom: 30),
+      itemCount: 4 + s.categories.length,
+      itemBuilder: (context, n) => switch (n - 1) {
+        -1 => hero.isEmpty
+            ? const SizedBox.shrink()
+            : Padding(padding: const EdgeInsets.only(bottom: 14), child: HeroBanner(titles: hero)),
         0 => started.isEmpty ? const SizedBox.shrink() : ResumeShelf(items: started, inset: _start),
-        1 => _shelf('مضاف حديثاً', s.newest.take(30).toList()),
+        1 => _shelf('مضاف حديثاً', s.newest.take(30).toList(),
+            badge: phone ? 'جديد' : null, onMore: phone ? () => setState(() => _all = true) : null),
         2 => _shelf(trending.isNotEmpty ? 'الرائج هذا الأسبوع' : 'الأعلى تقييماً',
             (trending.isNotEmpty ? trending : s.top).take(20).toList(),
             ranked: app.prefs.on(Flag.ranks)),
         _ => () {
-            final c = s.categories[i - 3];
+            final c = s.categories[n - 4];
             return _shelf(c.name, s.titles.where((t) => t.categoryId == c.id).take(24).toList(),
                 onMore: () => setState(() => _cat = c.id));
           }(),
