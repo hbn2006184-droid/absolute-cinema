@@ -32,6 +32,9 @@ class FlutterWindow : public Win32Window {
   // puts the window back as it was.
   void SetFullScreen(bool on);
   bool full_screen_ = false;
+
+  // True while the window passes through sizes the picture should not follow.
+  bool settling_ = false;
   LONG_PTR style_before_ = 0;
   WINDOWPLACEMENT placement_before_ = {sizeof(WINDOWPLACEMENT)};
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;

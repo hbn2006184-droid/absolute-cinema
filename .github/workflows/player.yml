@@ -3,7 +3,7 @@ name: Player
 on:
   push:
     branches: [phone]
-    paths: ['lib/ui/player*', 'lib/ui/vod*', 'lib/state/playback.dart', 'test/play/**', '.github/workflows/player.yml']
+    paths: ['lib/ui/player*', 'lib/ui/vod*', 'lib/state/playback.dart', 'windows/runner/**', 'test/play/**', '.github/workflows/player.yml']
   workflow_dispatch:
 concurrency: { group: player, cancel-in-progress: true }
 permissions:
@@ -84,6 +84,24 @@ jobs:
           [Win]::Key(0x4C, 0x26); Shot '10-channels'
           [Win]::Key(0x1B, 0x01); [Win]::Arrow(0x28, 0x50); Start-Sleep 5; [Win]::Move(520, 300); Shot '11-next-channel'
           Expect (-not $app.HasExited) 'The channel player is still open'
+          Stop-Process $app -ErrorAction SilentlyContinue; Start-Sleep 2
+          # Back and forth while the film plays: the picture must always fit its window, with its black bars in place.
+          function Lit($y) { $c = $script:pic.GetPixel(300, [int]$y); return ($c.R + $c.G + $c.B) -gt 90 }
+          function Fits($top, $height) {
+            $script:pic = New-Object System.Drawing.Bitmap $w, $h
+            [System.Drawing.Graphics]::FromImage($script:pic).CopyFromScreen([System.Drawing.Point]::Empty, [System.Drawing.Point]::Empty, $wide.Size)
+            $bar = ($height - $w * 9 / 16) / 2
+            return (-not (Lit ($top + $bar - 7))) -and (Lit ($top + $bar + 7)) -and (Lit ($top + $height - $bar - 7)) -and (-not (Lit ($top + $height - $bar + 7)))
+          }
+          $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+          $app = Start-Process $exe -PassThru; Start-Sleep 14
+          [Win]::SetForegroundWindow($app.MainWindowHandle) | Out-Null
+          $wrong = 0
+          foreach ($i in 1..10) {
+            [Win]::Key(0x46, 0x21); Start-Sleep 6; if (-not (Fits 0 $h)) { $wrong++; Shot "wrong-full-$i" }
+            [Win]::Key(0x46, 0x21); Start-Sleep 6; if (-not (Fits 23 ($area.Height - 23))) { $wrong++; Shot "wrong-window-$i" }
+          }
+          Expect ($wrong -eq 0) "20 changes of size, $wrong with a picture that does not fit"
           Stop-Process $app -ErrorAction SilentlyContinue
           if ($bad) { exit 1 }
       - name: Save the pictures

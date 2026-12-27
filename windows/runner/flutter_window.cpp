@@ -59,6 +59,10 @@ void FlutterWindow::SetFullScreen(bool on) {
     return;
   }
   full_screen_ = on;
+  // The window takes several sizes on its way. Following each of them while a
+  // film plays can leave Flutter drawing for one size and showing at another,
+  // so its view moves once, at the end.
+  settling_ = true;
   if (on) {
     style_before_ = GetWindowLongPtr(window, GWL_STYLE);
     GetWindowPlacement(window, &placement_before_);
@@ -81,6 +85,12 @@ void FlutterWindow::SetFullScreen(bool on) {
     SetWindowPos(window, nullptr, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER |
                      SWP_FRAMECHANGED);
+  }
+  settling_ = false;
+  if (flutter_controller_ && flutter_controller_->view()) {
+    RECT area = GetClientArea();
+    MoveWindow(flutter_controller_->view()->GetNativeWindow(), area.left,
+               area.top, area.right - area.left, area.bottom - area.top, TRUE);
   }
 }
 
@@ -105,6 +115,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     if (result) {
       return *result;
     }
+  }
+
+  if (settling_ && message == WM_SIZE) {
+    return 0;
   }
 
   switch (message) {
