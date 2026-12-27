@@ -68,7 +68,7 @@ jobs:
           Start-Process $setup '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
           $exe = "$env:LOCALAPPDATA\Programs\Absolute Cinema\absolute_cinema.exe"
           if (-not (Test-Path $exe)) { Write-Output "::error::The installer left no app behind"; exit 1 }
-          if (-not (Test-Path "$env:USERPROFILE\Desktop\Absolute Cinema.lnk")) { Write-Output "::warning::No desktop shortcut" }
+          if (-not (Test-Path "$env:USERPROFILE\Desktop\Absolute Cinema.lnk")) { Write-Output "::error::No desktop shortcut"; exit 1 }
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           New-Item -ItemType Directory -Force smoke | Out-Null
           function Shot($name) {
@@ -110,6 +110,15 @@ jobs:
             return ($r.L -eq 0 -and $r.T -eq 0 -and $r.R -eq $wide.Width -and $r.B -eq $wide.Height -and -not $title)
           }
           $bad = $false
+          # Opening the installer again must open the app, not install it again.
+          Start-Process $setup; Start-Sleep 8; Shot 'again'
+          [Win]::Key(0x0D, 0x1C); Start-Sleep 12; Shot 'again-open'
+          $opened = Get-Process absolute_cinema -ErrorAction SilentlyContinue
+          if ($opened) { Stop-Process $opened; Start-Sleep 2 } else { Write-Host "::error::Opening the installer again did not open the app"; $bad = $true }
+          # The desktop shortcut opens it too.
+          Start-Process "$env:USERPROFILE\Desktop\Absolute Cinema.lnk"; Start-Sleep 10
+          $opened = Get-Process absolute_cinema -ErrorAction SilentlyContinue
+          if ($opened) { Write-Host "::notice::The desktop shortcut opens the app"; Stop-Process $opened; Start-Sleep 2 } else { Write-Host "::error::The desktop shortcut did not open the app"; $bad = $true }
           # Straight into full screen, without the keyboard.
           $app = Start-Process $exe '--fullscreen' -PassThru
           Start-Sleep 12

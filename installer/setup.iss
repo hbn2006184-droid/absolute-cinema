@@ -1,4 +1,4 @@
-; Builds one installer file. Run: iscc /DVersion=0.4.0 installer\setup.iss
+﻿; Builds one installer file. Run: iscc /DVersion=0.4.0 installer\setup.iss
 #ifndef Version
   #define Version "0.0.0"
 #endif
@@ -48,3 +48,29 @@ Name: "{autodesktop}\Absolute Cinema"; Filename: "{app}\absolute_cinema.exe"
 
 [Run]
 Filename: "{app}\absolute_cinema.exe"; Description: "{cm:LaunchProgram,Absolute Cinema}"; Flags: nowait postinstall skipifsilent
+
+[Messages]
+ar.FinishedLabel=تم تنصيب [name]. بعد هاي المرة افتحه من الأيقونة على سطح المكتب، وما تحتاج هذا الملف بعد.
+
+[Code]
+{ Opening this file again when the same version is already here opens the app instead of installing it once more. }
+function InitializeSetup(): Boolean;
+var
+  Key, Installed, Folder, Exe: String;
+  Code: Integer;
+begin
+  Result := True;
+  if WizardSilent() then Exit;
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{6F0B0C1E-6B0B-4C55-9E43-2C1C9B7D0A41}_is1';
+  if not RegQueryStringValue(HKCU, Key, 'DisplayVersion', Installed) then Exit;
+  if not RegQueryStringValue(HKCU, Key, 'InstallLocation', Folder) then Exit;
+  Exe := AddBackslash(Folder) + 'absolute_cinema.exe';
+  if (Installed <> '{#Version}') or not FileExists(Exe) then Exit;
+  if TaskDialogMsgBox('البرنامج منصّب عندك',
+      'ما يحتاج تنصبه مرة ثانية. افتحه كل مرة من أيقونة Absolute Cinema على سطح المكتب.',
+      mbInformation, MB_YESNO, ['افتح البرنامج', 'نصّبه من جديد'], 0) = IDYES then
+  begin
+    Exec(Exe, '', Folder, SW_SHOWNORMAL, ewNoWait, Code);
+    Result := False;
+  end;
+end;
