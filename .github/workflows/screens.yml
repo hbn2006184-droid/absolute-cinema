@@ -23,5 +23,7 @@ jobs:
           ls test/screens/images || exit 1
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -q --orphan screens && git rm -rq --cached . && git add -f test/screens/images
+          git checkout -q --orphan screens
+          git rm -rfq --cached .
+          git add -f test/screens/images
           git commit -qm "Screens for $GITHUB_SHA" && git push -qf origin screens

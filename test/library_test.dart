@@ -32,13 +32,15 @@ void main() {
     final a = parseDetails(jsonEncode({'info': {'plot': 'p', 'cast': 'A, B', 'youtube_trailer': 'https://youtu.be/abcdefghijk'},
       'episodes': {'2': [e(3, 2, 1)], '1': [e(2, 1, 2), e(1, 1, 1)]}}));
     expect(a.episodes.map((x) => x.id), ['1', '2', '3']);
-    expect((a.seasons, a.trailer, a.cast.length), ([1, 2], 'abcdefghijk', 2));
+    expect(a.seasons, [1, 2]);
+    expect((a.trailer, a.cast.length), ('abcdefghijk', 2));
     expect(parseDetails(jsonEncode({'info': <Object>[], 'episodes': [[e(1, 1, 1)]]})).episodes.length, 1);
   });
 
   test('understands a search in plain words', () {
     final q = SmartQuery('فلم رعب جديد مترجم');
-    expect((q.kind, q.genre?.name, q.fresh, q.subtitled, q.words), (TitleKind.movie, 'رعب', true, true, <String>[]));
+    expect((q.kind, q.genre?.name, q.fresh, q.subtitled), (TitleKind.movie, 'رعب', true, true));
+    expect(q.words, isEmpty);
     const t = Title(kind: TitleKind.movie, id: '1', key: 'movie/dark house/2025', name: 'Dark House', rawName: 'Dark House مترجم', genre: 'Horror');
     expect(q.matches(t, ''), isTrue);
     expect(SmartQuery('dark').matches(t, ''), isTrue);
