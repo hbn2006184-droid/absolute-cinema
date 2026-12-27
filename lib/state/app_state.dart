@@ -133,7 +133,7 @@ class AppState extends ChangeNotifier {
 
   /// Returns a message when the token can't be used. An empty token turns TMDB off.
   Future<String?> setTmdbToken(String text) async {
-    final token = text.trim();
+    final token = TmdbClient.tidy(text);
     if (token.isEmpty) {
       await _secure.delete(key: _tmdbKey);
       tmdb?.close();
@@ -143,7 +143,7 @@ class AppState extends ChangeNotifier {
       final ok = await next.accepted();
       if (ok != true) {
         next.close();
-        return ok == null ? 'ما كدرنا نوصل لـ TMDB، تأكد من النت' : 'التوكن مو صحيح، انسخ API Read Access Token كامل';
+        return ok == null ? 'ما كدرنا نوصل لـ TMDB، تأكد من النت' : 'TMDB رفض المفتاح، تأكد إنك نسخته كامل';
       }
       await _secure.write(key: _tmdbKey, value: token);
       tmdb?.close();

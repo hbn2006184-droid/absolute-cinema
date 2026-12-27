@@ -38,12 +38,12 @@ class _SettingsPanelState extends State<SettingsPanel> {
     try {
       problem = await AppScope.read(context).setTmdbToken(token);
     } catch (_) {
-      problem = 'ما كدرنا نحفظ التوكن على هذا الجهاز';
+      problem = 'ما كدرنا نحفظ المفتاح على هذا الجهاز';
     }
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _message = problem ?? (token.isEmpty ? 'انفصل TMDB' : 'اشتغل TMDB');
+      _message = problem ?? (token.trim().isEmpty ? 'انفصل TMDB' : 'اشتغل TMDB');
       if (problem == null) _token.clear();
     });
   }
@@ -94,7 +94,7 @@ class _SettingsPanelState extends State<SettingsPanel> {
           Text(
               s.tmdb != null
                   ? 'شغال: صور عريضة وممثلين وإعلانات والرائج هذا الأسبوع.'
-                  : 'الصق API Read Access Token حتى تطلع الصور العريضة والممثلين والإعلانات والرائج. يبقى محفوظ على هذا الجهاز بس.',
+                  : 'الصق مفتاح TMDB (API Key أو Read Access Token) حتى تطلع الصور العريضة والممثلين والإعلانات والرائج. يبقى محفوظ على هذا الجهاز بس.',
               style: const TextStyle(color: C.muted, height: 1.6)),
           const SizedBox(height: 12),
           if (s.tmdb == null) ...[
@@ -105,10 +105,10 @@ class _SettingsPanelState extends State<SettingsPanel> {
                 autocorrect: false,
                 textDirection: TextDirection.ltr,
                 onSubmitted: _save,
-                decoration: const InputDecoration(labelText: 'API Read Access Token', fillColor: C.bg)),
+                decoration: const InputDecoration(labelText: 'مفتاح TMDB', fillColor: C.bg)),
             const SizedBox(height: 12),
             FilledButton(
-                onPressed: _busy ? null : () => _save(_token.text), child: Text(_busy ? 'دنتأكد منه' : 'حفظ التوكن')),
+                onPressed: _busy ? null : () => _save(_token.text), child: Text(_busy ? 'دنتأكد منه' : 'حفظ المفتاح')),
           ] else
             FilledButton(style: quietButton, onPressed: _busy ? null : () => _save(''), child: const Text('فصل TMDB')),
           if (_message != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_message!)),

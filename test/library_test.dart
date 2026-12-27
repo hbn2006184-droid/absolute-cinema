@@ -75,6 +75,28 @@ void main() {
     expect(await db.find(t(null)), null);
   });
 
+  test('accepts the short key and the long token, and keeps the key out of the cache', () async {
+    final sent = <http.Request>[];
+    final store = Store.memory();
+    TmdbClient db(String t) => TmdbClient(TmdbClient.tidy(t), store, client: MockClient((r) async {
+          sent.add(r);
+          return http.Response(jsonEncode({'results': <Object>[]}), 200);
+        }));
+    const key = '0123456789abcdef0123456789abcdef';
+    expect(await db(' $key\n').accepted(), isTrue);
+    expect(sent.last.url.queryParameters['api_key'], key);
+    expect(sent.last.headers.containsKey('Authorization'), isFalse);
+    expect(await db('Bearer aaa.bbb.ccc').accepted(), isTrue);
+    expect(sent.last.headers['Authorization'], 'Bearer aaa.bbb.ccc');
+    await db(key).trending(TitleKind.movie);
+    expect(sent.last.url.queryParameters, {'language': 'en', 'api_key': key});
+    final before = sent.length;
+    await db('aaa.bbb.ccc').trending(TitleKind.movie); // Same answer from the cache: its name has no key in it.
+    expect(sent.length, before);
+    final refused = TmdbClient(key, store, client: MockClient((_) async => http.Response('', 401)));
+    expect(await refused.accepted(), isFalse);
+  });
+
   test('reads cast, director and the best trailer from TMDB', () {
     final d = TmdbClient.parseDetails(TitleKind.movie, {
       'id': 7, 'overview': '', 'runtime': 108, 'release_date': '2025-02-01',

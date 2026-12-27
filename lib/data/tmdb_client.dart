@@ -17,15 +17,24 @@ class TmdbClient {
       path is String && path.isNotEmpty ? 'https://image.tmdb.org/t/p/$size$path' : '';
   static String _type(TitleKind k) => k == TitleKind.movie ? 'movie' : 'tv';
 
-  Future<int> _status() async => (await _http.get(Uri.https('api.themoviedb.org', '/3/authentication'), headers: _headers)
-          .timeout(const Duration(seconds: 20)))
-      .statusCode;
-  Map<String, String> get _headers => {'Authorization': 'Bearer $token', 'Accept': 'application/json'};
+  /// TMDB gives two credentials: a short API key, sent in the address, and a long token, sent as a header.
+  static final _shortKey = RegExp(r'^[0-9a-fA-F]{32}$');
+  static String tidy(String pasted) =>
+      pasted.replaceFirst(RegExp(r'^\s*bearer\s+', caseSensitive: false), '').replaceAll(RegExp(r'\s'), '');
+  bool get _short => _shortKey.hasMatch(token);
+
+  /// [uri] never holds the key, so it is safe to use as a cache name.
+  Future<http.Response> _send(Uri uri) => _http.get(
+        _short ? uri.replace(queryParameters: {...uri.queryParameters, 'api_key': token}) : uri,
+        headers: {'Accept': 'application/json', if (!_short) 'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 20));
 
   /// True when TMDB accepts the token, null when it can't be reached.
   Future<bool?> accepted() async {
     try {
-      return await _status() == 200;
+      final code = (await _send(Uri.https('api.themoviedb.org', '/3/authentication'))).statusCode;
+      if (code == 200) return true;
+      return code == 401 || code == 403 ? false : null;
     } catch (_) {
       return null;
     }
@@ -37,7 +46,7 @@ class TmdbClient {
     var body = store.cached(key, maxAge);
     if (body == null) {
       try {
-        final res = await _http.get(uri, headers: _headers).timeout(const Duration(seconds: 20));
+        final res = await _send(uri);
         if (res.statusCode != 200) return null;
         body = utf8.decode(res.bodyBytes);
         store.cache(key, body);

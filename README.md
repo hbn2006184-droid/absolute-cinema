@@ -6,7 +6,7 @@ Personal IPTV player for Windows, with iPhone to follow. It is only a player: it
 
 - Xtream sign-in. The login is kept in the device's secure storage and is never logged or uploaded.
 - Home with a banner, continue watching, trending, suggestions, new additions and rows you can reorder.
-- Movies and series with plot, cast, trailer, versions, seasons and similar titles. TMDB details need your own API Read Access Token, added in Settings.
+- Movies and series with plot, cast, trailer, versions, seasons and similar titles. TMDB details need your own API key or Read Access Token, added in Settings.
 - Live channels as cards or a programme table, with quality variants grouped and automatic reconnect.
 - Search in plain words, for example "فلم رعب جديد مترجم".
 
