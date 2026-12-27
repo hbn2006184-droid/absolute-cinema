@@ -1,0 +1,23 @@
+# One time only: makes the Android project files.
+name: Scaffold
+on:
+  push:
+    branches: [android]
+    paths: [.github/workflows/scaffold.yml]
+permissions:
+  contents: write
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: |
+          flutter --version | tee v.txt
+          flutter create --platforms=android --org com.hbn --project-name absolute_cinema .
+          mkdir /tmp/p && (cd /tmp/p && flutter create --template=plugin --platforms=android --org com.hbn cinema_phone)
+          mkdir s && cp -R android s/ && cp -R /tmp/p/cinema_phone/android s/plugin_android && cp /tmp/p/cinema_phone/pubspec.yaml s/plugin_pubspec.yaml && cp v.txt s/
+          rm -rf s/android/.gradle
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan scaffold && git rm -rfq --cached . && git add -f s && git commit -qm s && git push -qf origin scaffold
