@@ -338,18 +338,21 @@ class _TopBar extends StatelessWidget {
                       _ => const Color(0xFF232327),
                     },
                     iconColor: at == Section.settings ? C.bg : Colors.white),
-                  const SizedBox(width: 12),
-                  Lift(
-                    radius: 24,
-                    scale: 1.08,
-                    child: Tooltip(
-                      message: 'ملفك',
-                      child: InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: () => onGo(Section.settings),
-                          child: Avatar(AppScope.of(context).avatar, ring: const Color(0x40FFFFFF))),
+                  // A narrow window has no room for it; the settings lead to the same place.
+                  if (labels) ...[
+                    const SizedBox(width: 12),
+                    Lift(
+                      radius: 24,
+                      scale: 1.08,
+                      child: Tooltip(
+                        message: 'ملفك',
+                        child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: () => onGo(Section.settings),
+                            child: Avatar(AppScope.of(context).avatar, ring: const Color(0x40FFFFFF))),
+                      ),
                     ),
-                  ),
+                  ],
                 ]),
               ),
             ),

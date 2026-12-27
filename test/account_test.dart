@@ -110,11 +110,13 @@ void main() {
     a.prefs.choose(Pick.subColor, 'yellow');
     a.prefs.choose(Pick.posterSize, 'l');
     await a.setSeen(_film, true);
+    a.setProfile(' Sam ', 'owl');
     await a.cloud.enter('a@test.invalid', '123 456');
     expect((a.cloud.signedIn, a.cloud.problem, a.store.hasUnsent), (true, null, false));
 
     await b.cloud.enter('a@test.invalid', '123456');
     // Both devices use the one pass list of the pretend server.
+    expect((b.profileName, b.avatar, b.hasProfile), ('Sam', 'owl', true));
     expect(b.inMyList(_film), isTrue);
     expect(b.favorites, {'news'});
     expect(b.watchedOf(_film).all, isTrue);
@@ -225,6 +227,15 @@ void main() {
     await a.cloud.enter('a@test.invalid', '123456');
     expect(a.inMyList(_film), isTrue);
     expect(server.marks.keys.where((k) => k.contains(' list ')), hasLength(1));
+  });
+
+  test('the first pages come in order and only once', () {
+    final s = _device(_Server(), subscribed: false);
+    expect((s.welcomed, s.hasProfile, s.avatar), (false, false, 'popcorn'));
+    s.welcome();
+    s.profileLater();
+    expect((s.welcomed, s.hasProfile), (true, true));
+    expect(_device(_Server()).welcomed, isTrue, reason: 'someone with a subscription is not new');
   });
 
   test('a wrong code says so, and nothing is signed in', () async {

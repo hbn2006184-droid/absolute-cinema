@@ -7,6 +7,7 @@ import '../state/app_state.dart';
 import 'account_page.dart';
 import 'logo.dart';
 import 'motion.dart';
+import 'notice.dart';
 import 'open.dart' show push;
 import 'phone.dart';
 import 'widgets.dart';
@@ -49,6 +50,7 @@ class _Lit extends StatelessWidget {
             ),
             if (step case final n?)
               Positioned(top: topOf(context) + 26, left: 0, right: 0, child: StepDots(at: n)),
+            if (UpdateNotice.due(AppScope.of(context))) const UpdateNotice(),
             if (onBack != null)
               PositionedDirectional(
                   top: topOf(context) + 10,
@@ -142,7 +144,8 @@ class _ProfilePageState extends State<ProfilePage> {
 
   @override
   Widget build(BuildContext context) => _Lit(
-        step: widget.edit ? null : 1,
+        // Someone who used the app before is not on the first steps.
+        step: widget.edit || AppScope.of(context).client != null ? null : 1,
         onBack: widget.edit ? () => Navigator.of(context).pop() : null,
         child: Column(children: [
           AnimatedSwitcher(
