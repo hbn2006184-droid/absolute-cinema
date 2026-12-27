@@ -96,6 +96,8 @@ class AccountClient {
     final code = reply is Map ? '${reply['error_code'] ?? reply['code'] ?? ''}' : '';
     final said = reply is Map ? '${reply['message'] ?? reply['msg'] ?? ''}' : '';
     throw AccountException(switch (code) {
+      // Whatever is wrong with a pass, the way out is signing in again.
+      _ when path.startsWith('/auth/v1/token') && r.statusCode >= 400 && r.statusCode < 404 => AccountProblem.signedOut,
       'otp_expired' => AccountProblem.badCode,
       'validation_failed' || 'email_address_invalid' => AccountProblem.badEmail,
       'email_address_not_authorized' => AccountProblem.notSent,
