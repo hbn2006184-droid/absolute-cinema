@@ -26,6 +26,8 @@ jobs:
           set -o pipefail
           flutter build apk --release --target-platform android-x64 -t test/phone/main.dart 2>&1 | tee build.txt || { grep -nE "error|Error|e: |What went wrong|FAILURE|wrong|Could not|requires" build.txt | head -40 | sed 's/^ */::error::/'; exit 1; }
           cp build/app/outputs/flutter-apk/app-release.apk phone.apk
+          # The builders stay awake and hold the memory the emulator needs.
+          pkill java || true
           ffmpeg -loglevel error -f lavfi -i testsrc2=s=1280x720:r=25 -f lavfi -i sine=440 -t 60 -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac -movflags +faststart film.mp4
           ffmpeg -loglevel error -i film.mp4 -c copy -f mpegts film.ts
       - run: |
@@ -38,6 +40,8 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          cores: 2
+          ram-size: 2560M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated
           disable-animations: false
           script: python3 -u test/phone/host.py phone.apk
