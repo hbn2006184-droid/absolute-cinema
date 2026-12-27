@@ -81,6 +81,14 @@ class Pop extends StatefulWidget {
   State<Pop> createState() => _PopState();
 }
 
+/// Dark posters would give no light on a black page, so their colours are turned up.
+const _brighter = ColorFilter.matrix([
+  1.7, 0, 0, 0, 28, //
+  0, 1.7, 0, 0, 28,
+  0, 0, 1.7, 0, 28,
+  0, 0, 0, 1, 0,
+]);
+
 class _PopState extends State<Pop> {
   bool _hover = false, _focus = false;
 
@@ -105,13 +113,13 @@ class _PopState extends State<Pop> {
             child: Stack(clipBehavior: Clip.none, fit: StackFit.passthrough, children: [
               if (on)
                 Positioned(
-                  left: 0,
-                  right: 0,
-                  top: 6,
-                  bottom: -8,
+                  left: -3,
+                  right: -3,
+                  top: 2,
+                  bottom: -9,
                   child: IgnorePointer(
                     child: TweenAnimationBuilder<double>(
-                      tween: Tween(begin: 0, end: .85),
+                      tween: Tween(begin: 0, end: 1),
                       duration: motion(context, 220),
                       builder: (_, v, child) => Opacity(opacity: v, child: child),
                       child: widget.glow == null
@@ -119,8 +127,9 @@ class _PopState extends State<Pop> {
                               decoration: BoxDecoration(
                                   borderRadius: shape, boxShadow: const [BoxShadow(color: C.red, blurRadius: 22)]))
                           : ImageFiltered(
-                              imageFilter: ImageFilter.blur(sigmaX: 16, sigmaY: 16, tileMode: TileMode.decal),
-                              child: ClipRRect(borderRadius: shape, child: widget.glow)),
+                              imageFilter: ImageFilter.blur(sigmaX: 18, sigmaY: 18, tileMode: TileMode.decal),
+                              child: ColorFiltered(
+                                  colorFilter: _brighter, child: ClipRRect(borderRadius: shape, child: widget.glow))),
                     ),
                   ),
                 ),

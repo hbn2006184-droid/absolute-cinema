@@ -253,7 +253,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 padding: EdgeInsets.all(28),
                 child: Align(alignment: AlignmentDirectional.centerStart, child: Logo(width: 96, on: C.panel)))),
             _Group('المصادر', [
-              _Row('معلومات الأفلام والصور', 'This product uses the TMDB API but is not endorsed or certified by TMDB.',
+              _Row('معلومات الأفلام والصور', '\u2066This product uses the TMDB API but is not endorsed or certified by TMDB.\u2069',
                   _say('TMDB', ltr: true)),
               _Row('الترجمة', '', _say('OpenSubtitles', ltr: true)),
             ]),
@@ -447,7 +447,10 @@ class _SettingsPageState extends State<SettingsPage> {
 
   static String spent(int seconds) {
     final m = seconds ~/ 60;
-    return m < 60 ? '$m دقيقة' : '${m ~/ 60} ساعة${m % 60 == 0 ? '' : ' و${m % 60} د'}';
+    if (m < 60) return '$m دقيقة';
+    final h = m ~/ 60;
+    final hours = switch (h) { 1 => 'ساعة', 2 => 'ساعتين', <= 10 => '$h ساعات', _ => '$h ساعة' };
+    return m % 60 == 0 ? hours : '$hours و${m % 60} د';
   }
 
   // Layout

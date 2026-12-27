@@ -190,7 +190,11 @@ class _TopBar extends StatelessWidget {
               child: Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: RoundButton(Section.settings.icon, Section.settings.label, () => onGo(Section.settings),
-                    color: at == Section.settings ? C.text : C.glass,
+                    color: switch (at) {
+                      Section.settings => C.text,
+                      Section.home => C.glass,
+                      _ => const Color(0xFF232327),
+                    },
                     iconColor: at == Section.settings ? C.bg : Colors.white),
               ),
             ),
