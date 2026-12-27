@@ -8,6 +8,8 @@ import '../data/models.dart';
 import '../data/xtream_client.dart';
 import 'app_state.dart';
 import 'failover.dart';
+import 'prefs.dart';
+import 'tuning.dart';
 
 enum PlaybackStatus { connecting, playing, reconnecting, failed }
 
@@ -44,7 +46,7 @@ class Playback extends ChangeNotifier {
   PlaybackStatus status = PlaybackStatus.connecting;
   bool auto = true;
   bool _disposed = false, _tuned = false;
-  int _openId = 0;
+  int _openId = 0, _seconds = 0;
   Duration _position = Duration.zero;
   DateTime _movedAt = DateTime.now();
   DateTime? _playingSince, _errorAt;
@@ -52,6 +54,9 @@ class Playback extends ChangeNotifier {
   static const stallLimit = Duration(seconds: 15);
   static const errorLimit = Duration(seconds: 4);
 
+  bool get opened => _failover != null;
+  ChannelVariant _start(ChannelGroup g) =>
+      startingVariant(g.variants, app.dead, most: Quality.values.byName(app.prefs.get(Pick.quality)));
   ChannelVariant get current => _failover!.current;
 
   Future<void> openGroup(ChannelGroup g) async {
@@ -59,7 +64,7 @@ class Playback extends ChangeNotifier {
     final fixed = app.store.preferred(app.source, g.key);
     final match = g.variants.where((v) => v.channel.id == fixed).firstOrNull;
     auto = match == null;
-    _failover = Failover(g.variants, match ?? startingVariant(g.variants, app.dead), auto: auto);
+    _failover = Failover(g.variants, match ?? _start(g), auto: auto && app.prefs.on(Flag.failover));
     app.watched(g);
     await _open(PlaybackStatus.connecting);
   }
@@ -68,7 +73,7 @@ class Playback extends ChangeNotifier {
   Future<void> choose(ChannelVariant? v) async {
     app.store.setPreferred(app.source, group.key, v?.channel.id);
     auto = v == null;
-    _failover = Failover(group.variants, v ?? startingVariant(group.variants, app.dead), auto: auto);
+    _failover = Failover(group.variants, v ?? _start(group), auto: auto && app.prefs.on(Flag.failover));
     await _open(PlaybackStatus.connecting);
   }
 
@@ -90,6 +95,7 @@ class Playback extends ChangeNotifier {
       await native.setProperty('cache', 'yes');
       await native.setProperty('demuxer-readahead-secs', '20');
       await native.setProperty('network-timeout', '15');
+      await preferLanguages(player, app.prefs);
     }
     if (_disposed || id != _openId) return;
     final url = app.client!.liveUrl(current.channel.id);
@@ -110,6 +116,10 @@ class Playback extends ChangeNotifier {
       return;
     }
     if (_position > Duration.zero && still < const Duration(seconds: 2)) {
+      if (++_seconds >= 30) {
+        app.logWatching(null, '', _seconds);
+        _seconds = 0;
+      }
       if (status != PlaybackStatus.playing) {
         status = PlaybackStatus.playing;
         _playingSince = now;

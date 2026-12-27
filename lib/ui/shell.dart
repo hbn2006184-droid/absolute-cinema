@@ -4,11 +4,14 @@ import 'package:flutter/services.dart';
 import '../core/theme.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
+import '../state/prefs.dart';
 import 'browse_page.dart';
 import 'home_page.dart';
 import 'live_page.dart';
+import 'logo.dart';
+import 'motion.dart';
 import 'search_page.dart';
-import 'settings_dialog.dart';
+import 'settings_page.dart';
 import 'widgets.dart';
 
 enum Section {
@@ -16,46 +19,86 @@ enum Section {
   movies('أفلام', Icons.movie_rounded),
   series('مسلسلات', Icons.video_library_rounded),
   live('مباشر', Icons.sensors_rounded),
-  search('بحث', Icons.search_rounded);
+  search('بحث', Icons.search_rounded),
+  settings('الإعدادات', Icons.tune_rounded);
 
   const Section(this.label, this.icon);
   final String label;
   final IconData icon;
+  static final tabs = values.where((s) => s != settings).toList();
 }
 
 class Shell extends StatefulWidget {
-  const Shell({super.key, this.start = Section.home});
-  final Section start;
+  const Shell({super.key, this.start, this.settings = SettingsTab.source});
+
+  /// The page to open on; the settings decide when this is null.
+  final Section? start;
+  final SettingsTab settings;
   @override
   State<Shell> createState() => _ShellState();
 }
 
 class _ShellState extends State<Shell> {
-  late Section _at = widget.start;
+  late Section _at = widget.start ??
+      Section.values.byName(AppScope.read(context).prefs.get(Pick.startPage));
   void _go(Section s) => setState(() => _at = s);
 
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
+    final days = s.expiryNotice;
+    if (s.firstLoad) return Scaffold(body: LibraryStatus(state: s));
     return CallbackShortcuts(
-      bindings: {const SingleActivator(LogicalKeyboardKey.keyF, control: true): () => _go(Section.search)},
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true): () => _go(Section.search),
+        const SingleActivator(LogicalKeyboardKey.comma, control: true): () => _go(Section.settings),
+      },
       child: Focus(
         autofocus: true,
         child: Scaffold(
           body: Stack(children: [
             Positioned.fill(
-              child: switch (_at) {
-                Section.home =>
-                  HomePage(onSection: (k) => _go(k == TitleKind.movie ? Section.movies : Section.series)),
-                Section.movies => const BrowsePage(key: ValueKey('movies'), kind: TitleKind.movie),
-                Section.series => const BrowsePage(key: ValueKey('series'), kind: TitleKind.series),
-                Section.live => const LivePage(),
-                Section.search => const SearchPage(),
-              },
+              child: AnimatedSwitcher(
+                duration: motion(context, 200),
+                child: KeyedSubtree(
+                  key: ValueKey(_at),
+                  child: switch (_at) {
+                    Section.home =>
+                      HomePage(onSection: (k) => _go(k == TitleKind.movie ? Section.movies : Section.series)),
+                    Section.movies => const BrowsePage(kind: TitleKind.movie),
+                    Section.series => const BrowsePage(kind: TitleKind.series),
+                    Section.live => const LivePage(),
+                    Section.search => const SearchPage(),
+                    Section.settings => SettingsPage(start: widget.settings),
+                  },
+                ),
+              ),
             ),
             Positioned(top: 0, left: 0, right: 0, child: _TopBar(at: _at, onGo: _go)),
             if (s.refreshing)
-              const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2)),
+              const Positioned(top: 0, left: 0, right: 0, child: LinearProgressIndicator(minHeight: 2)),
+            if (days != null && _at != Section.settings)
+              Positioned(
+                bottom: 20,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 20),
+                    padding: const EdgeInsetsDirectional.fromSTEB(22, 10, 10, 10),
+                    decoration: BoxDecoration(
+                        color: C.raised,
+                        borderRadius: BorderRadius.circular(12),
+                        boxShadow: const [BoxShadow(color: Colors.black, blurRadius: 24)]),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Flexible(
+                          child: Text(expiryText(days), style: const TextStyle(fontWeight: FontWeight.w600))),
+                      const SizedBox(width: 18),
+                      TextButton(onPressed: s.hushExpiry, child: const Text('ذكرني باچر')),
+                    ]),
+                  ),
+                ),
+              ),
           ]),
         ),
       ),
@@ -63,59 +106,95 @@ class _ShellState extends State<Shell> {
   }
 }
 
+String expiryText(int days) => switch (days) {
+      <= 0 => 'اشتراكك منتهي',
+      1 => 'اشتراكك ينتهي خلال يوم',
+      2 => 'باقي يومين على انتهاء اشتراكك',
+      <= 10 => 'باقي $days أيام على انتهاء اشتراكك',
+      _ => 'باقي $days يوم على انتهاء اشتراكك',
+    };
+
 class _TopBar extends StatelessWidget {
   const _TopBar({required this.at, required this.onGo});
   final Section at;
   final void Function(Section) onGo;
 
   @override
-  Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
-    return LayoutBuilder(builder: (context, box) {
-      final labels = box.maxWidth >= 760;
-      Widget tab(Section x) => Semantics(
-            selected: x == at,
-            child: TextButton(
-              onPressed: () => onGo(x),
-              style: TextButton.styleFrom(
-                backgroundColor: x == at ? accent : Colors.transparent,
-                foregroundColor: x == at ? C.onAccent : C.text,
-                minimumSize: const Size(46, 46),
-                padding: EdgeInsets.symmetric(horizontal: labels ? 16 : 10),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final labels = box.maxWidth >= 820;
+        Widget tab(Section x) {
+          final on = x == at;
+          return Semantics(
+            selected: on,
+            child: Lift(
+              radius: 22,
+              scale: 1.04,
+              child: TextButton(
+                onPressed: () => onGo(x),
+                style: TextButton.styleFrom(
+                  backgroundColor: on ? C.red : Colors.transparent,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(46, 44),
+                  padding: EdgeInsets.symmetric(horizontal: labels ? 20 : 10),
+                  shape: const StadiumBorder(),
+                ),
+                child: labels
+                    ? Text(x.label,
+                        style: TextStyle(
+                            fontFamily: 'Alexandria', fontWeight: on ? FontWeight.w700 : FontWeight.w500, fontSize: 16))
+                    : Icon(x.icon, size: 20, semanticLabel: x.label),
               ),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(x.icon, size: 20, semanticLabel: labels ? null : x.label),
-                if (labels) ...[
-                  const SizedBox(width: 8),
-                  Text(x.label, style: const TextStyle(fontFamily: 'Alexandria', fontWeight: FontWeight.w600, fontSize: 15)),
-                ],
-              ]),
             ),
           );
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
-        child: Row(children: [
-          Expanded(
-            child: box.maxWidth >= 1000
-                ? const Text(appName,
-                    style: TextStyle(
-                        fontSize: 19, fontWeight: FontWeight.w700, shadows: [Shadow(blurRadius: 12)]))
-                : const SizedBox.shrink(),
-          ),
-          Container(
-            padding: const EdgeInsets.all(5),
-            decoration: BoxDecoration(color: const Color(0xF21E222C), borderRadius: BorderRadius.circular(18)),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [for (final x in Section.values) tab(x)]),
-          ),
-          Expanded(
-            child: Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: RoundButton(Icons.settings_rounded, 'الإعدادات', () => showSettings(context)),
+        }
+
+        return Container(
+          decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                  begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xE60A0A0C), C.clear])),
+          padding: const EdgeInsets.fromLTRB(pagePad, 16, pagePad, 16),
+          child: Row(children: [
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Semantics(
+                  button: true,
+                  label: 'الرئيسية',
+                  child: Lift(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => onGo(Section.home),
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          const Logo(width: 42),
+                          if (box.maxWidth >= 1120) ...const [
+                            SizedBox(width: 12),
+                            Text(appName,
+                                textDirection: TextDirection.ltr,
+                                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                          ],
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
-          ),
-        ]),
-      );
-    });
-  }
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(color: const Color(0xD90A0A0C), borderRadius: BorderRadius.circular(28)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [for (final x in Section.tabs) tab(x)]),
+            ),
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: RoundButton(Section.settings.icon, Section.settings.label, () => onGo(Section.settings),
+                    color: at == Section.settings ? C.text : C.glass,
+                    iconColor: at == Section.settings ? C.bg : Colors.white),
+              ),
+            ),
+          ]),
+        );
+      });
 }

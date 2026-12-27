@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../core/theme.dart';
 import 'player_host.dart';
+import 'widgets.dart' show Btn;
 
 String clock(Duration d) {
   String two(int n) => '$n'.padLeft(2, '0');
@@ -127,13 +127,7 @@ class _VodChromeState extends State<VodChrome> {
             const SizedBox(height: 8),
             Row(children: [
               if (widget.onNext != null)
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                      backgroundColor: C.text, foregroundColor: C.bg, minimumSize: const Size(0, 48)),
-                  onPressed: widget.onNext,
-                  icon: const Icon(Icons.skip_next_rounded),
-                  label: const Text('الحلقة التالية'),
-                ),
+                Btn('الحلقة التالية', widget.onNext, icon: Icons.skip_next_rounded, height: 48),
               Expanded(
                   child: Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 8, children: widget.bottom)),
             ]),

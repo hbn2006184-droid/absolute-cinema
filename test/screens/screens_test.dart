@@ -10,11 +10,15 @@ import 'package:absolute_cinema/data/xtream_client.dart';
 import 'package:absolute_cinema/state/app_state.dart';
 import 'package:absolute_cinema/ui/pick_dialog.dart';
 import 'package:absolute_cinema/ui/player_host.dart';
-import 'package:absolute_cinema/ui/settings_dialog.dart';
+import 'package:absolute_cinema/ui/login_page.dart';
+import 'package:absolute_cinema/ui/logo.dart';
+import 'package:absolute_cinema/ui/person_page.dart';
+import 'package:absolute_cinema/ui/settings_page.dart';
 import 'package:absolute_cinema/ui/shell.dart';
 import 'package:absolute_cinema/ui/title_page.dart';
 import 'package:absolute_cinema/ui/vod_chrome.dart';
 import 'package:absolute_cinema/ui/widgets.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/services.dart';
@@ -56,14 +60,34 @@ class _SampleState extends AppState {
   @override
   Future<Details> details(Title t) => SynchronousDetails(Details(
         plot: 'سائق قطار برحلته الأخيرة، وراكب ما موجود اسمه بالقائمة. كل محطة تكشف جزء من الحقيقة، والطريق يصير أطول كل ما قربوا من النهاية.',
-        genres: const ['دراما', 'إثارة'], director: 'مخرج تجريبي', minutes: 108, year: 2025, rating: 7.8, age: 'PG-13', trailer: 'abcdefghijk',
+        genres: const ['دراما', 'إثارة'], crew: const [Person('مخرج تجريبي', role: 'المخرج', photo: 'face0', id: 99)], minutes: 108, year: 2025, rating: 7.8, age: 'PG-13', trailer: 'abcdefghijk',
         backdrop: 'wide-${t.name}', poster: t.poster,
-        cast: [for (var i = 1; i < 11; i++) Person('ممثل $i', role: 'شخصية $i', photo: i.isEven ? 'face$i' : '')],
+        cast: [for (var i = 1; i < 11; i++) Person('ممثل $i', role: 'شخصية $i', id: i, photo: i % 4 == 3 ? '' : 'face$i')],
         episodes: t.kind == TitleKind.movie ? const [] : [
           for (var s = 1; s < 4; s++)
             for (var e = 1; e < 9; e++) Episode(id: '$s-$e', season: s, number: e, title: 'عنوان الحلقة', image: 'ep$s$e', plot: 'أحداث الحلقة باختصار'),
         ],
       ));
+
+  @override
+  Future<int?> personId(Person p) => SynchronousFuture(p.id);
+
+  @override
+  Future<PersonInfo?> person(int id) => _Named(PersonInfo(
+        id: id, name: 'مخرج تجريبي', photo: 'face0', born: DateTime(1970, 3, 2), place: 'بغداد، العراق',
+        about: 'بدأ بأفلام قصيرة، وبعدها صار يخرج أفلام طويلة ومسلسلات. اشتغل ويا فريق ثابت من أول فلم، ومعروف بالمشاهد الليلية والقصص اللي تصير بمكان واحد.',
+        works: [
+          for (final (i, t) in [...movies.titles.skip(4).take(6), ...series.titles.skip(2).take(3)].indexed)
+            Work(t, directed: true, acted: i.isEven),
+          for (var i = 0; i < 9; i++)
+            Work(Title(kind: TitleKind.movie, id: 'tmdb-$i', key: 'x/$i', name: 'عمل قديم ${i + 1}', poster: 'old$i', year: 1999 + i, available: false), directed: true),
+        ],
+      ));
+}
+
+/// A page of its own for people, so none of them is a real one.
+class _Named extends SynchronousFuture<PersonInfo?> {
+  _Named(super.value);
 }
 
 /// Completes in the same frame, so a picture needs no waiting.
@@ -102,9 +126,22 @@ _SampleState sample() {
     store.setFavorite(s.source, g.key, true);
   }
   store.addRecent(s.source, groups[4].key);
+  store.addSeen(s.source, movies[4].key, 0, 0);
+  store.addSeen(s.source, movies[12].key, 0, 0);
+  for (final (i, t) in [series[1], series[6], series[7]].indexed) {
+    store.setEpisodeCount(s.source, t.key, 24);
+    for (var e = 0; e < (i == 2 ? 24 : 5); e++) {
+      store.addSeen(s.source, t.key, 1 + e ~/ 8, 1 + e % 8);
+    }
+  }
+  for (final (i, m) in [35, 80, 0, 20, 55, 120, 95].indexed) {
+    store.logWatching(s.source, 'movie', i.isEven ? 'دراما' : 'أكشن', m * 60, DateTime.now().subtract(Duration(days: i)));
+  }
   s
     ..categories = live
     ..ready = true
+    ..account = AccountInfo(expires: DateTime.now().add(const Duration(days: 24)), maxConnections: 1, activeConnections: 1)
+    ..allCategories = const {'live': live, 'movie': cats, 'series': cats}
     ..apply(groups, {TitleKind.movie: movies, TitleKind.series: series}, const {TitleKind.movie: cats, TitleKind.series: cats});
   s.movies.trending = movies.skip(3).take(12).toList();
   s.series.trending = [...series.skip(5).take(10)];
@@ -112,17 +149,18 @@ _SampleState sample() {
   return s;
 }
 
-Future<void> shoot(WidgetTester tester, String name, Widget page, {double height = 880, double width = 1440}) async {
+Future<void> shoot(WidgetTester tester, String name, Widget page, {double height = 900, double width = 1440, Finder? over, void Function(AppState)? before}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(width, height);
   addTearDown(tester.view.reset);
   final s = sample();
+  before?.call(s);
   await tester.pumpWidget(AppScope(
     state: s,
     child: RepaintBoundary(
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: buildTheme(s.accent),
+        theme: buildTheme(),
         locale: const Locale('ar'),
         supportedLocales: const [Locale('ar')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -131,6 +169,16 @@ Future<void> shoot(WidgetTester tester, String name, Widget page, {double height
     ),
   ));
   await tester.pump(const Duration(milliseconds: 700));
+  if (over != null) {
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await tester.ensureVisible(over);
+    await tester.pump(const Duration(milliseconds: 100));
+    await mouse.moveTo(tester.getCenter(over));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 400));
+  }
   await tester.pump(const Duration(milliseconds: 700));
   final broken = tester.takeException();
   await expectLater(find.byType(MaterialApp), matchesGoldenFile('images/$name.png'));
@@ -147,16 +195,29 @@ void main() {
     Art.testPicture = (url, fit) => CustomPaint(painter: _Scene(url), size: Size.infinite);
   });
 
+  testWidgets('opening, half way', (t) => shoot(t, 'intro', const Intro(ready: false, play: true, child: SizedBox())));
+  testWidgets('first subscription', (t) => shoot(t, 'login', const LoginPage()));
+  testWidgets('first download', (t) => shoot(t, 'preparing', const Shell(), before: (s) {
+        s
+          ..firstLoad = true
+          ..refreshing = true
+          ..partsDone = 1;
+      }));
   testWidgets('home', (t) => shoot(t, 'home', const Shell()));
-  testWidgets('home, whole page', (t) => shoot(t, 'home_long', const Shell(), height: 3300));
+  testWidgets('poster under the mouse', (t) => shoot(t, 'pop', const Shell(start: Section.movies), over: find.byType(PosterCard).at(2)));
+  testWidgets('person', (t) => shoot(t, 'person', const PersonPage(person: Person('مخرج تجريبي', id: 99)), height: 1300));
+  for (final tab in SettingsTab.values) {
+    testWidgets('settings, ${tab.name}', (t) => shoot(t, 'settings_${tab.name}', Shell(start: Section.settings, settings: tab), height: 1250));
+  }
+  testWidgets('home, whole page', (t) => shoot(t, 'home_long', const Shell(), height: 5200));
   testWidgets('movies', (t) => shoot(t, 'movies', const Shell(start: Section.movies)));
+  testWidgets('expiry notice', (t) => shoot(t, 'expiry', const Shell(start: Section.series), before: (s) => s.account = AccountInfo(expires: DateTime.now().add(const Duration(days: 3)))));
   testWidgets('live', (t) => shoot(t, 'live', const Shell(start: Section.live)));
   testWidgets('search', (t) => shoot(t, 'search', const Shell(start: Section.search)));
   testWidgets('narrow window', (t) => shoot(t, 'narrow', const Shell(), width: 700, height: 900));
-  testWidgets('movie page', (t) => shoot(t, 'movie', TitlePage(title: sample().movies.titles.first)));
-  testWidgets('series page', (t) => shoot(t, 'series', TitlePage(title: sample().series.titles[1])));
+  testWidgets('movie page', (t) => shoot(t, 'movie', TitlePage(title: sample().movies.titles.first), height: 1300));
+  testWidgets('series page', (t) => shoot(t, 'series', TitlePage(title: sample().series.titles[1]), height: 1500));
   testWidgets('pick for me', (t) => shoot(t, 'pick', const Scaffold(body: Dialog(backgroundColor: C.panel, child: PickForMe()))));
-  testWidgets('settings', (t) => shoot(t, 'settings', const Scaffold(body: Dialog(backgroundColor: C.panel, child: SettingsPanel()))));
   testWidgets('player', (t) => shoot(
       t,
       'player',

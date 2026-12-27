@@ -52,7 +52,7 @@ class SmartQuery {
         left.add(w);
       }
     }
-    words = normalize(left.join(' ')).split(' ').where((w) => w.isNotEmpty).toList();
+    words = loose(normalize(left.join(' '))).split(' ').where((w) => w.isNotEmpty).toList();
   }
   late final bool fresh, subtitled, dubbed;
   late final TitleKind? kind;
@@ -62,13 +62,18 @@ class SmartQuery {
   bool get filters => fresh || subtitled || dubbed || kind != null || genre != null;
   bool get isEmpty => words.isEmpty && !filters;
 
-  bool matches(Title t, String categoryName) {
+  /// [key] is the title's name in its loose spelling. With [forgiving], small typing mistakes still match.
+  bool matches(Title t, String categoryName, {String? key, bool forgiving = false}) {
     if (kind != null && t.kind != kind) return false;
     final about = '${t.genre} $categoryName';
     if (genre != null && !genre!.matches(about)) return false;
     final language = '${t.rawName} $categoryName';
     if (subtitled && !language.contains('مترجم')) return false;
     if (dubbed && !language.contains('مدبلج')) return false;
-    return words.every(t.key.contains);
+    final name = key ?? loose(t.key);
+    if (!forgiving) return words.every(name.contains);
+    final parts = name.split(RegExp('[ /]'));
+    return words.isNotEmpty &&
+        words.every((w) => w.length < 4 ? parts.contains(w) : parts.any((p) => nearly(w, p, w.length < 7 ? 1 : 2)));
   }
 }

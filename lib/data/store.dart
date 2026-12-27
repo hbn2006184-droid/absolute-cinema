@@ -9,6 +9,7 @@ class Store {
       // Catalogue tables are only a cache, so an older layout is dropped and downloaded again.
       _db.execute('DROP TABLE IF EXISTS categories; DROP TABLE IF EXISTS channels; PRAGMA user_version = 2;');
     }
+    final hadSeen = _db.select("SELECT 1 FROM sqlite_master WHERE name = 'seen'").isNotEmpty;
     _db.execute('''
 PRAGMA journal_mode = WAL;
 CREATE TABLE IF NOT EXISTS categories(source TEXT, kind TEXT, id TEXT, name TEXT, ord INTEGER, PRIMARY KEY(source, kind, id));
@@ -24,7 +25,17 @@ CREATE TABLE IF NOT EXISTS recents(source TEXT, grp TEXT, at INTEGER, PRIMARY KE
 CREATE TABLE IF NOT EXISTS preferred_quality(source TEXT, grp TEXT, channel TEXT, PRIMARY KEY(source, grp));
 CREATE TABLE IF NOT EXISTS health(source TEXT, channel TEXT, fails INTEGER, PRIMARY KEY(source, channel));
 CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS seen(source TEXT, grp TEXT, season INTEGER, episode INTEGER, at INTEGER, PRIMARY KEY(source, grp, season, episode));
+CREATE TABLE IF NOT EXISTS episode_counts(source TEXT, grp TEXT, n INTEGER, at INTEGER, PRIMARY KEY(source, grp));
+CREATE TABLE IF NOT EXISTS matches(source TEXT, grp TEXT, tmdb INTEGER, PRIMARY KEY(source, grp));
+CREATE TABLE IF NOT EXISTS follows(id INTEGER PRIMARY KEY, name TEXT, photo TEXT, at INTEGER);
+CREATE TABLE IF NOT EXISTS watch_log(source TEXT, day TEXT, kind TEXT, genre TEXT, secs INTEGER, PRIMARY KEY(source, day, kind, genre));
+CREATE TABLE IF NOT EXISTS delays(source TEXT, grp TEXT, subs REAL, audio REAL, PRIMARY KEY(source, grp));
 ''');
+    if (!hadSeen) {
+      // Earlier versions kept "finished" only beside the stopping place.
+      _db.execute('INSERT OR IGNORE INTO seen SELECT source, grp, season, episode, at FROM progress WHERE done = 1');
+    }
   }
   factory Store.open(String path) => Store(sqlite3.open(path));
   factory Store.memory() => Store(sqlite3.openInMemory());
@@ -96,6 +107,94 @@ CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT);
 
   void clearProgress(String source, String key) =>
       _db.execute('DELETE FROM progress WHERE source = ? AND grp = ?', [source, key]);
+
+  void clearAllProgress(String source) => _transaction(() {
+        _db.execute('DELETE FROM progress WHERE source = ?', [source]);
+        _db.execute('DELETE FROM seen WHERE source = ?', [source]);
+      });
+
+  // Finished movies and episodes. A movie is season 0, episode 0; so is a series marked as a whole.
+
+  Map<String, Map<(int, int), int>> seen(String source) {
+    final out = <String, Map<(int, int), int>>{};
+    for (final r in _db.select('SELECT grp, season, episode, at FROM seen WHERE source = ?', [source])) {
+      (out[r['grp'] as String] ??= {})[(r['season'] as int, r['episode'] as int)] = r['at'] as int;
+    }
+    return out;
+  }
+
+  void setSeen(String source, String key, Iterable<(int, int)> items, bool on) => _transaction(() {
+        for (final (s, e) in items) {
+          if (on) {
+            _db.execute('INSERT OR IGNORE INTO seen VALUES(?,?,?,?,?)', [source, key, s, e, _now]);
+          } else {
+            _db.execute('DELETE FROM seen WHERE source = ? AND grp = ? AND season = ? AND episode = ?', [source, key, s, e]);
+          }
+          // Either way the old stopping place no longer means anything.
+          _db.execute('DELETE FROM progress WHERE source = ? AND grp = ? AND season = ? AND episode = ?', [source, key, s, e]);
+        }
+      });
+
+  void addSeen(String source, String key, int season, int episode) =>
+      _db.execute('INSERT OR REPLACE INTO seen VALUES(?,?,?,?,?)', [source, key, season, episode, _now]);
+
+  void dropProgress(String source, Progress p) =>
+      _db.execute('DELETE FROM progress WHERE source = ? AND kind = ? AND item = ?', [source, p.kind.name, p.itemId]);
+
+  /// How many episodes a series had, and when that was counted.
+  Map<String, (int, int)> episodeCounts(String source) => {
+        for (final r in _db.select('SELECT grp, n, at FROM episode_counts WHERE source = ?', [source]))
+          r['grp'] as String: (r['n'] as int, r['at'] as int),
+      };
+  void setEpisodeCount(String source, String key, int n) =>
+      _db.execute('INSERT OR REPLACE INTO episode_counts VALUES(?,?,?,?)', [source, key, n, _now]);
+
+  int? match(String source, String key) {
+    final r = _db.select('SELECT tmdb FROM matches WHERE source = ? AND grp = ?', [source, key]);
+    return r.isEmpty ? null : r.first['tmdb'] as int;
+  }
+
+  void setMatch(String source, String key, int tmdb) =>
+      _db.execute('INSERT OR REPLACE INTO matches VALUES(?,?,?)', [source, key, tmdb]);
+
+  List<(Person, int)> follows() => [
+        for (final r in _db.select('SELECT * FROM follows ORDER BY at DESC'))
+          (Person(r['name'] as String, photo: r['photo'] as String, id: r['id'] as int), r['at'] as int),
+      ];
+  void setFollow(Person p, bool on) => on
+      ? _db.execute('INSERT OR REPLACE INTO follows VALUES(?,?,?,?)', [p.id, p.name, p.photo, _now])
+      : _db.execute('DELETE FROM follows WHERE id = ?', [p.id]);
+
+  /// Subtitle and sound delay in seconds.
+  (double, double) delays(String source, String key) {
+    final r = _db.select('SELECT subs, audio FROM delays WHERE source = ? AND grp = ?', [source, key]);
+    return r.isEmpty ? (0, 0) : ((r.first['subs'] as num).toDouble(), (r.first['audio'] as num).toDouble());
+  }
+
+  void setDelays(String source, String key, double subs, double audio) =>
+      _db.execute('INSERT OR REPLACE INTO delays VALUES(?,?,?,?)', [source, key, subs, audio]);
+
+  // Watching time, added up per day.
+
+  static String dayOf(DateTime d) => '${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}';
+
+  void logWatching(String source, String kind, String genre, int seconds, [DateTime? when]) => _db.execute(
+      'INSERT INTO watch_log VALUES(?,?,?,?,?) ON CONFLICT(source, day, kind, genre) DO UPDATE SET secs = secs + excluded.secs',
+      [source, dayOf(when ?? DateTime.now()), kind, genre, seconds]);
+
+  Map<String, int> secondsPerDay(String source, String from) => {
+        for (final r in _db.select(
+            'SELECT day, SUM(secs) s FROM watch_log WHERE source = ? AND day >= ? GROUP BY day', [source, from]))
+          r['day'] as String: r['s'] as int,
+      };
+  Map<String, int> secondsPerGenre(String source, String from) => {
+        for (final r in _db.select(
+            "SELECT genre, SUM(secs) s FROM watch_log WHERE source = ? AND day >= ? AND genre <> '' GROUP BY genre ORDER BY s DESC",
+            [source, from]))
+          r['genre'] as String: r['s'] as int,
+      };
+
+  void clearPictures() => _db.execute('DELETE FROM web_cache');
 
   /// Newest first.
   List<Progress> progress(String source) => [

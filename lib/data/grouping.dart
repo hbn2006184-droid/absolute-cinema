@@ -37,22 +37,30 @@ String normalize(String s) => displayName(s).toLowerCase().replaceAll(_noise, ' 
 
 /// Groups variants of a channel. Channels only join when their categories also match
 /// apart from quality words, so "Sport 1" of two countries stays two channels.
-List<ChannelGroup> groupChannels(List<Channel> channels, List<Category> categories) {
+///
+/// [clean] drops country marks such as "IT:" from the shown name; [merge] off keeps every variant apart.
+List<ChannelGroup> groupChannels(List<Channel> channels, List<Category> categories, {bool clean = true, bool merge = true}) {
   final catKeys = {for (final c in categories) c.id: normalize(c.name)};
   final map = <String, List<ChannelVariant>>{};
   for (final c in channels) {
-    final key = '${catKeys[c.categoryId] ?? c.categoryId}/${normalize(c.name)}';
+    final key = '${catKeys[c.categoryId] ?? c.categoryId}/${normalize(c.name)}${merge ? '' : '#${c.id}'}';
     (map[key] ??= []).add(ChannelVariant(c, qualityOf(c.name)));
   }
   return [
     for (final e in map.entries)
       ChannelGroup(
         key: e.key,
-        name: displayName(e.value.first.channel.name),
+        name: _shownName(e.value.first.channel.name, clean),
         logo: e.value.map((v) => v.channel.logo).firstWhere((l) => l.isNotEmpty, orElse: () => ''),
         variants: _bestFirst(e.value),
       ),
   ];
+}
+
+String _shownName(String raw, bool clean) {
+  if (!clean) return raw.trim();
+  final short = displayName(raw).replaceFirst(_prefix, '').trim();
+  return short.isEmpty ? displayName(raw) : short;
 }
 
 List<ChannelVariant> _bestFirst(List<ChannelVariant> list) {
@@ -86,5 +94,44 @@ final _versionWords = RegExp(r'مترجمة|مترجم|مدبلجة|مدبلج|\
 
 String titleKey(TitleKind kind, String name, int? year) => '${kind.name}/${normalize(name)}/${year ?? ''}';
 
-Future<List<ChannelGroup>> groupInBackground(List<Channel> channels, List<Category> categories) =>
-    Isolate.run(() => groupChannels(channels, categories));
+Future<List<ChannelGroup>> groupInBackground(List<Channel> channels, List<Category> categories,
+        {bool clean = true, bool merge = true}) =>
+    Isolate.run(() => groupChannels(channels, categories, clean: clean, merge: merge));
+
+final _marks = RegExp('[\u064B-\u0652\u0640]');
+
+/// One spelling for letters people mix up, so "احلام" finds "أحلام".
+String loose(String s) => s
+    .toLowerCase()
+    .replaceAll(_marks, '')
+    .replaceAll(RegExp('[أإآٱ]'), 'ا')
+    .replaceAll('ة', 'ه')
+    .replaceAll('ى', 'ي')
+    .replaceAll('ؤ', 'و')
+    .replaceAll('ئ', 'ي')
+    .replaceAll('گ', 'ك')
+    .replaceAll('چ', 'ج')
+    .replaceAll('پ', 'ب');
+
+/// True when [a] becomes [b] with at most [max] letters added, dropped, changed or swapped.
+bool nearly(String a, String b, int max) {
+  if ((a.length - b.length).abs() > max) return false;
+  var before = <int>[], row = List.generate(b.length + 1, (i) => i);
+  for (var i = 1; i <= a.length; i++) {
+    final next = List.filled(b.length + 1, i);
+    var best = i;
+    for (var j = 1; j <= b.length; j++) {
+      final cost = a.codeUnitAt(i - 1) == b.codeUnitAt(j - 1) ? 0 : 1;
+      var v = row[j - 1] + cost;
+      if (row[j] + 1 < v) v = row[j] + 1;
+      if (next[j - 1] + 1 < v) v = next[j - 1] + 1;
+      if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] && before[j - 2] + 1 < v) v = before[j - 2] + 1;
+      next[j] = v;
+      if (v < best) best = v;
+    }
+    if (best > max) return false;
+    before = row;
+    row = next;
+  }
+  return row[b.length] <= max;
+}

@@ -1,13 +1,16 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart' hide Title;
 
 import '../core/theme.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
+import '../state/prefs.dart';
+import 'arrange_dialogs.dart';
+import 'motion.dart';
 import 'open.dart';
 import 'pick_dialog.dart';
-import 'settings_dialog.dart';
 import 'widgets.dart';
 
 class HomePage extends StatelessWidget {
@@ -20,54 +23,51 @@ class HomePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     if (s.groups.isEmpty && s.movies.titles.isEmpty && s.series.titles.isEmpty) return LibraryStatus(state: s);
-    final hero = s.heroTitles;
+    final hero = s.prefs.on(Flag.hero) ? s.heroTitles : const <Title>[];
     return ListView(padding: const EdgeInsets.only(bottom: 40), children: [
-      if (hero.isNotEmpty) Banner8(titles: hero) else const SizedBox(height: 100),
+      if (hero.isNotEmpty) HeroBanner(titles: hero) else const SizedBox(height: 100),
+      const SizedBox(height: 14),
       for (final r in s.rowOrder)
         if (!s.hiddenRows.contains(r)) _row(context, s, r) ?? const SizedBox.shrink(),
-      Center(
-        child: OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-              foregroundColor: C.text, minimumSize: const Size(0, 48), side: const BorderSide(color: C.raised)),
-          onPressed: () => showRowSettings(context),
-          icon: const Icon(Icons.tune),
-          label: const Text('تخصيص الرئيسية'),
-        ),
-      ),
+      Center(child: Btn('تخصيص الرئيسية', () => showRowSettings(context), icon: Icons.tune_rounded, tone: Tone.quiet)),
     ]);
   }
 
-  Widget? _posters(String title, List<Title> list,
-          {String? subtitle, VoidCallback? onMore, String? badge, bool ranked = false}) =>
-      list.isEmpty
-          ? null
-          : Shelf(
-              title: title,
-              subtitle: subtitle,
-              onMore: onMore,
-              height: 234,
-              itemWidth: ranked ? 220 : 156,
-              count: list.length,
-              item: (c, i) => PosterCard(list[i],
-                  rank: ranked ? i + 1 : null, badge: badge, onTap: () => openTitle(c, list[i])),
-            );
+  Widget? _posters(BuildContext context, String title, List<Title> list,
+      {String? subtitle, VoidCallback? onMore, String? badge, bool ranked = false}) {
+    if (list.isEmpty) return null;
+    final w = posterWidth(context);
+    return Shelf(
+      title: title,
+      subtitle: subtitle,
+      onMore: onMore,
+      height: w * 1.5,
+      itemWidth: ranked ? w + 76 : w,
+      count: list.length,
+      item: (c, i) =>
+          PosterCard(list[i], rank: ranked ? i + 1 : null, badge: badge, onTap: () => openTitle(c, list[i])),
+    );
+  }
 
   Widget? _channels(String title, List<ChannelGroup> list) => list.isEmpty
       ? null
       : Shelf(
           title: title,
-          height: 136,
-          itemWidth: 216,
+          height: 148,
+          itemWidth: 262,
           count: list.length,
-          item: (c, i) => ChannelTile(list[i], onTap: () => openChannel(c, list, i)),
+          item: (c, i) => ChannelTile(list[i], onTap: () => unawaited(openChannel(c, list, i))),
         );
 
-  Widget? _ranking(AppState s, TitleKind k, HomeRow r) {
+  Widget? _ranking(BuildContext context, AppState s, TitleKind k, HomeRow r) {
     final shelf = s.shelf(k);
-    final trending = shelf.trending.isNotEmpty;
+    var trending = shelf.trending;
+    if (s.prefs.on(Flag.onlyMine)) trending = trending.where((t) => t.available).toList();
     // Without TMDB there is no trending list, so the row says what it really shows.
-    final name = trending ? r.label : (k == TitleKind.movie ? 'أفلام بأعلى تقييم' : 'مسلسلات بأعلى تقييم');
-    return _posters(name, (trending ? shelf.trending : shelf.top).take(20).toList(), ranked: true);
+    final name =
+        trending.isNotEmpty ? r.label : (k == TitleKind.movie ? 'أفلام بأعلى تقييم' : 'مسلسلات بأعلى تقييم');
+    return _posters(context, name, (trending.isNotEmpty ? trending : shelf.top).take(20).toList(),
+        ranked: s.prefs.on(Flag.ranks));
   }
 
   Widget? _row(BuildContext context, AppState s, HomeRow r) {
@@ -80,21 +80,25 @@ class HomePage extends StatelessWidget {
       case HomeRow.tv:
         return _channels(r.label, s.favoriteGroups);
       case HomeRow.newEpisodes:
-        return _posters(r.label, s.newEpisodes, subtitle: 'مسلسلات تتابعها نزل بيها جديد', badge: 'جديد');
+        return _posters(context, r.label, s.newEpisodes, badge: 'جديد');
+      case HomeRow.followed:
+        return _posters(context, r.label, s.fromFollowed.take(30).toList(), badge: 'جديد');
       case HomeRow.recentChannels:
         return _channels(r.label, s.recentGroups);
       case HomeRow.myList:
-        return _posters(r.label, s.myTitles);
+        return _posters(context, r.label, s.myTitles);
       case HomeRow.topMovies:
-        return _ranking(s, TitleKind.movie, r);
+        return _ranking(context, s, TitleKind.movie, r);
       case HomeRow.topSeries:
-        return _ranking(s, TitleKind.series, r);
+        return _ranking(context, s, TitleKind.series, r);
       case HomeRow.recommended:
-        return _posters(r.label, s.recommended, subtitle: 'على أساس اللي شفته وحفظته');
+        return _posters(context, r.label, s.recommended, subtitle: 'على أساس اللي شفته وحفظته');
       case HomeRow.newMovies:
-        return _posters(r.label, s.movies.newest.take(30).toList(), onMore: () => onSection(TitleKind.movie));
+        return _posters(context, r.label, s.movies.newest.take(30).toList(),
+            onMore: () => onSection(TitleKind.movie));
       case HomeRow.newSeries:
-        return _posters(r.label, s.series.newest.take(30).toList(), onMore: () => onSection(TitleKind.series));
+        return _posters(context, r.label, s.series.newest.take(30).toList(),
+            onMore: () => onSection(TitleKind.series));
       case HomeRow.newChannels:
         return _channels(r.label, s.newChannels);
     }
@@ -109,63 +113,53 @@ class ResumeShelf extends StatelessWidget {
   Widget build(BuildContext context) => Shelf(
         title: HomeRow.resume.label,
         inset: inset,
-        height: 178,
-        itemWidth: 300,
+        height: 182,
+        itemWidth: 322,
         count: items.length,
-        item: (c, i) => ResumeCard(
-            title: items[i].$1,
-            progress: items[i].$2,
-            onTap: () => unawaited(resume(c, items[i].$1, items[i].$2)),
-            onForget: () => AppScope.read(c).forget(items[i].$1)),
+        item: (c, i) {
+          final (t, p) = items[i];
+          final direct = AppScope.read(c).prefs.on(Flag.oneTap);
+          return ResumeCard(
+              title: t,
+              progress: p,
+              onTap: () => direct ? unawaited(resume(c, t, p)) : openTitle(c, t),
+              onForget: () => AppScope.read(c).forget(t));
+        },
       );
 }
 
 class _PickCard extends StatelessWidget {
   const _PickCard();
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(pagePad, 0, pagePad, 34),
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: Tappable(
-              label: 'شنو أشوف؟',
-              radius: 18,
-              onTap: () => showPickForMe(context),
-              child: Container(
-                color: C.panel,
-                padding: const EdgeInsets.all(22),
-                child: Row(children: [
-                  Icon(Icons.casino_outlined, size: 44, color: Theme.of(context).colorScheme.primary),
-                  const SizedBox(width: 20),
-                  const Expanded(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text('شنو أشوف؟', style: heading),
-                          SizedBox(height: 6),
-                          Text('اختار مزاجك ونقترحلك واحد واحد', style: TextStyle(color: C.muted)),
-                        ]),
-                  ),
-                ]),
-              ),
-            ),
-          ),
-        ),
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.fromLTRB(pagePad, 4, pagePad, 40),
+        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 22),
+        decoration: BoxDecoration(color: C.panel, borderRadius: BorderRadius.circular(16)),
+        child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 24,
+            runSpacing: 14,
+            children: [
+              const Text('شنو أشوف؟', style: heading),
+              Wrap(spacing: 10, runSpacing: 10, children: [
+                Btn('اختارلي', () => showPickForMe(context), height: 44),
+                for (final g in PickForMe.moods.nonNulls.take(6))
+                  Choice(g.name, on: false, onTap: () => showPickForMe(context, mood: g)),
+              ]),
+            ]),
       );
 }
 
 /// The large banner. Moves on by itself every few seconds unless the mouse is on it.
-class Banner8 extends StatefulWidget {
-  const Banner8({super.key, required this.titles});
+class HeroBanner extends StatefulWidget {
+  const HeroBanner({super.key, required this.titles});
   final List<Title> titles;
   @override
-  State<Banner8> createState() => _Banner8State();
+  State<HeroBanner> createState() => _HeroBannerState();
 }
 
-class _Banner8State extends State<Banner8> {
+class _HeroBannerState extends State<HeroBanner> {
   int _at = 0;
   bool _hold = false;
   late final Timer _timer;
@@ -191,7 +185,7 @@ class _Banner8State extends State<Banner8> {
   Widget build(BuildContext context) {
     final at = _at % widget.titles.length;
     final t = widget.titles[at];
-    final h = (MediaQuery.sizeOf(context).height * .72).clamp(460.0, 760.0);
+    final h = (MediaQuery.sizeOf(context).height * .68).clamp(440.0, 860.0);
     return MouseRegion(
       onEnter: (_) => _hold = true,
       onExit: (_) => _hold = false,
@@ -199,117 +193,137 @@ class _Banner8State extends State<Banner8> {
         height: h,
         child: Stack(fit: StackFit.expand, children: [
           AnimatedSwitcher(
-            duration: const Duration(milliseconds: 500),
+            duration: motion(context, 500),
             child: FutureBuilder<Details>(
               key: ValueKey(t.key),
               future: AppScope.read(context).details(t),
-              builder: (context, snap) => _slide(context, t, snap.data ?? const Details(), h),
+              builder: (context, snap) => _slide(context, t, snap.data ?? const Details()),
             ),
           ),
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 18),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                for (var i = 0; i < widget.titles.length; i++)
-                  IconButton(
-                    tooltip: widget.titles[i].name,
-                    constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-                    padding: EdgeInsets.zero,
-                    style: const ButtonStyle(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                    onPressed: () => setState(() => _at = i),
-                    icon: Icon(Icons.circle, size: i == at ? 11 : 7, color: i == at ? C.text : C.muted),
+          PositionedDirectional(
+            end: pagePad - 8,
+            bottom: 44,
+            child: Row(children: [
+              for (var i = 0; i < widget.titles.length; i++)
+                Tooltip(
+                  message: widget.titles[i].name,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => setState(() => _at = i),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+                      child: AnimatedContainer(
+                        duration: motion(context, 250),
+                        width: i == at ? 28 : 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                            color: i == at ? C.text : const Color(0xFF77747A), borderRadius: BorderRadius.circular(4)),
+                      ),
+                    ),
                   ),
-              ]),
-            ),
+                ),
+            ]),
           ),
-          PositionedDirectional(
-              start: 18, top: h / 2, child: RoundButton(Icons.arrow_back_ios_new, 'السابق', () => _go(-1))),
-          PositionedDirectional(
-              end: 18, top: h / 2, child: RoundButton(Icons.arrow_forward_ios, 'التالي', () => _go(1))),
         ]),
       ),
     );
   }
 
-  Widget _slide(BuildContext context, Title t, Details d, double h) {
-    final p = AppScope.of(context).lastProgress(t);
-    final resumable = p?.resumable ?? false;
-    final movie = t.kind == TitleKind.movie;
-    final wide = d.backdrop.isNotEmpty;
+  Widget _slide(BuildContext context, Title t, Details d) {
+    final s = AppScope.of(context);
+    final p = s.lastProgress(t);
+    final going = p != null && (p.resumable || p.upNext);
     return Stack(fit: StackFit.expand, children: [
+      BackPicture(title: t, details: d),
+      PositionedDirectional(
+        start: pagePad,
+        bottom: 44,
+        width: (MediaQuery.sizeOf(context).width - 2 * pagePad).clamp(0.0, 640.0),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          TitleName(title: t, details: d),
+          const SizedBox(height: 12),
+          TitleFacts(title: t, details: d),
+          if (d.plot.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(d.plot,
+                maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, height: 1.75)),
+          ],
+          const SizedBox(height: 20),
+          Wrap(spacing: 14, runSpacing: 10, children: [
+            Btn(going ? 'كمّل، ${timeLeft(p)}' : 'شوف هسه', () => unawaited(playTitle(context, t)),
+                icon: Icons.play_arrow_rounded, height: 54),
+            Btn('التفاصيل', () => openTitle(context, t), tone: Tone.quiet, height: 54),
+            RoundButton(s.inMyList(t) ? Icons.check_rounded : Icons.add_rounded,
+                s.inMyList(t) ? 'شيل من قائمتي' : 'أضف لقائمتي', () => s.toggleMyList(t),
+                color: C.raised, size: 54),
+          ]),
+        ]),
+      ),
+    ]);
+  }
+}
+
+/// The name as its own artwork when there is one, otherwise in large type.
+class TitleName extends StatelessWidget {
+  const TitleName({super.key, required this.title, required this.details});
+  final Title title;
+  final Details details;
+  @override
+  Widget build(BuildContext context) => details.logo.isNotEmpty
+      ? Semantics(
+          label: title.name,
+          child: SizedBox(
+              height: 124,
+              width: 440,
+              child: Art(details.logo, fit: BoxFit.contain, cacheWidth: 500, align: Alignment.bottomRight)),
+        )
+      : Text(title.name,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 52, height: 1.3, fontWeight: FontWeight.w700));
+}
+
+/// The wide picture of a title, darkened where the words stand.
+class BackPicture extends StatelessWidget {
+  const BackPicture({super.key, required this.title, required this.details});
+  final Title title;
+  final Details details;
+  @override
+  Widget build(BuildContext context) {
+    final wide = details.backdrop.isNotEmpty;
+    final poster = details.poster.isNotEmpty ? details.poster : title.poster;
+    return Stack(fit: StackFit.expand, children: [
+      const ColoredBox(color: C.bg),
       if (wide)
-        Art(d.backdrop, seed: t.name, cacheWidth: 1600, align: const Alignment(0, -.6))
-      else ...[
-        ColoredBox(color: Color.lerp(cardColor(t.name), C.bg, .35)!),
-        // Without a wide picture the poster stands whole instead of being stretched.
-        Positioned(
-          top: 84,
-          left: 0,
-          right: 0,
-          height: h * .44,
-          child: Center(
-            child: AspectRatio(
-              aspectRatio: 2 / 3,
-              child: ClipRRect(borderRadius: BorderRadius.circular(14), child: Art(t.poster, label: t.name)),
-            ),
-          ),
+        Art(details.backdrop, cacheWidth: 1600, align: const Alignment(0, -.6))
+      else if (poster.isNotEmpty) ...[
+        // Without a wide picture the poster stands whole, over a blur of itself.
+        ClipRect(
+          child: ImageFiltered(
+              imageFilter: ImageFilter.blur(sigmaX: 40, sigmaY: 40), child: Opacity(opacity: .5, child: Art(poster))),
+        ),
+        PositionedDirectional(
+          end: 120,
+          top: 104,
+          bottom: 96,
+          child: AspectRatio(
+              aspectRatio: 2 / 3, child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Art(poster))),
         ),
       ],
       const DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              stops: [0, .2, .42, .93],
-              colors: [Color(0xB3101218), Color(0x00101218), Color(0x33101218), C.bg]),
+              begin: AlignmentDirectional.centerStart,
+              end: AlignmentDirectional.centerEnd,
+              stops: [0, .62],
+              colors: [Color(0xE00A0A0C), C.clear]),
         ),
       ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(90, 0, 90, 56),
-        child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-          if (d.logo.isNotEmpty)
-            SizedBox(
-                height: 120,
-                width: 420,
-                child: Art(d.logo, fit: BoxFit.contain, cacheWidth: 500, align: Alignment.bottomCenter))
-          else
-            Text(t.name,
-                textAlign: TextAlign.center,
-                maxLines: wide ? 2 : 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: wide ? 46 : 34, height: 1.25, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 10),
-          TitleFacts(title: t, details: d),
-          if (d.plot.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
-              child: Text(d.plot,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 15, height: 1.7)),
-            ),
-          ],
-          const SizedBox(height: 16),
-          Wrap(spacing: 12, runSpacing: 10, alignment: WrapAlignment.center, children: [
-            FilledButton.icon(
-              onPressed: () => resumable
-                  ? unawaited(resume(context, t, p!))
-                  : movie
-                      ? playMovie(context, t)
-                      : openTitle(context, t),
-              icon: const Icon(Icons.play_arrow_rounded),
-              label: Text(resumable
-                  ? 'كمّل هنا'
-                  : movie
-                      ? 'شوف هسه'
-                      : 'الحلقات'),
-            ),
-            FilledButton(style: quietButton, onPressed: () => openTitle(context, t), child: const Text('التفاصيل')),
-          ]),
-        ]),
+      const DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+              begin: Alignment.bottomCenter, end: Alignment.topCenter, stops: [0, .4, .7], colors: [C.bg, Color(0x660A0A0C), C.clear]),
+        ),
       ),
     ]);
   }

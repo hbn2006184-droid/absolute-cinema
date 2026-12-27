@@ -2,27 +2,74 @@ import 'dart:async';
 
 import 'package:flutter/material.dart' hide Title;
 
+import '../core/theme.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
+import '../state/playback.dart';
+import '../state/prefs.dart';
+import 'person_page.dart';
 import 'player_page.dart';
 import 'title_page.dart';
 import 'vod_player_page.dart';
 
-void _push(BuildContext context, Widget page) =>
-    unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page)));
+/// Pages fade in, quicker than the platform default.
+Future<void> push(BuildContext context, Widget page) => Navigator.of(context).push(PageRouteBuilder<void>(
+      transitionDuration: const Duration(milliseconds: 220),
+      reverseTransitionDuration: const Duration(milliseconds: 160),
+      pageBuilder: (_, __, ___) => page,
+      transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
+    ));
 
-void openTitle(BuildContext context, Title t) => _push(context, TitlePage(title: t));
+void openTitle(BuildContext context, Title t) => unawaited(push(context, TitlePage(title: t)));
+void openPerson(BuildContext context, Person p) => unawaited(push(context, PersonPage(person: p)));
 
-void openChannel(BuildContext context, List<ChannelGroup> groups, int index) =>
-    _push(context, PlayerPage(state: AppScope.read(context), groups: groups, index: index));
+/// With [playing], the channel already on screen carries on without connecting again.
+Future<void> openChannel(BuildContext context, List<ChannelGroup> groups, int index, {Playback? playing}) =>
+    push(context, PlayerPage(state: AppScope.read(context), groups: groups, index: index, playing: playing));
 
-void playMovie(BuildContext context, Title t, {bool fromStart = false}) => _push(
+void playMovie(BuildContext context, Title t, {bool fromStart = false}) => unawaited(push(
     context,
-    VodPlayerPage(
-        state: AppScope.read(context), title: t, episodes: const [], index: 0, fromStart: fromStart));
+    VodPlayerPage(state: AppScope.read(context), title: t, episodes: const [], index: 0, fromStart: fromStart)));
 
-void playEpisode(BuildContext context, Title t, List<Episode> episodes, int index) =>
-    _push(context, VodPlayerPage(state: AppScope.read(context), title: t, episodes: episodes, index: index));
+void playEpisode(BuildContext context, Title t, List<Episode> episodes, int index) => unawaited(
+    push(context, VodPlayerPage(state: AppScope.read(context), title: t, episodes: episodes, index: index)));
+
+/// The version to play: chosen by the settings, or asked for.
+Future<Title?> chooseVersion(BuildContext context, Title t) async {
+  final s = AppScope.read(context);
+  final list = s.versions(t);
+  if (list.length < 2) return t;
+  if (s.prefs.on(Flag.autoVersion)) return s.bestVersion(t);
+  return showDialog<Title>(
+    context: context,
+    builder: (d) => SimpleDialog(title: Text('أي نسخة من ${t.name}؟'), children: [
+      for (final v in list)
+        SimpleDialogOption(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          onPressed: () => Navigator.pop(d, v),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(v.rawName),
+            Text(s.shelf(v.kind).categoryNames[v.categoryId] ?? '', style: const TextStyle(color: C.muted, fontSize: 13)),
+          ]),
+        ),
+    ]),
+  );
+}
+
+/// Plays from wherever the viewer is: the stopping place, the next episode, or the start.
+Future<void> playTitle(BuildContext context, Title t) async {
+  final s = AppScope.read(context);
+  final p = s.lastProgress(t);
+  if (p != null && (p.resumable || p.upNext)) return resume(context, t, p);
+  final v = await chooseVersion(context, t);
+  if (v == null || !context.mounted) return;
+  if (t.kind == TitleKind.movie) return playMovie(context, v);
+  final d = await s.details(v);
+  if (!context.mounted) return;
+  if (d.episodes.isEmpty) return openTitle(context, v);
+  final next = d.episodes.indexWhere((e) => !s.episodeSeen(v, e));
+  playEpisode(context, v, d.episodes, next < 0 ? 0 : next);
+}
 
 /// Goes straight back to where the viewer stopped.
 Future<void> resume(BuildContext context, Title t, Progress p) async {
@@ -31,6 +78,7 @@ Future<void> resume(BuildContext context, Title t, Progress p) async {
   if (t.kind == TitleKind.movie) return playMovie(context, version);
   final d = await state.details(version);
   if (!context.mounted) return;
-  final i = d.episodes.indexWhere((e) => e.id == p.itemId);
+  var i = d.episodes.indexWhere((e) => e.id == p.itemId);
+  if (i < 0) i = d.episodes.indexWhere((e) => e.season == p.season && e.number == p.episode);
   i < 0 ? openTitle(context, version) : playEpisode(context, version, d.episodes, i);
 }

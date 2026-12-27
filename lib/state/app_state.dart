@@ -4,13 +4,13 @@ import 'dart:convert';
 import 'package:flutter/material.dart' hide Title;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-import '../core/theme.dart';
 import '../data/genres.dart';
 import '../data/grouping.dart';
 import '../data/models.dart';
 import '../data/store.dart';
 import '../data/tmdb_client.dart';
 import '../data/xtream_client.dart';
+import 'prefs.dart';
 
 const allCategory = 'all', favoritesCategory = 'favorites', recentsCategory = 'recents';
 
@@ -19,6 +19,7 @@ enum HomeRow {
   pick('شنو أشوف؟'),
   tv('على قنواتك هسه'),
   newEpisodes('حلقات جديدة إلك'),
+  followed('جديد من اللي تتابعهم'),
   recentChannels('شوهد مؤخراً'),
   myList('قائمتي'),
   topMovies('الأفلام الرائجة'),
@@ -40,82 +41,197 @@ class Shelfful {
 }
 
 class AppState extends ChangeNotifier {
-  AppState(this.store, {FlutterSecureStorage? secure}) : _secure = secure ?? const FlutterSecureStorage();
+  AppState(this.store, {FlutterSecureStorage? secure}) : _secure = secure ?? const FlutterSecureStorage() {
+    prefs = Prefs(store, notifyListeners);
+  }
   final Store store;
   final FlutterSecureStorage _secure;
-  static const _loginKey = 'xtream_login', _tmdbKey = 'tmdb_token';
+  static const _loginKey = 'xtream_login', _othersKey = 'xtream_others', _tmdbKey = 'tmdb_token', _subsKey = 'opensubtitles_key';
+  late final Prefs prefs;
+
+  /// Other subscriptions on this device, besides the one in use.
+  List<XtreamLogin> others = [];
+  AccountInfo? account;
+
+  /// The viewer's own OpenSubtitles key, empty when there is none.
+  String subtitlesKey = '';
 
   XtreamClient? client;
   TmdbClient? tmdb;
   bool ready = false, refreshing = false;
+
+  /// True while the very first download of a subscription runs, and how many of its three parts are done.
+  bool firstLoad = false;
+  int partsDone = 0;
   String? refreshError;
-  int accentIndex = 0;
 
   List<Category> categories = const [];
   List<ChannelGroup> groups = const [], newChannels = const [];
   Set<String> favorites = {}, dead = {};
   List<String> recents = [];
   String category = allCategory, query = '';
-  bool showDead = false;
+  bool get showDead => prefs.on(Flag.showDead);
 
   final movies = Shelfful(), series = Shelfful();
   Map<String, List<Title>> _versions = {};
   Map<int, Title> _byTmdb = {};
   List<String> myList = [];
   List<Progress> progress = [];
-  List<Title> recommended = const [];
+  List<Title> recommended = const [], fromFollowed = const [];
+  Map<String, Map<(int, int), int>> _seen = {};
+  Map<String, (int, int)> _counts = {};
+  List<(Person, int)> follows = const [];
+
+  /// Every category of the source by kind (live, movie, series), hidden ones too.
+  Map<String, List<Category>> allCategories = const {};
   List<HomeRow> rowOrder = HomeRow.values;
   Set<HomeRow> hiddenRows = {};
 
-  Color get accent => C.accents[accentIndex];
   String get source => client!.login.sourceKey;
   Shelfful shelf(TitleKind k) => k == TitleKind.movie ? movies : series;
 
   Future<void> init() async {
-    accentIndex = (int.tryParse(store.setting('accent') ?? '') ?? 0).clamp(0, C.accents.length - 1);
     _loadRows();
     try {
       final token = await _secure.read(key: _tmdbKey);
-      if (token != null) tmdb = TmdbClient(token, store);
+      if (token != null) tmdb = TmdbClient(token, store, language: prefs.get(Pick.infoLang));
+      subtitlesKey = await _secure.read(key: _subsKey) ?? '';
+      if (await _secure.read(key: _othersKey) case final more?) {
+        others = [for (final j in jsonDecode(more) as List) XtreamLogin.fromJson(j as Map<String, dynamic>)];
+      }
       final saved = await _secure.read(key: _loginKey);
       if (saved != null) client = XtreamClient(XtreamLogin.fromJson(jsonDecode(saved) as Map<String, dynamic>));
     } catch (_) {
       client = null; // Unreadable saved login: ask for it again.
     }
-    if (client != null) await _loadLocal();
+    if (client != null) {
+      await _loadLocal();
+      _startLive();
+    }
     ready = true;
     notifyListeners();
     if (client == null) return;
     final at = store.fetchedAt(source);
-    final stale = at == null || DateTime.now().difference(at) > const Duration(hours: 12);
+    final stale = at == null || DateTime.now().difference(at) > Duration(hours: int.parse(prefs.get(Pick.refreshEvery)));
     if (stale || groups.isEmpty || (movies.titles.isEmpty && series.titles.isEmpty)) {
       unawaited(refresh());
     } else {
+      unawaited(checkAccount());
       unawaited(_loadSuggestions());
     }
+  }
+
+  void _startLive() {
+    final last = store.setting('live_category:$source');
+    category = switch (prefs.get(Pick.liveStart)) {
+      'favorites' => favoritesCategory,
+      'recents' => recentsCategory,
+      'all' => allCategory,
+      _ => last != null && (last.length > 3 || categories.any((c) => c.id == last)) ? last : allCategory,
+    };
+    final id = category;
+    if ({favoritesCategory, recentsCategory, allCategory}.contains(id) || categories.any((c) => c.id == id)) return;
+    category = allCategory;
+  }
+
+  /// Asks the source how long the subscription lasts and how many devices use it now.
+  Future<AccountInfo?> checkAccount() async {
+    final c = client;
+    if (c == null) return null;
+    try {
+      final info = await c.signIn();
+      if (!identical(c, client)) return null;
+      account = info;
+      notifyListeners();
+      return info;
+    } on XtreamException {
+      return null;
+    }
+  }
+
+  /// Days left when it is time to say so, otherwise null.
+  int? get expiryNotice {
+    final days = account?.daysLeft(DateTime.now());
+    final warn = int.parse(prefs.get(Pick.expiryWarn));
+    return days != null && days <= warn && store.setting('expiry_hushed') != Store.dayOf(DateTime.now()) ? days : null;
+  }
+
+  void hushExpiry() {
+    store.setSetting('expiry_hushed', Store.dayOf(DateTime.now()));
+    notifyListeners();
+  }
+
+  Future<void> _saveOthers() =>
+      _secure.write(key: _othersKey, value: jsonEncode([for (final l in others) l.toJson()]));
+
+  Future<void> switchTo(XtreamLogin next) async {
+    final old = client?.login;
+    others = [if (old != null) old, ...others.where((l) => l.sourceKey != next.sourceKey && l.sourceKey != old?.sourceKey)];
+    await _secure.write(key: _loginKey, value: jsonEncode(next.toJson()));
+    await _saveOthers();
+    await _use(XtreamClient(next));
+  }
+
+  Future<void> _use(XtreamClient next) async {
+    client?.close();
+    client = next;
+    account = null;
+    refreshing = false;
+    query = '';
+    _guide.clear();
+    _details.clear();
+    recommended = const [];
+    fromFollowed = const [];
+    for (final k in TitleKind.values) {
+      shelf(k).trending = const [];
+    }
+    await _loadLocal();
+    _startLive();
+    notifyListeners();
+    unawaited(refresh());
+  }
+
+  Future<void> setSubtitlesKey(String key) async {
+    subtitlesKey = key.trim();
+    subtitlesKey.isEmpty
+        ? await _secure.delete(key: _subsKey)
+        : await _secure.write(key: _subsKey, value: subtitlesKey);
+    notifyListeners();
   }
 
   Future<void> signIn(String server, String username, String password) async {
     final login = parseLogin(server, username, password);
     if (login.username.isEmpty || login.password.isEmpty) throw const XtreamException(XtreamProblem.badLogin);
     final next = XtreamClient(login);
+    final AccountInfo info;
     try {
-      await next.signIn();
+      info = await next.signIn();
       await _secure.write(key: _loginKey, value: jsonEncode(login.toJson()));
     } catch (_) {
       next.close();
       rethrow;
     }
-    client = next;
-    category = allCategory;
-    query = '';
-    await _loadLocal();
+    final old = client?.login;
+    if (old != null && old.sourceKey != login.sourceKey) {
+      others = [old, ...others.where((l) => l.sourceKey != login.sourceKey && l.sourceKey != old.sourceKey)];
+      await _saveOthers();
+    }
+    await _use(next);
+    account = info;
     notifyListeners();
-    unawaited(refresh());
   }
 
+  /// Forgets the subscription in use, and moves to another one when there is one.
   Future<void> signOut() async {
+    if (others.isNotEmpty) {
+      final next = others.first;
+      others = others.skip(1).toList();
+      await _secure.write(key: _loginKey, value: jsonEncode(next.toJson()));
+      await _saveOthers();
+      return _use(XtreamClient(next));
+    }
     await _secure.delete(key: _loginKey);
+    account = null;
     client?.close();
     client = null;
     refreshing = false;
@@ -139,7 +255,7 @@ class AppState extends ChangeNotifier {
       tmdb?.close();
       tmdb = null;
     } else {
-      final next = TmdbClient(token, store);
+      final next = TmdbClient(token, store, language: prefs.get(Pick.infoLang));
       final ok = await next.accepted();
       if (ok != true) {
         next.close();
@@ -160,11 +276,91 @@ class AppState extends ChangeNotifier {
   Future<void> _loadLocal() async {
     final src = source;
     final cats = store.categories(src);
-    final grouped = await groupInBackground(store.channels(src), cats);
+    final grouped = await groupInBackground(store.channels(src), cats,
+        clean: prefs.on(Flag.cleanNames), merge: prefs.on(Flag.mergeChannels));
     if (client == null || src != source) return;
-    categories = cats;
-    apply(grouped, {for (final k in TitleKind.values) k: store.titles(src, k)},
-        {for (final k in TitleKind.values) k: store.categories(src, k.name)});
+    allCategories = {'live': cats, for (final k in TitleKind.values) k.name: store.categories(src, k.name)};
+    final off = {for (final k in allCategories.keys) k: hiddenCategories(k)};
+    categories = _arranged('live');
+    apply(
+      off['live']!.isEmpty
+          ? grouped
+          : grouped.where((g) => g.variants.any((v) => !off['live']!.contains(v.channel.categoryId))).toList(),
+      {for (final k in TitleKind.values) k: store.titles(src, k).where((t) => !off[k.name]!.contains(t.categoryId)).toList()},
+      {for (final k in TitleKind.values) k: _arranged(k.name)},
+    );
+  }
+
+  void setInfoLanguage(String v) {
+    prefs.choose(Pick.infoLang, v);
+    tmdb?.language = v;
+    _details.clear();
+    _people.clear();
+    notifyListeners();
+  }
+
+  /// Movies and episodes finished since [from].
+  (int, int) finishedSince(DateTime from) {
+    var movies = 0, episodes = 0;
+    _seen.forEach((key, items) {
+      final n = items.values.where((at) => at >= from.microsecondsSinceEpoch).length;
+      key.startsWith('${TitleKind.movie.name}/') ? movies += n : episodes += n;
+    });
+    return (movies, episodes);
+  }
+
+  /// Everything watched, newest first.
+  List<(Title, DateTime)> get history {
+    final at = <String, int>{};
+    void note(String key, int when) => at[key] = when > (at[key] ?? 0) ? when : at[key]!;
+    for (final p in progress) {
+      if (!p.upNext) note(p.titleKey, p.at);
+    }
+    _seen.forEach((key, items) => items.values.forEach((v) => note(key, v)));
+    final keys = at.keys.toList()..sort((a, b) => at[b]!.compareTo(at[a]!));
+    return [
+      for (final k in keys)
+        if (byKey(k) case final t?) (t, DateTime.fromMicrosecondsSinceEpoch(at[k]!)),
+    ];
+  }
+
+  Future<void> reloadLibrary() async {
+    if (client == null) return;
+    await _loadLocal();
+    notifyListeners();
+  }
+
+  // Categories the viewer hid or moved.
+
+  Set<String> hiddenCategories(String kind) => _idsIn('cats_hidden:$source:$kind').toSet();
+  List<String> _idsIn(String setting) {
+    final v = store.setting(setting);
+    return v == null || v.isEmpty ? const [] : (jsonDecode(v) as List).map((e) => '$e').toList();
+  }
+
+  /// All categories of a kind in the viewer's order.
+  List<Category> orderedCategories(String kind) {
+    final all = allCategories[kind] ?? const <Category>[];
+    final order = _idsIn('cats_order:$source:$kind');
+    if (order.isEmpty) return all;
+    final at = {for (final (i, id) in order.indexed) id: i};
+    final list = all.indexed.toList()
+      ..sort((a, b) {
+        final c = (at[a.$2.id] ?? 1 << 20).compareTo(at[b.$2.id] ?? 1 << 20);
+        return c != 0 ? c : a.$1.compareTo(b.$1);
+      });
+    return [for (final e in list) e.$2];
+  }
+
+  List<Category> _arranged(String kind) {
+    final off = hiddenCategories(kind);
+    return orderedCategories(kind).where((c) => !off.contains(c.id)).toList();
+  }
+
+  Future<void> arrangeCategories(String kind, List<String> order, Set<String> hidden) {
+    store.setSetting('cats_order:$source:$kind', jsonEncode(order));
+    store.setSetting('cats_hidden:$source:$kind', jsonEncode(hidden.toList()));
+    return reloadLibrary();
   }
 
   /// Puts a loaded catalogue in place and works out the lists the pages show.
@@ -177,6 +373,7 @@ class AppState extends ChangeNotifier {
     dead = store.dead(source);
     _versions = {};
     _byTmdb = {};
+    _looseKeys = null;
     for (final k in TitleKind.values) {
       final distinct = <Title>[];
       for (final t in titles[k] ?? const <Title>[]) {
@@ -197,9 +394,16 @@ class AppState extends ChangeNotifier {
     _loadPersonal();
   }
 
+  /// Changes whenever the viewer's own marks do.
+  int personalStamp = 0;
+
   void _loadPersonal() {
+    personalStamp++;
     myList = store.myList(source);
     progress = store.progress(source);
+    _seen = store.seen(source);
+    _counts = store.episodeCounts(source);
+    follows = store.follows();
   }
 
   Future<void> refresh() async {
@@ -207,6 +411,8 @@ class AppState extends ChangeNotifier {
     if (c == null || refreshing) return;
     refreshing = true;
     refreshError = null;
+    partsDone = 0;
+    firstLoad = groups.isEmpty && movies.titles.isEmpty && series.titles.isEmpty;
     notifyListeners();
     final src = source;
     // Each part stands alone: a source without series still gets its movies.
@@ -219,6 +425,7 @@ class AppState extends ChangeNotifier {
       }
       if (!identical(c, client)) return;
       await _loadLocal();
+      partsDone++;
       notifyListeners();
     }
 
@@ -236,7 +443,9 @@ class AppState extends ChangeNotifier {
     }
     if (!identical(c, client)) return;
     refreshing = false;
+    firstLoad = false;
     notifyListeners();
+    unawaited(checkAccount());
     unawaited(_loadSuggestions());
   }
 
@@ -244,6 +453,25 @@ class AppState extends ChangeNotifier {
 
   List<Title> versions(Title t) => _versions[t.key] ?? [t];
   Title? byKey(String key) => _versions[key]?.first;
+
+  /// The version the settings prefer: language first, then quality, never above the chosen quality when there is a choice.
+  Title bestVersion(Title t) {
+    final list = versions(t);
+    if (list.length < 2) return t;
+    final lang = prefs.get(Pick.version) == 'dub' ? 'مدبلج' : 'مترجم';
+    final want = Quality.values.byName(prefs.get(Pick.quality)).index;
+    int score(Title v) {
+      final q = qualityOf(v.rawName).index;
+      final about = '${v.rawName} ${shelf(v.kind).categoryNames[v.categoryId] ?? ''}';
+      return (about.contains(lang) ? 100 : 0) + (q > want ? 20 - q : 40 + q);
+    }
+
+    var best = list.first;
+    for (final v in list.skip(1)) {
+      if (score(v) > score(best)) best = v;
+    }
+    return best;
+  }
 
   /// The source's copy of a TMDB title, or the TMDB title itself when it has none.
   Title inSource(Title t) {
@@ -274,9 +502,14 @@ class AppState extends ChangeNotifier {
         unawaited(_details.remove('${t.kind.name}/${t.id}'));
       }
     }
+    if (t.kind == TitleKind.series && base.episodes.isNotEmpty) {
+      store.setEpisodeCount(source, t.key, base.episodes.length);
+      _counts = store.episodeCounts(source);
+    }
     final db = tmdb;
     if (db == null) return base;
-    final id = base.tmdbId ??
+    final id = (client == null ? null : store.match(source, t.key)) ??
+        base.tmdbId ??
         await db.find(Title(
             kind: t.kind, id: t.id, key: t.key, name: t.name, year: t.year ?? base.year, tmdbId: t.tmdbId));
     final more = id == null ? null : await db.details(t.kind, id);
@@ -302,6 +535,15 @@ class AppState extends ChangeNotifier {
     return out.values.take(20).toList();
   }
 
+  /// The viewer says which TMDB title this really is.
+  void setMatch(Title t, int tmdbId) {
+    store.setMatch(source, t.key, tmdbId);
+    for (final v in versions(t)) {
+      unawaited(_details.remove('${v.kind.name}/${v.id}'));
+    }
+    notifyListeners();
+  }
+
   bool inMyList(Title t) => myList.contains(t.key);
   void toggleMyList(Title t) {
     store.setInMyList(source, t.key, !inMyList(t));
@@ -315,7 +557,7 @@ class AppState extends ChangeNotifier {
     final seen = <String>{};
     return [
       for (final p in progress)
-        if (seen.add(p.titleKey) && p.resumable)
+        if (seen.add(p.titleKey) && (p.resumable || p.upNext))
           if (byKey(p.titleKey) case final t?) (t, p),
     ];
   }
@@ -324,17 +566,149 @@ class AppState extends ChangeNotifier {
       progress.where((p) => p.kind == kind && p.itemId == itemId).firstOrNull;
   Progress? lastProgress(Title t) => progress.where((p) => p.titleKey == t.key).firstOrNull;
 
+  /// Series being watched that got episodes since.
   List<Title> get newEpisodes {
-    final seen = <String>{};
-    return [
-      for (final p in progress)
-        if (p.kind == TitleKind.series && seen.add(p.titleKey))
-          if (byKey(p.titleKey) case final t? when t.added * 1000000 > p.at) t,
-    ];
+    final out = <(Title, int)>[];
+    _seen.forEach((key, items) {
+      final t = byKey(key);
+      if (t == null || t.kind != TitleKind.series) return;
+      final last = items.values.fold(0, (m, v) => v > m ? v : m);
+      final w = watchedOf(t);
+      if (t.added * 1000000 > last && w.total > w.done && !w.all) out.add((t, t.added));
+    });
+    out.sort((a, b) => b.$2.compareTo(a.$2));
+    return [for (final e in out) e.$1];
   }
 
-  void saveProgress(Progress p) {
-    if (client != null) store.saveProgress(source, p);
+  // Watched to the end
+
+  Watched watchedOf(Title t) {
+    final items = _seen[t.key];
+    if (items == null || items.isEmpty) return const Watched();
+    if (t.kind == TitleKind.movie) return const Watched(all: true, done: 1, total: 1);
+    final whole = items[(0, 0)];
+    final done = items.length - (whole == null ? 0 : 1);
+    final total = _counts[t.key]?.$1 ?? 0;
+    return Watched(all: (total > 0 && done >= total) || (whole != null && done == 0), done: done, total: total);
+  }
+
+  bool episodeSeen(Title t, Episode e) => _seen[t.key]?.containsKey((e.season, e.number)) ?? false;
+
+  /// Marks a whole movie or series.
+  Future<void> setSeen(Title t, bool on) async {
+    if (t.kind == TitleKind.movie) {
+      store.setSeen(source, t.key, const [(0, 0)], on);
+      return reloadPersonal();
+    }
+    final d = await details(t);
+    if (client == null) return;
+    store.setSeen(source, t.key, [if (!on || d.episodes.isEmpty) (0, 0), for (final e in d.episodes) (e.season, e.number)], on);
+    _queueNext(t, d.episodes);
+    reloadPersonal();
+  }
+
+  void setEpisodesSeen(Title t, List<Episode> all, Iterable<Episode> which, bool on) {
+    store.setSeen(source, t.key, [if (!on) (0, 0), for (final e in which) (e.season, e.number)], on);
+    _queueNext(t, all);
+    reloadPersonal();
+  }
+
+  /// Puts the episode after the last finished one in the continue row.
+  void _queueNext(Title t, List<Episode> all) {
+    final rows = store.progress(source).where((p) => p.titleKey == t.key).toList();
+    for (final p in rows.where((p) => p.upNext)) {
+      store.dropProgress(source, p);
+    }
+    final seen = store.seen(source)[t.key] ?? const <(int, int), int>{};
+    if (seen.isEmpty || rows.any((p) => p.resumable && !seen.containsKey((p.season, p.episode)))) return;
+    final last = all.lastIndexWhere((e) => seen.containsKey((e.season, e.number)));
+    final next = all.skip(last + 1).where((e) => !seen.containsKey((e.season, e.number))).firstOrNull;
+    if (last < 0 || next == null) return;
+    store.saveProgress(
+        source,
+        Progress(
+            kind: t.kind,
+            itemId: next.id,
+            titleKey: t.key,
+            titleId: t.id,
+            season: next.season,
+            episode: next.number,
+            position: 0,
+            duration: 0,
+            done: false,
+            at: DateTime.now().microsecondsSinceEpoch));
+  }
+
+  /// [episodes] lets a finished episode hand over to the next one.
+  void saveProgress(Progress p, {Title? title, List<Episode> episodes = const []}) {
+    if (client == null || prefs.on(Flag.pauseHistory)) return;
+    store.saveProgress(source, p);
+    if (!p.done) return;
+    store.addSeen(source, p.titleKey, p.season, p.episode);
+    if (title != null && episodes.isNotEmpty) _queueNext(title, episodes);
+  }
+
+  /// Where to start an item: shared by every version of it when the settings say so.
+  Progress? placeFor(Title t, Episode? e) {
+    final share = prefs.on(Flag.sharePlace);
+    return store
+        .progress(source)
+        .where((p) =>
+            p.kind == t.kind &&
+            (p.itemId == (e?.id ?? t.id) ||
+                (share && p.titleKey == t.key && p.season == (e?.season ?? 0) && p.episode == (e?.number ?? 0))))
+        .firstOrNull;
+  }
+
+  void logWatching(TitleKind? kind, String about, int seconds) {
+    if (client == null || prefs.on(Flag.pauseHistory)) return;
+    final genre = genres.where((g) => g.matches(about)).firstOrNull?.name ?? '';
+    store.logWatching(source, kind?.name ?? 'live', genre, seconds);
+  }
+
+  void clearHistory() {
+    store.clearAllProgress(source);
+    reloadPersonal();
+  }
+
+  // People
+
+  final _people = <int, Future<PersonInfo?>>{};
+  Future<PersonInfo?> person(int id) => _people[id] ??= () async {
+        final p = await tmdb?.person(id);
+        if (p == null) unawaited(_people.remove(id));
+        return p;
+      }();
+
+  /// Finds the TMDB entry of a person the source only named.
+  Future<int?> personId(Person p) async {
+    if (p.id != null) return p.id;
+    final found = await tmdb?.searchPeople(p.name) ?? const <Person>[];
+    return (found.where((x) => loose(x.name) == loose(p.name)).firstOrNull ?? (found.length == 1 ? found.first : null))?.id;
+  }
+
+  bool isFollowed(int? id) => id != null && follows.any((f) => f.$1.id == id);
+  void toggleFollow(Person p) {
+    store.setFollow(p, !isFollowed(p.id));
+    follows = store.follows();
+    notifyListeners();
+    unawaited(_loadFollowed());
+  }
+
+  Future<void> _loadFollowed() async {
+    final src = source;
+    final since = DateTime.now().subtract(const Duration(days: 45)).millisecondsSinceEpoch ~/ 1000;
+    final out = <String, Title>{};
+    for (final (p, _) in follows.take(15)) {
+      final info = await person(p.id!);
+      if (client == null || src != source) return;
+      for (final w in info?.works ?? const <Work>[]) {
+        final t = inSource(w.title);
+        if (t.available && t.added >= since && !watchedOf(t).all) out[t.key] = t;
+      }
+    }
+    fromFollowed = out.values.toList()..sort((a, b) => b.added.compareTo(a.added));
+    notifyListeners();
   }
 
   void reloadPersonal() {
@@ -345,19 +719,6 @@ class AppState extends ChangeNotifier {
 
   void forget(Title t) {
     store.clearProgress(source, t.key);
-    reloadPersonal();
-  }
-
-  void markSeen(Title t) {
-    saveProgress(Progress(
-        kind: t.kind,
-        itemId: 'seen-${t.id}',
-        titleKey: t.key,
-        titleId: t.id,
-        position: 0,
-        duration: 0,
-        done: true,
-        at: DateTime.now().microsecondsSinceEpoch));
     reloadPersonal();
   }
 
@@ -389,7 +750,17 @@ class AppState extends ChangeNotifier {
       }
       notifyListeners();
     }
-    final watched = {for (final p in progress) p.titleKey};
+    unawaited(_loadFollowed());
+    // Series being watched whose listing changed: count their episodes again.
+    final changed = [
+      for (final key in _seen.keys)
+        if (byKey(key) case final t? when t.kind == TitleKind.series && t.added * 1000000 > (_counts[key]?.$2 ?? 0)) t,
+    ];
+    for (final t in changed.take(12)) {
+      await details(t);
+      if (gone()) return;
+    }
+    final watched = {for (final p in progress) p.titleKey, ..._seen.keys};
     final seeds = {...progress.map((p) => p.titleKey), ...myList}.map(byKey).nonNulls.take(6).toList();
     final score = <String, double>{};
     void vote(Title t, double points) {
@@ -419,19 +790,41 @@ class AppState extends ChangeNotifier {
   List<Title> searchTitles(String text) {
     final q = SmartQuery(text);
     if (q.isEmpty) return const [];
-    final out = <Title>[
+    final keys = _looseKeys ??= {
       for (final k in TitleKind.values)
-        for (final t in shelf(k).titles)
-          if (q.matches(t, shelf(k).categoryNames[t.categoryId] ?? '')) t,
-    ];
+        for (final t in shelf(k).titles) t.key: loose(t.key),
+    };
+    List<Title> look({bool forgiving = false}) => [
+          for (final k in TitleKind.values)
+            for (final t in shelf(k).titles)
+              if (q.matches(t, shelf(k).categoryNames[t.categoryId] ?? '', key: keys[t.key], forgiving: forgiving)) t,
+        ];
+    var out = look();
+    if (out.isEmpty && q.words.isNotEmpty) out = look(forgiving: true);
     final phrase = '/${q.words.join(' ')}/';
-    int exact(Title t) => q.words.isNotEmpty && t.key.contains(phrase) ? 1 : 0;
+    int exact(Title t) => q.words.isNotEmpty && (keys[t.key] ?? '').contains(phrase) ? 1 : 0;
     out.sort((a, b) {
       final e = exact(b).compareTo(exact(a));
       if (e != 0) return e;
       return q.fresh || a.rating == b.rating ? b.added.compareTo(a.added) : b.rating.compareTo(a.rating);
     });
     return out.take(200).toList();
+  }
+
+  Map<String, String>? _looseKeys;
+
+  /// People and titles TMDB knows by this text, whatever language it is in. Titles are the source's own copies.
+  Future<(List<Person>, List<Title>)> searchOnline(String text) async {
+    final db = tmdb;
+    final words = SmartQuery(text).words.join(' ');
+    if (db == null || words.length < 3) return (const <Person>[], const <Title>[]);
+    final people = db.searchPeople(text.trim());
+    final lists = [for (final k in TitleKind.values) await db.searchTitles(k, text.trim())];
+    final found = {
+      for (final t in lists.expand((l) => l).map(inSource))
+        if (t.available) t.key: t,
+    };
+    return (await people, found.values.toList());
   }
 
   // Home rows
@@ -464,10 +857,10 @@ class AppState extends ChangeNotifier {
   }
 
   Iterable<ChannelGroup> _named(Iterable<ChannelGroup> list, String text) {
-    final words = normalize(text).split(' ').where((w) => w.isNotEmpty).toList();
+    final words = loose(normalize(text)).split(' ').where((w) => w.isNotEmpty).toList();
     if (words.isEmpty) return list;
     return list.where((g) {
-      final name = normalize(g.name);
+      final name = loose(normalize(g.name));
       return words.every(name.contains);
     });
   }
@@ -491,6 +884,7 @@ class AppState extends ChangeNotifier {
 
   void selectCategory(String id) {
     category = id;
+    store.setSetting('live_category:$source', id);
     notifyListeners();
   }
 
@@ -499,20 +893,9 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void toggleShowDead() {
-    showDead = !showDead;
-    notifyListeners();
-  }
-
   void toggleFavorite(ChannelGroup g) {
     store.setFavorite(source, g.key, !favorites.contains(g.key));
     favorites = store.favorites(source);
-    notifyListeners();
-  }
-
-  void setAccent(int i) {
-    accentIndex = i;
-    store.setSetting('accent', '$i');
     notifyListeners();
   }
 

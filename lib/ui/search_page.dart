@@ -6,6 +6,7 @@ import '../core/theme.dart';
 import '../data/genres.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
+import 'motion.dart';
 import 'open.dart';
 import 'widgets.dart';
 
@@ -21,6 +22,7 @@ class _SearchPageState extends State<SearchPage> {
   String _q = '';
   List<Title> _titles = const [];
   List<ChannelGroup> _channels = const [];
+  List<Person> _people = const [];
 
   @override
   void dispose() {
@@ -36,6 +38,19 @@ class _SearchPageState extends State<SearchPage> {
       _q = q.trim();
       _titles = s.searchTitles(q);
       _channels = s.searchChannels(q);
+      _people = const [];
+    });
+    unawaited(_online(_q));
+  }
+
+  /// People, and titles known by another name or language, arrive a moment later.
+  Future<void> _online(String q) async {
+    final (people, titles) = await AppScope.read(context).searchOnline(q);
+    if (!mounted || q != _q || (people.isEmpty && titles.isEmpty)) return;
+    final have = {for (final t in _titles) t.key};
+    setState(() {
+      _people = people;
+      _titles = [..._titles, ...titles.where((t) => !have.contains(t.key))];
     });
   }
 
@@ -56,7 +71,7 @@ class _SearchPageState extends State<SearchPage> {
                   _typing = Timer(const Duration(milliseconds: 260), () => _run(v));
                 },
                 decoration: InputDecoration(
-                  hintText: 'اسم فلم أو مسلسل أو قناة، أو مثلاً: فلم رعب جديد مترجم',
+                  hintText: 'فلم، مسلسل، قناة، ممثل، أو مثلاً: فلم رعب جديد مترجم',
                   prefixIcon: const Icon(Icons.search, color: C.muted),
                   suffixIcon: _q.isEmpty
                       ? null
@@ -80,15 +95,17 @@ class _SearchPageState extends State<SearchPage> {
         gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
             maxCrossAxisExtent: 300, mainAxisExtent: 116, crossAxisSpacing: 14, mainAxisSpacing: 14),
         itemCount: genres.length,
-        itemBuilder: (_, i) => Tappable(
+        itemBuilder: (_, i) => Pop(
           label: genres[i].name,
+          radius: 12,
+          scale: 1.04,
           onTap: () {
             final word = genres[i].name.split(' ').first;
             _text.text = word;
             _run(word);
           },
           child: Container(
-            color: C.cards[i % C.cards.length],
+            color: C.panel,
             alignment: AlignmentDirectional.bottomStart,
             padding: const EdgeInsets.all(18),
             child: Text(genres[i].name, style: heading),
@@ -102,13 +119,13 @@ class _SearchPageState extends State<SearchPage> {
         ? const SizedBox.shrink()
         : Shelf(
             title: name,
-            height: 234,
-            itemWidth: 156,
+            height: posterWidth(context) * 1.5,
+            itemWidth: posterWidth(context),
             count: list.length,
             item: (c, i) => PosterCard(list[i], onTap: () => openTitle(c, list[i])));
   }
 
-  Widget _results() => _titles.isEmpty && _channels.isEmpty
+  Widget _results() => _titles.isEmpty && _channels.isEmpty && _people.isEmpty
       ? Center(child: Text('ما لقينا شي عن "$_q"', style: const TextStyle(color: C.muted)))
       : ListView(key: ValueKey(_q), children: [
           _posters(TitleKind.movie, 'أفلام'),
@@ -116,9 +133,16 @@ class _SearchPageState extends State<SearchPage> {
           if (_channels.isNotEmpty)
             Shelf(
                 title: 'قنوات',
-                height: 136,
-                itemWidth: 216,
+                height: 148,
+                itemWidth: 262,
                 count: _channels.length,
-                item: (c, i) => ChannelTile(_channels[i], onTap: () => openChannel(c, _channels, i))),
+                item: (c, i) => ChannelTile(_channels[i], onTap: () => unawaited(openChannel(c, _channels, i)))),
+          if (_people.isNotEmpty)
+            Shelf(
+                title: 'ممثلين ومخرجين',
+                height: 188,
+                itemWidth: 124,
+                count: _people.length,
+                item: (_, i) => PersonCard(_people[i])),
         ]);
 }

@@ -8,21 +8,88 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../core/theme.dart';
+import '../data/subtitles_client.dart';
+import '../state/app_state.dart';
+import '../state/prefs.dart';
+import '../state/tuning.dart' as tuning;
+import 'logo.dart';
+import 'motion.dart';
+import 'widgets.dart' show Btn, Tone;
 
 /// What both players share: hiding controls, window modes, volume and the frame around the picture.
 mixin PlayerHost<T extends StatefulWidget> on State<T> {
   Player get player;
+  AppState get app;
+
+  /// What subtitle search looks for; null hides it.
+  ({String name, int? tmdbId, int? season, int? episode})? get wanted => null;
+
+  /// Name the delays are kept under; null hides them.
+  String? get delayKey => null;
+
+  /// The list beside the picture: episodes or channels.
+  bool side = false;
+
+  /// Why playback failed, when the source can tell.
+  String? why;
   final focus = FocusNode();
   Timer? _hide;
   bool controls = true, full = false, mini = false;
   Size? _sizeBefore;
-  BoxFit fit = BoxFit.contain;
+  late BoxFit fit = app.prefs.get(Pick.fit) == 'cover' ? BoxFit.cover : BoxFit.contain;
+  double subDelay = 0, audioDelay = 0;
   double _lastVolume = 100;
 
   void disposeHost() {
     _hide?.cancel();
     focus.dispose();
     if (Platform.isWindows && (full || mini)) unawaited(_restoreWindow());
+  }
+
+  /// Reads the delays kept for this title and applies them.
+  Future<void> loadDelays() async {
+    final key = delayKey;
+    if (key == null) return;
+    final (subs, audio) = app.prefs.on(Flag.keepDelay) ? app.store.delays(app.source, key) : (0.0, 0.0);
+    subDelay = subs;
+    audioDelay = audio;
+    await tuning.setDelays(player, subDelay, audioDelay);
+  }
+
+  void _delay({double? subs, double? audio}) {
+    subDelay = subs ?? subDelay;
+    audioDelay = audio ?? audioDelay;
+    unawaited(tuning.setDelays(player, subDelay, audioDelay));
+    final key = delayKey;
+    if (key != null && app.prefs.on(Flag.keepDelay)) app.store.setDelays(app.source, key, subDelay, audioDelay);
+  }
+
+  /// After a failure, asks the source whether another device holds the only connection.
+  Future<void> askWhy() async {
+    final info = await app.checkAccount();
+    if (!mounted || info == null || !info.full) return;
+    setState(() => why = info.maxConnections == 1
+        ? 'اشتراكك يسمح بجهاز واحد، ويبين أكو جهاز ثاني شغال عليه هسه'
+        : 'اشتراكك يسمح بـ ${info.maxConnections} أجهزة سوة، ويبين كلها شغالة هسه');
+  }
+
+  SubtitleViewConfiguration get _subtitleLook {
+    final p = app.prefs;
+    final size = switch (p.get(Pick.subSize)) { 's' => 34.0, 'l' => 56.0, 'xl' => 70.0, _ => 44.0 };
+    final color = switch (p.get(Pick.subColor)) {
+      'yellow' => const Color(0xFFFFE066),
+      'green' => const Color(0xFF9BE7A8),
+      'blue' => const Color(0xFF9AD4FF),
+      _ => Colors.white,
+    };
+    return SubtitleViewConfiguration(
+      style: subtitleStyle(p, size, color),
+      padding: switch (p.get(Pick.subPlace)) {
+        'raised' => const EdgeInsets.fromLTRB(24, 0, 24, 130),
+        'top' => EdgeInsets.fromLTRB(24, 0, 24, (MediaQuery.sizeOf(context).height - 170).clamp(24.0, 4000.0)),
+        _ => const EdgeInsets.fromLTRB(24, 0, 24, 40),
+      },
+    );
   }
 
   void holdControls() => _hide?.cancel();
@@ -32,7 +99,7 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
     _hide?.cancel();
     if (!controls) setState(() => controls = true);
     _hide = Timer(const Duration(seconds: 4), () {
-      if (mounted) setState(() => controls = false);
+      if (mounted && !side) setState(() => controls = false);
     });
   }
 
@@ -70,7 +137,7 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
     if (mounted) setState(() {});
   }
 
-  void escape() => full ? unawaited(toggleFull()) : unawaited(Navigator.of(context).maybePop());
+  void escape() => side ? setState(() => side = false) : full ? unawaited(toggleFull()) : unawaited(Navigator.of(context).maybePop());
 
   void volume(double by) {
     unawaited(player.setVolume((player.state.volume + by).clamp(0.0, 100.0)));
@@ -107,7 +174,12 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
               cursor: shown ? MouseCursor.defer : SystemMouseCursors.none,
               onHover: (_) => wake(),
               child: Stack(fit: StackFit.expand, children: [
-                Video(controller: video, controls: null, fit: fit, fill: Colors.black),
+                Video(
+                    controller: video,
+                    controls: null,
+                    fit: fit,
+                    fill: Colors.black,
+                    subtitleViewConfiguration: _subtitleLook),
                 GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: onTap,
@@ -121,9 +193,16 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
 
   Widget failure(String text, VoidCallback again) => Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(text, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 14),
-          FilledButton(onPressed: again, child: const Text('جرب مرة ثانية')),
+          Text(text, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+          if (why != null) ...[
+            const SizedBox(height: 10),
+            Text(why!, style: const TextStyle(color: C.warn)),
+          ],
+          const SizedBox(height: 18),
+          Btn('جرب مرة ثانية', () {
+            why = null;
+            again();
+          }),
         ]),
       );
 
@@ -174,6 +253,58 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
           onOpened: holdControls,
           onClosed: wake);
 
+  Future<void> _findSubtitle() async {
+    holdControls();
+    if (app.subtitlesKey.isEmpty) {
+      await showDialog<void>(
+        context: context,
+        builder: (d) => AlertDialog(
+          title: const Text('تحتاج مفتاح OpenSubtitles'),
+          content: const Text('ضيفه من الإعدادات، قسم الترجمة، وبعدها يشتغل البحث من هنا.'),
+          actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('تمام'))],
+        ),
+      );
+    } else {
+      final track =
+          await showDialog<SubtitleTrack>(context: context, builder: (_) => _SubtitleSearch(app: app, wanted: wanted!));
+      if (track != null && mounted) await player.setSubtitleTrack(track);
+    }
+    if (mounted) {
+      focus.requestFocus();
+      wake();
+    }
+  }
+
+  Future<void> _showDelays() async {
+    holdControls();
+    await showDialog<void>(
+      context: context,
+      barrierColor: Colors.transparent,
+      builder: (_) => StatefulBuilder(
+        builder: (_, redraw) => Dialog(
+          child: SizedBox(
+            width: 440,
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                _DelayRow('تأخير الترجمة', subDelay, (v) => redraw(() => _delay(subs: v))),
+                _DelayRow('تأخير الصوت', audioDelay, (v) => redraw(() => _delay(audio: v))),
+                const SizedBox(height: 10),
+                Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                  TextButton(onPressed: () => redraw(() => _delay(subs: 0, audio: 0)), child: const Text('صفّرهم')),
+                ]),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (mounted) {
+      focus.requestFocus();
+      wake();
+    }
+  }
+
   /// Audio, subtitle, picture size and window buttons, the same in both players.
   List<Widget> trackButtons({bool alwaysSubtitles = false}) {
     final audio = player.state.tracks.audio.where((t) => t.id != 'auto' && t.id != 'no').toList();
@@ -182,7 +313,7 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
     final now = player.state.track;
     return [
       if (subs.isNotEmpty || alwaysSubtitles)
-        menu<SubtitleTrack>(
+        menu<Object>(
             Icons.subtitles_rounded,
             'الترجمة',
             () => [
@@ -191,8 +322,9 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
                   for (final t in subs)
                     CheckedPopupMenuItem(
                         value: t, checked: now.subtitle.id == t.id, child: Text(name(t.id, t.title, t.language))),
+                  if (wanted != null) const PopupMenuItem(value: 'find', child: Text('دوّر على ترجمة')),
                 ],
-            (t) => unawaited(player.setSubtitleTrack(t))),
+            (t) => t is SubtitleTrack ? unawaited(player.setSubtitleTrack(t)) : unawaited(_findSubtitle())),
       if (audio.length > 1)
         menu<AudioTrack>(
             Icons.graphic_eq_rounded,
@@ -203,6 +335,7 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
                         value: t, checked: now.audio.id == t.id, child: Text(name(t.id, t.title, t.language))),
                 ],
             (t) => unawaited(player.setAudioTrack(t))),
+      if (delayKey != null) BarIcon(Icons.av_timer_rounded, 'تأخير الترجمة والصوت', () => unawaited(_showDelays())),
       BarIcon(Icons.aspect_ratio_rounded, fit == BoxFit.contain ? 'املأ الشاشة بالصورة' : 'الحجم الأصلي', toggleFit),
       if (Platform.isWindows) ...[
         BarIcon(Icons.picture_in_picture_alt_rounded, 'نافذة صغيرة', () => unawaited(toggleMini())),
@@ -213,12 +346,224 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
   }
 }
 
+TextStyle subtitleStyle(Prefs p, double size, Color color) => TextStyle(
+      fontFamily: 'Alexandria',
+      fontSize: size,
+      height: 1.45,
+      color: color,
+      fontWeight: p.on(Flag.subBold) ? FontWeight.w700 : FontWeight.w500,
+      backgroundColor: switch (p.get(Pick.subBack)) {
+        'none' => Colors.transparent,
+        'full' => Colors.black,
+        _ => const Color(0x99000000),
+      },
+      shadows: switch (p.get(Pick.subEdge)) {
+        'shadow' => const [Shadow(offset: Offset(2, 3), blurRadius: 5)],
+        'outline' => const [
+            Shadow(offset: Offset(-2, -2)), Shadow(offset: Offset(2, -2)), Shadow(offset: Offset(-2, 2)), Shadow(offset: Offset(2, 2)),
+          ],
+        _ => null,
+      },
+    );
+
+/// A list over the end of the picture, opened from the bar: episodes or channels.
+class SideList extends StatefulWidget {
+  const SideList(
+      {super.key,
+      required this.title,
+      required this.count,
+      required this.now,
+      required this.row,
+      required this.onPick,
+      required this.onClose});
+  final String title;
+  final int count, now;
+  final Widget Function(int i) row;
+  final void Function(int) onPick;
+  final VoidCallback onClose;
+  @override
+  State<SideList> createState() => _SideListState();
+}
+
+class _SideListState extends State<SideList> {
+  static const _height = 70.0;
+  late final _scroll = ScrollController(initialScrollOffset: (widget.now - 3).clamp(0, 1 << 20) * _height);
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PositionedDirectional(
+        end: 0,
+        top: 0,
+        bottom: 0,
+        width: 390,
+        child: Material(
+          color: const Color(0xF20A0A0C),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(24, 18, 10, 8),
+              child: Row(children: [
+                Expanded(child: Text(widget.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
+                IconButton(tooltip: 'إغلاق', onPressed: widget.onClose, icon: const Icon(Icons.close)),
+              ]),
+            ),
+            Expanded(
+              child: ListView.builder(
+                controller: _scroll,
+                itemExtent: _height,
+                itemCount: widget.count,
+                itemBuilder: (_, i) => Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+                  child: Material(
+                    color: i == widget.now ? C.red : Colors.transparent,
+                    borderRadius: BorderRadius.circular(10),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => widget.onPick(i),
+                      child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          child: Align(alignment: AlignmentDirectional.centerStart, child: widget.row(i))),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ]),
+        ),
+      );
+}
+
+class _DelayRow extends StatelessWidget {
+  const _DelayRow(this.name, this.value, this.onChange);
+  final String name;
+  final double value;
+  final void Function(double) onChange;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(children: [
+          Expanded(child: Text(name, style: const TextStyle(fontSize: 16))),
+          IconButton(
+              tooltip: 'أبكر', onPressed: () => onChange(value - .25), icon: const Icon(Icons.remove_rounded)),
+          SizedBox(
+              width: 84,
+              child: Text('${value.toStringAsFixed(2)} ث',
+                  textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700))),
+          IconButton(tooltip: 'أأخر', onPressed: () => onChange(value + .25), icon: const Icon(Icons.add_rounded)),
+        ]),
+      );
+}
+
+class _SubtitleSearch extends StatefulWidget {
+  const _SubtitleSearch({required this.app, required this.wanted});
+  final AppState app;
+  final ({String name, int? tmdbId, int? season, int? episode}) wanted;
+  @override
+  State<_SubtitleSearch> createState() => _SubtitleSearchState();
+}
+
+class _SubtitleSearchState extends State<_SubtitleSearch> {
+  late final _client = SubtitlesClient(widget.app.subtitlesKey);
+  late String _language = widget.app.prefs.get(Pick.subLang) == 'en' ? 'en' : 'ar';
+  List<FoundSubtitle>? _list;
+  String? _problem;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_find());
+  }
+
+  @override
+  void dispose() {
+    _client.close();
+    super.dispose();
+  }
+
+  Future<void> _find() async {
+    setState(() {
+      _list = null;
+      _problem = null;
+    });
+    final w = widget.wanted;
+    try {
+      final list = await _client.find(
+          language: _language, name: w.name, tmdbId: w.tmdbId, season: w.season, episode: w.episode);
+      if (mounted) setState(() => _list = list);
+    } on SubtitlesException catch (e) {
+      if (mounted) setState(() => _problem = e.message);
+    }
+  }
+
+  Future<void> _use(FoundSubtitle s) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final text = await _client.download(s);
+      if (mounted) Navigator.pop(context, SubtitleTrack.data(text, title: s.name, language: s.language));
+    } on SubtitlesException catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _problem = e.message;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Dialog(
+        child: SizedBox(
+          width: 620,
+          height: 560,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(26, 18, 14, 8),
+              child: Row(children: [
+                const Expanded(
+                    child: Text('دوّر على ترجمة', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700))),
+                for (final e in const {'ar': 'عربي', 'en': 'إنكليزي'}.entries)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 8),
+                    child: Btn(e.value, () {
+                      _language = e.key;
+                      unawaited(_find());
+                    }, tone: _language == e.key ? Tone.red : Tone.quiet, height: 40),
+                  ),
+                IconButton(tooltip: 'إغلاق', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
+              ]),
+            ),
+            Expanded(
+              child: _problem != null
+                  ? Center(child: Text(_problem!))
+                  : _list == null || _busy
+                      ? const Center(child: Loading())
+                      : _list!.isEmpty
+                          ? const Center(child: Text('ماكو ترجمة بهاي اللغة', style: TextStyle(color: C.muted)))
+                          : ListView(children: [
+                              for (final s in _list!)
+                                ListTile(
+                                    title: Text(s.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+                                    subtitle: Text('نزّلها ${s.downloads} مرة'),
+                                    onTap: () => unawaited(_use(s))),
+                            ]),
+            ),
+          ]),
+        ),
+      );
+}
+
 const topShade = BoxDecoration(
     gradient: LinearGradient(
-        begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xE6101218), Color(0x00101218)]));
+        begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xE60A0A0C), Color(0x000A0A0C)]));
 const bottomShade = BoxDecoration(
     gradient: LinearGradient(
-        begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [Color(0xF2101218), Color(0x00101218)]));
+        begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [Color(0xF20A0A0C), Color(0x000A0A0C)]));
 
 class BarIcon extends StatelessWidget {
   const BarIcon(this.icon, this.tip, this.onTap, {super.key, this.size = 48, this.filled = false});
@@ -228,16 +573,20 @@ class BarIcon extends StatelessWidget {
   final double size;
   final bool filled;
   @override
-  Widget build(BuildContext context) => IconButton(
-        tooltip: tip,
-        style: IconButton.styleFrom(
-          backgroundColor: filled ? Theme.of(context).colorScheme.primary : const Color(0xB3101218),
-          foregroundColor: filled ? C.onAccent : C.text,
-          fixedSize: Size(size, size),
+  Widget build(BuildContext context) => Lift(
+        radius: size,
+        scale: 1.08,
+        child: IconButton(
+          tooltip: tip,
+          style: IconButton.styleFrom(
+            backgroundColor: filled ? C.red : C.glass,
+            foregroundColor: Colors.white,
+            fixedSize: Size(size, size),
+          ),
+          iconSize: size * .52,
+          onPressed: onTap,
+          icon: Icon(icon),
         ),
-        iconSize: size * .52,
-        onPressed: onTap,
-        icon: Icon(icon),
       );
 }
 
@@ -293,7 +642,7 @@ class BarMenu<V> extends StatelessWidget {
         child: Container(
           height: 48,
           padding: const EdgeInsets.symmetric(horizontal: 13),
-          decoration: BoxDecoration(color: const Color(0xB3101218), borderRadius: BorderRadius.circular(24)),
+          decoration: BoxDecoration(color: const Color(0xB30A0A0C), borderRadius: BorderRadius.circular(24)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(icon, size: 24),
             if (text != null) ...[

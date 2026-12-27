@@ -10,22 +10,24 @@ import '../state/app_state.dart';
 import 'open.dart';
 import 'widgets.dart';
 
-void showPickForMe(BuildContext context) => unawaited(showDialog<void>(
-    context: context, builder: (_) => const Dialog(backgroundColor: C.panel, child: PickForMe())));
+void showPickForMe(BuildContext context, {Genre? mood}) => unawaited(showDialog<void>(
+    context: context, builder: (_) => Dialog(backgroundColor: C.panel, child: PickForMe(mood: mood))));
 
 /// Suggests one title at a time by mood.
 class PickForMe extends StatefulWidget {
-  const PickForMe({super.key});
+  const PickForMe({super.key, this.mood});
+  final Genre? mood;
+
+  static const _names = {'أكشن', 'كوميدي', 'رعب', 'دراما', 'رومانسي', 'خيال علمي', 'عائلي', 'وثائقي'};
+  static final moods = <Genre?>[null, ...genres.where((g) => _names.contains(g.name))];
   @override
   State<PickForMe> createState() => _PickForMeState();
 }
 
 class _PickForMeState extends State<PickForMe> {
-  static const _names = {'أكشن', 'كوميدي', 'رعب', 'دراما', 'رومانسي', 'خيال علمي', 'عائلي', 'وثائقي'};
-  static final _moods = <Genre?>[null, ...genres.where((g) => _names.contains(g.name))];
   final _random = Random();
   final _shown = <String>{};
-  Genre? _mood;
+  late Genre? _mood = widget.mood;
   TitleKind _kind = TitleKind.movie;
   Title? _now;
 
@@ -38,10 +40,10 @@ class _PickForMeState extends State<PickForMe> {
   Title? _pick() {
     final s = AppScope.read(context);
     final shelf = s.shelf(_kind);
-    final seen = {for (final p in s.progress) p.titleKey};
     bool fits(Title t) =>
         t.poster.isNotEmpty &&
-        !seen.contains(t.key) &&
+        s.watchedOf(t).done == 0 &&
+        s.lastProgress(t) == null &&
         !_shown.contains(t.key) &&
         (_mood?.matches(s.about(t)) ?? true);
     // Good ratings first; anything in the mood when those run out.
@@ -77,7 +79,7 @@ class _PickForMeState extends State<PickForMe> {
           ]),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final m in _moods)
+            for (final m in PickForMe.moods)
               Choice(m?.name ?? 'أي شي', on: _mood == m, onTap: () => _change(() => _mood = m)),
           ]),
           const SizedBox(height: 24),
@@ -115,22 +117,19 @@ class _PickForMeState extends State<PickForMe> {
               maxLines: 4, overflow: TextOverflow.ellipsis, style: const TextStyle(height: 1.7)),
           const SizedBox(height: 18),
           Wrap(spacing: 10, runSpacing: 10, children: [
-            FilledButton(
-              onPressed: () {
+            Btn(
+              'هذا أريده',
+              () {
                 final page = Navigator.of(context).context;
                 Navigator.pop(context);
                 openTitle(page, t);
               },
-              child: const Text('هذا أريده'),
             ),
-            FilledButton(style: quietButton, onPressed: () => _change(() {}), child: const Text('غيره')),
-            FilledButton(
-                style: quietButton,
-                onPressed: () {
-                  AppScope.read(context).markSeen(t);
-                  _change(() {});
-                },
-                child: const Text('شفته')),
+            Btn('غيره', () => _change(() {}), tone: Tone.quiet),
+            Btn('شفته', () {
+              unawaited(AppScope.read(context).setSeen(t, true));
+              _change(() {});
+            }, tone: Tone.quiet),
           ]),
         ]),
       );

@@ -1,11 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/theme.dart';
 import '../data/xtream_client.dart';
 import '../state/app_state.dart';
+import 'logo.dart';
+import 'widgets.dart';
 
+/// Adds a subscription: the first one, or one more from the settings.
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key});
+  const LoginPage({super.key, this.another = false});
+  final bool another;
   @override
   State<LoginPage> createState() => _LoginPageState();
 }
@@ -14,6 +21,7 @@ class _LoginPageState extends State<LoginPage> {
   final _server = TextEditingController(), _user = TextEditingController(), _pass = TextEditingController();
   bool _busy = false, _hidden = true;
   String? _error;
+  XtreamProblem? _problem;
 
   @override
   void dispose() {
@@ -23,43 +31,89 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
+  /// A full playlist link holds all three parts; this spreads it over the boxes.
+  bool _spread(String text) {
+    if (!text.contains('username=') || !text.contains('password=')) return false;
+    try {
+      final login = parseLogin(text, '', '');
+      if (login.username.isEmpty || login.password.isEmpty) return false;
+      _server.text = '${login.server}';
+      _user.text = login.username;
+      _pass.text = login.password;
+      return true;
+    } on XtreamException {
+      return false;
+    }
+  }
+
+  Future<void> _paste() async {
+    final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
+    if (!mounted) return;
+    setState(() {
+      _problem = null;
+      _error = _spread(text) ? null : 'اللي ناسخه مو رابط اشتراك كامل. لازم يكون بيه username و password';
+    });
+  }
+
   Future<void> _submit() async {
     if (_busy) return;
+    _spread(_server.text);
     setState(() {
       _busy = true;
       _error = null;
+      _problem = null;
     });
     String? error;
+    XtreamProblem? problem;
     try {
       await AppScope.read(context).signIn(_server.text, _user.text, _pass.text);
+      if (widget.another && mounted) return Navigator.of(context).popUntil((r) => r.isFirst);
     } on XtreamException catch (e) {
-      error = e.problem.message;
+      problem = e.problem;
+      error = switch (e.problem) {
+        XtreamProblem.badLogin => 'اسم المستخدم أو كلمة السر غلط، تأكد منهم وجرب مرة ثانية',
+        _ => e.problem.message,
+      };
     } catch (_) {
-      error = 'ما كدرنا نحفظ الدخول على هذا الجهاز';
+      error = 'ما كدرنا نحفظ الاشتراك على هذا الجهاز';
     }
     if (mounted) {
       setState(() {
         _busy = false;
         _error = error;
+        _problem = problem;
       });
     }
   }
 
-  Widget _field(String label, TextEditingController c, {String? hint, bool secret = false, bool last = false}) =>
-      Padding(
-        padding: const EdgeInsets.only(bottom: 14),
-        child: TextField(
+  Widget _field(String label, TextEditingController c, {String? hint, bool secret = false, bool bad = false}) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+        const SizedBox(height: 10),
+        TextField(
           controller: c,
           enabled: !_busy,
           textDirection: TextDirection.ltr,
           obscureText: secret && _hidden,
           autocorrect: false,
           enableSuggestions: false,
-          textInputAction: last ? TextInputAction.done : TextInputAction.next,
-          onSubmitted: last ? (_) => _submit() : null,
+          style: const TextStyle(fontSize: 17),
+          textInputAction: secret ? TextInputAction.done : TextInputAction.next,
+          onSubmitted: secret ? (_) => unawaited(_submit()) : null,
+          onChanged: identical(c, _server)
+              ? (v) {
+                  if (_spread(v)) setState(() {});
+                }
+              : null,
           decoration: InputDecoration(
-            labelText: label,
             hintText: hint,
+            hintTextDirection: TextDirection.ltr,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 17),
+            enabledBorder: bad
+                ? OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(color: C.bright, width: 2))
+                : null,
             suffixIcon: secret
                 ? IconButton(
                     tooltip: _hidden ? 'إظهار' : 'إخفاء',
@@ -69,35 +123,69 @@ class _LoginPageState extends State<LoginPage> {
                 : null,
           ),
         ),
-      );
+      ]);
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        body: Center(
+  Widget build(BuildContext context) {
+    final login = _problem == XtreamProblem.badLogin;
+    return Scaffold(
+      body: Stack(children: [
+        Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(28),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
+              constraints: const BoxConstraints(maxWidth: 520),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                const Text(appName, style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 8),
-                const Text('اربط اشتراكك حتى تطلع قنواتك', style: TextStyle(color: C.muted, fontSize: 16)),
+                const Center(child: Logo(width: 104)),
+                const SizedBox(height: 18),
+                const Text(appName,
+                    textAlign: TextAlign.center,
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 28),
-                _field('عنوان السيرفر', _server, hint: 'http://example.com:8080'),
-                _field('اسم المستخدم', _user),
-                _field('الباسورد', _pass, secret: true, last: true),
+                Text(widget.another ? 'ضيف اشتراك ثاني' : 'ضيف اشتراكك',
+                    textAlign: TextAlign.center, style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                const Text('اكتب معلومات Xtream اللي وصلتك من صاحب الاشتراك',
+                    textAlign: TextAlign.center, style: TextStyle(color: C.muted, fontSize: 16)),
+                const SizedBox(height: 30),
+                _field('رابط السيرفر', _server,
+                    hint: 'http://example.com:8080',
+                    bad: _problem == XtreamProblem.badAddress || _problem == XtreamProblem.unreachable),
+                const SizedBox(height: 20),
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(child: _field('اسم المستخدم', _user, bad: login)),
+                  const SizedBox(width: 16),
+                  Expanded(child: _field('كلمة السر', _pass, secret: true, bad: login)),
+                ]),
                 if (_error != null)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
+                    padding: const EdgeInsets.only(top: 16),
                     child: Semantics(
-                        liveRegion: true, child: Text(_error!, style: const TextStyle(color: Color(0xFFFF9C9C)))),
+                        liveRegion: true,
+                        child: Text(_error!, style: const TextStyle(color: C.redText, height: 1.7))),
                   ),
-                FilledButton(onPressed: _busy ? null : _submit, child: Text(_busy ? 'دنتأكد من الاشتراك' : 'دخول')),
+                const SizedBox(height: 24),
+                Btn(_busy ? 'دنتأكد من الاشتراك' : 'إضافة الاشتراك', _busy ? null : () => unawaited(_submit()),
+                    height: 56, wide: true),
                 const SizedBox(height: 16),
-                const Text('بياناتك تنحفظ مشفرة على هذا الجهاز بس.', style: TextStyle(color: C.muted, fontSize: 13)),
+                const Text('تنحفظ مشفرة على هذا الجهاز',
+                    textAlign: TextAlign.center, style: TextStyle(color: C.muted, fontSize: 14)),
+                const SizedBox(height: 14),
+                Center(
+                    child: TextButton(
+                        onPressed: _busy ? null : () => unawaited(_paste()), child: const Text('عندي رابط كامل، الصقه'))),
               ]),
             ),
           ),
         ),
-      );
+        if (widget.another)
+          PositionedDirectional(
+              top: 22,
+              start: 26,
+              child: RoundButton(Icons.arrow_back, 'رجوع', () => unawaited(Navigator.of(context).maybePop()),
+                  color: C.raised)),
+      ]),
+    );
+  }
 }

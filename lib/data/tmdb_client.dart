@@ -8,9 +8,12 @@ import 'store.dart';
 
 /// Reads titles, artwork, cast and trailers from TMDB. Answers are cached on the device.
 class TmdbClient {
-  TmdbClient(this.token, this.store, {http.Client? client}) : _http = client ?? http.Client();
+  TmdbClient(this.token, this.store, {http.Client? client, this.language = 'ar'}) : _http = client ?? http.Client();
   final String token;
   final Store store;
+
+  /// Language of plots and names: ar or en.
+  String language;
   final http.Client _http;
 
   static String image(Object? path, String size) =>
@@ -113,7 +116,7 @@ class TmdbClient {
   Future<Details?> details(TitleKind kind, int id) async {
     final movie = kind == TitleKind.movie;
     final j = await _get('/${_type(kind)}/$id', {
-      'language': 'ar',
+      'language': language,
       'append_to_response': 'credits,videos,images,recommendations,translations,${movie ? 'release_dates' : 'content_ratings'}',
       'include_image_language': 'ar,en,null',
       'include_video_language': 'ar,en',
@@ -131,8 +134,8 @@ class TmdbClient {
     }
     final crew = _maps(sub('credits')['crew']);
     final directors = kind == TitleKind.movie
-        ? crew.where((c) => c['job'] == 'Director').map((c) => '${c['name']}')
-        : _maps(j['created_by']).map((c) => '${c['name']}');
+        ? crew.where((c) => c['job'] == 'Director').toList()
+        : _maps(j['created_by']);
     final videos = _maps(sub('videos')['results']).where((v) => v['site'] == 'YouTube').toList();
     int rank(Map<String, dynamic> v) => (v['type'] == 'Trailer' ? 2 : 0) + (v['official'] == true ? 1 : 0);
     videos.sort((a, b) => rank(b).compareTo(rank(a)));
@@ -144,10 +147,18 @@ class TmdbClient {
     return Details(
       plot: plot,
       genres: [for (final g in _maps(j['genres'])) '${g['name']}'],
-      director: directors.take(2).join('، '),
+      director: directors.take(2).map((c) => '${c['name']}').join('، '),
+      crew: [
+        for (final c in directors.take(3))
+          Person('${c['name']}',
+              id: c['id'] as int?,
+              role: kind == TitleKind.movie ? 'المخرج' : 'صانع المسلسل',
+              photo: image(c['profile_path'], 'w185')),
+      ],
       cast: [
-        for (final c in _maps(sub('credits')['cast']).take(16))
-          Person('${c['name']}', role: '${c['character'] ?? ''}', photo: image(c['profile_path'], 'w185')),
+        for (final c in _maps(sub('credits')['cast']).take(20))
+          Person('${c['name']}',
+              id: c['id'] as int?, role: '${c['character'] ?? ''}', photo: image(c['profile_path'], 'w185')),
       ],
       trailer: videos.isEmpty ? '' : '${videos.first['key']}',
       backdrop: image(j['backdrop_path'], 'w1280'),
@@ -159,6 +170,81 @@ class TmdbClient {
       age: ratings.firstWhere((r) => r.isNotEmpty, orElse: () => ''),
       similar: [for (final r in _maps(sub('recommendations')['results'])) _title(kind, r)],
       tmdbId: j['id'] as int?,
+    );
+  }
+
+  // People
+
+  Future<List<Person>> searchPeople(String text) async {
+    final json = await _get('/search/person', {'query': text, 'language': language}, const Duration(days: 7));
+    final found = _maps(json?['results'])
+        .where((r) => r['known_for_department'] == 'Acting' || r['known_for_department'] == 'Directing')
+        .toList()
+      ..sort((a, b) => _num(b['popularity']).compareTo(_num(a['popularity'])));
+    return [
+      for (final r in found.take(12))
+        Person('${r['name']}',
+            id: r['id'] as int?,
+            role: r['known_for_department'] == 'Directing' ? 'مخرج' : 'ممثل',
+            photo: image(r['profile_path'], 'w185')),
+    ];
+  }
+
+  /// Titles by name, in any language TMDB knows them in.
+  Future<List<Title>> searchTitles(TitleKind kind, String text) async {
+    final json = await _get('/search/${_type(kind)}', {'query': text, 'language': language}, const Duration(days: 3));
+    return [for (final r in _maps(json?['results'])) _title(kind, r)];
+  }
+
+  static double _num(Object? v) => v is num ? v.toDouble() : 0;
+
+  Future<PersonInfo?> person(int id) async {
+    final j = await _get('/person/$id', {
+      'language': language,
+      'append_to_response': 'combined_credits,translations',
+    }, const Duration(days: 5));
+    return j == null ? null : parsePerson(j);
+  }
+
+  static PersonInfo parsePerson(Map<String, dynamic> j) {
+    var about = '${j['biography'] ?? ''}';
+    if (about.isEmpty && j['translations'] is Map) {
+      final en = _maps((j['translations'] as Map)['translations']).where((t) => t['iso_639_1'] == 'en').firstOrNull;
+      final data = en?['data'];
+      if (data is Map) about = '${data['biography'] ?? ''}';
+    }
+    final credits = j['combined_credits'] is Map ? j['combined_credits'] as Map : const <String, Object>{};
+    final works = <String, Work>{};
+    void add(Map<String, dynamic> r, {required bool acted}) {
+      final kind = r['media_type'] == 'tv' ? TitleKind.series : TitleKind.movie;
+      // Talk shows and news list everyone who ever sat on the sofa.
+      final genres = r['genre_ids'];
+      if (acted && genres is List && (genres.contains(10767) || genres.contains(10763))) return;
+      final old = works['${kind.name}${r['id']}'];
+      works['${kind.name}${r['id']}'] = Work(
+        old?.title ?? _title(kind, r),
+        acted: acted || (old?.acted ?? false),
+        directed: !acted || (old?.directed ?? false),
+        popularity: _num(r['vote_count']),
+        role: acted ? '${r['character'] ?? ''}' : old?.role ?? '',
+      );
+    }
+
+    for (final r in _maps(credits['cast'])) {
+      add(r, acted: true);
+    }
+    for (final r in _maps(credits['crew'])) {
+      if (r['job'] == 'Director' || r['job'] == 'Creator') add(r, acted: false);
+    }
+    return PersonInfo(
+      id: j['id'] as int,
+      name: '${j['name'] ?? ''}',
+      photo: image(j['profile_path'], 'h632'),
+      about: about,
+      born: DateTime.tryParse('${j['birthday'] ?? ''}'),
+      died: DateTime.tryParse('${j['deathday'] ?? ''}'),
+      place: '${j['place_of_birth'] ?? ''}',
+      works: works.values.toList()..sort((a, b) => b.popularity.compareTo(a.popularity)),
     );
   }
 

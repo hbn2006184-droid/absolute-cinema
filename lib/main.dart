@@ -12,14 +12,16 @@ import 'data/store.dart';
 import 'state/app_state.dart';
 import 'ui/login_page.dart';
 import 'ui/shell.dart';
+import 'ui/logo.dart';
 import 'ui/widgets.dart';
+import 'state/prefs.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   if (Platform.isWindows) {
     await windowManager.ensureInitialized();
-    const options = WindowOptions(size: Size(1440, 880), minimumSize: Size(420, 240), center: true, title: appName);
+    const options = WindowOptions(size: Size(1440, 880), minimumSize: Size(420, 240), center: true, title: appName, backgroundColor: C.bg);
     await windowManager.waitUntilReadyToShow(options, () async {
       await windowManager.show();
       await windowManager.focus();
@@ -40,21 +42,33 @@ class CinemaApp extends StatelessWidget {
   Widget build(BuildContext context) => AppScope(
         state: state,
         child: Builder(builder: (context) {
-          final s = AppScope.of(context);
           return MaterialApp(
             title: appName,
             debugShowCheckedModeBanner: false,
-            theme: buildTheme(s.accent),
+            theme: buildTheme(),
             scrollBehavior: const DragScroll(),
             locale: const Locale('ar'),
             supportedLocales: const [Locale('ar'), Locale('en')],
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
-            home: !s.ready
-                ? const Scaffold(body: Center(child: CircularProgressIndicator()))
-                : s.client == null
-                    ? const LoginPage()
-                    : const Shell(),
+            home: const _Start(),
           );
         }),
       );
+}
+
+class _Start extends StatelessWidget {
+  const _Start();
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    return Intro(
+      ready: s.ready,
+      play: s.prefs.on(Flag.intro),
+      child: !s.ready
+          ? const SizedBox()
+          : s.client == null
+              ? const LoginPage()
+              : Shell(key: ValueKey(s.source)),
+    );
+  }
 }

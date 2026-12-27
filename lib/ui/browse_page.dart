@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart' hide Title;
 
 import '../core/theme.dart';
+import '../data/genres.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
+import '../state/prefs.dart';
 import 'home_page.dart';
 import 'open.dart';
 import 'side_list.dart';
@@ -18,7 +20,7 @@ enum _Sort {
   final String label;
 }
 
-/// Movies or series: rows for everything, a grid for one category.
+/// Movies or series: rows for everything, a grid for one category or once a filter is on.
 class BrowsePage extends StatefulWidget {
   const BrowsePage({super.key, required this.kind});
   final TitleKind kind;
@@ -29,14 +31,35 @@ class BrowsePage extends StatefulWidget {
 class _BrowsePageState extends State<BrowsePage> {
   String _cat = allCategory;
   _Sort _sort = _Sort.added;
-  (Object, String, _Sort)? _madeFor;
+  Genre? _genre;
+  (int, int)? _years;
+  int _rating = 0;
+  bool _unseen = false;
+  Object? _madeFor;
   List<Title> _made = const [];
 
-  List<Title> _list(Shelfful s) {
-    final key = (s.titles as Object, _cat, _sort);
+  static final _yearChoices = <(int, int)?, String>{
+    null: 'الكل',
+    for (final y in [DateTime.now().year, DateTime.now().year - 1]) (y, y): '$y',
+    (2020, 2029): 'العشرينات',
+    (2010, 2019): '2010 إلى 2019',
+    (2000, 2009): '2000 إلى 2009',
+    (1900, 1999): 'قبل 2000',
+  };
+
+  bool get _filtered => _genre != null || _years != null || _rating > 0 || _unseen;
+
+  List<Title> _list(AppState app, Shelfful s) {
+    final key = (s.titles as Object, _cat, _sort, _genre, _years, _rating, _unseen ? app.personalStamp : -1);
     if (_madeFor == key) return _made;
     _madeFor = key;
-    return _made = s.titles.where((t) => t.categoryId == _cat).toList()
+    bool fits(Title t) =>
+        (_cat == allCategory || t.categoryId == _cat) &&
+        (_years == null || (t.year != null && t.year! >= _years!.$1 && t.year! <= _years!.$2)) &&
+        t.rating >= _rating &&
+        (_genre?.matches(app.about(t)) ?? true) &&
+        (!_unseen || !app.watchedOf(t).all);
+    return _made = s.titles.where(fits).toList()
       ..sort((a, b) => switch (_sort) {
             _Sort.added => b.added.compareTo(a.added),
             _Sort.rating => b.rating.compareTo(a.rating),
@@ -51,38 +74,84 @@ class _BrowsePageState extends State<BrowsePage> {
     final s = app.shelf(widget.kind);
     if (s.titles.isEmpty) return LibraryStatus(state: app);
     final movie = widget.kind == TitleKind.movie;
+    final grid = _cat != allCategory || _filtered || _sort != _Sort.added;
     return SideLayout(
       title: movie ? 'أفلام' : 'مسلسلات',
       selected: _cat,
       items: [Category(allCategory, movie ? 'كل الأفلام' : 'كل المسلسلات'), ...s.categories],
       onSelect: (id) => setState(() => _cat = id),
-      child: _cat == allCategory ? _rows(app, s) : _grid(s),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _filters(),
+        Expanded(child: grid ? _grid(app, s) : _rows(app, s)),
+      ]),
     );
   }
 
-  Widget _shelf(String title, List<Title> list, {bool ranked = false, VoidCallback? onMore}) => list.isEmpty
-      ? const SizedBox.shrink()
-      : Shelf(
-          title: title,
-          onMore: onMore,
-          inset: 24,
-          height: 234,
-          itemWidth: ranked ? 220 : 156,
-          count: list.length,
-          item: (c, i) => PosterCard(list[i], rank: ranked ? i + 1 : null, onTap: () => openTitle(c, list[i])));
+  Widget _filters() => Padding(
+        padding: const EdgeInsets.fromLTRB(28, 0, pagePad, 8),
+        child: Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          DropPill<Genre?>(
+              name: 'النوع',
+              value: _genre,
+              lit: _genre != null,
+              options: {null: 'الكل', for (final g in genres) g: g.name},
+              onPick: (v) => setState(() => _genre = v)),
+          DropPill<(int, int)?>(
+              name: 'السنة',
+              value: _years,
+              lit: _years != null,
+              options: _yearChoices,
+              onPick: (v) => setState(() => _years = v)),
+          DropPill<int>(
+              name: 'التقييم',
+              value: _rating,
+              lit: _rating > 0,
+              options: const {0: 'الكل', 6: '6 وفوق', 7: '7 وفوق', 8: '8 وفوق'},
+              onPick: (v) => setState(() => _rating = v)),
+          Choice('ما شفته بس', on: _unseen, onTap: () => setState(() => _unseen = !_unseen)),
+          DropPill<_Sort>(
+              name: 'الترتيب',
+              value: _sort,
+              options: {for (final v in _Sort.values) v: v.label},
+              onPick: (v) => setState(() => _sort = v)),
+          if (_filtered)
+            TextButton(
+                onPressed: () => setState(() {
+                      _genre = null;
+                      _years = null;
+                      _rating = 0;
+                      _unseen = false;
+                    }),
+                child: const Text('شيل الفلاتر')),
+        ]),
+      );
+
+  Widget _shelf(String title, List<Title> list, {bool ranked = false, VoidCallback? onMore}) {
+    if (list.isEmpty) return const SizedBox.shrink();
+    final w = posterWidth(context);
+    return Shelf(
+        title: title,
+        onMore: onMore,
+        inset: 28,
+        height: w * 1.5,
+        itemWidth: ranked ? w + 76 : w,
+        count: list.length,
+        item: (c, i) => PosterCard(list[i], rank: ranked ? i + 1 : null, onTap: () => openTitle(c, list[i])));
+  }
 
   Widget _rows(AppState app, Shelfful s) {
     final started = app.resumeItems.where((e) => e.$1.kind == widget.kind).toList();
-    final trending = s.trending.isNotEmpty;
+    var trending = s.trending;
+    if (app.prefs.on(Flag.onlyMine)) trending = trending.where((t) => t.available).toList();
     return ListView.builder(
-      padding: const EdgeInsets.only(top: 6, bottom: 30),
+      padding: const EdgeInsets.only(top: 10, bottom: 30),
       itemCount: 3 + s.categories.length,
       itemBuilder: (context, i) => switch (i) {
-        0 => started.isEmpty ? const SizedBox.shrink() : ResumeShelf(items: started, inset: 24),
+        0 => started.isEmpty ? const SizedBox.shrink() : ResumeShelf(items: started, inset: 28),
         1 => _shelf('مضاف حديثاً', s.newest.take(30).toList()),
-        2 => _shelf(trending ? 'الرائج هذا الأسبوع' : 'الأعلى تقييماً',
-            (trending ? s.trending : s.top).take(20).toList(),
-            ranked: true),
+        2 => _shelf(trending.isNotEmpty ? 'الرائج هذا الأسبوع' : 'الأعلى تقييماً',
+            (trending.isNotEmpty ? trending : s.top).take(20).toList(),
+            ranked: app.prefs.on(Flag.ranks)),
         _ => () {
             final c = s.categories[i - 3];
             return _shelf(c.name, s.titles.where((t) => t.categoryId == c.id).take(24).toList(),
@@ -92,40 +161,23 @@ class _BrowsePageState extends State<BrowsePage> {
     );
   }
 
-  Widget _grid(Shelfful s) {
-    final list = _list(s);
+  Widget _grid(AppState app, Shelfful s) {
+    final list = _list(app, s);
+    final w = posterWidth(context);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
-        child: Row(children: [
-          Expanded(
-              child: Text('${s.categoryNames[_cat] ?? ''} (${list.length})',
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: heading)),
-          PopupMenuButton<_Sort>(
-            tooltip: 'الترتيب',
-            initialValue: _sort,
-            onSelected: (v) => setState(() => _sort = v),
-            itemBuilder: (_) => [for (final v in _Sort.values) PopupMenuItem(value: v, child: Text(v.label))],
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(color: C.panel, borderRadius: BorderRadius.circular(12)),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Text(_sort.label),
-                const SizedBox(width: 6),
-                const Icon(Icons.expand_more, size: 20),
-              ]),
-            ),
-          ),
-        ]),
+        padding: const EdgeInsets.fromLTRB(28, 6, pagePad, 0),
+        child: Text('${s.categoryNames[_cat] ?? 'النتائج'} (${list.length})',
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: heading),
       ),
       Expanded(
         child: list.isEmpty
-            ? const Center(child: Text('هذا القسم فارغ', style: TextStyle(color: C.muted)))
+            ? const Center(child: Text('ماكو شي بهذي الاختيارات', style: TextStyle(color: C.muted)))
             : GridView.builder(
-                key: ValueKey((_cat, _sort)),
-                padding: const EdgeInsets.fromLTRB(24, 6, 24, 32),
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 180, childAspectRatio: 2 / 3, crossAxisSpacing: 14, mainAxisSpacing: 14),
+                key: ValueKey((_cat, _sort, _genre, _years, _rating, _unseen)),
+                padding: const EdgeInsets.fromLTRB(28, 20, pagePad, 40),
+                gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: w + 24, childAspectRatio: 2 / 3, crossAxisSpacing: 18, mainAxisSpacing: 20),
                 itemCount: list.length,
                 itemBuilder: (c, i) => PosterCard(list[i], onTap: () => openTitle(c, list[i])),
               ),

@@ -1,12 +1,16 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart' hide Title;
-import 'package:url_launcher/url_launcher.dart';
 
 import '../core/theme.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
+import 'home_page.dart' show BackPicture, TitleName;
+import 'logo.dart';
+import 'motion.dart';
 import 'open.dart';
+import 'seen_menu.dart';
+import 'trailer.dart';
 import 'widgets.dart';
 
 class TitlePage extends StatefulWidget {
@@ -26,233 +30,338 @@ class _TitlePageState extends State<TitlePage> {
     return Scaffold(
       body: FutureBuilder<Details>(
         future: s.details(_t),
-        builder: (context, snap) {
-          final d = snap.data ?? const Details();
-          final poster = d.poster.isNotEmpty ? d.poster : _t.poster;
-          final back = RoundButton(Icons.arrow_back, 'رجوع', () => unawaited(Navigator.of(context).maybePop()));
-          return LayoutBuilder(builder: (context, box) {
-            final body = _body(context, s, d, !snap.hasData);
-            if (box.maxWidth < 900) {
-              return Stack(children: [
-                ListView(children: [
-                  SizedBox(
-                      height: 380,
-                      child: Art(d.backdrop.isNotEmpty ? d.backdrop : poster, label: _t.name, cacheWidth: 1000)),
-                  const SizedBox(height: 24),
-                  ...body,
-                ]),
-                PositionedDirectional(top: 16, start: 16, child: back),
-              ]);
-            }
-            return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              SizedBox(
-                width: (box.maxWidth * .31).clamp(300.0, 620.0),
-                child: Stack(fit: StackFit.expand, children: [
-                  Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(14, 14, 0, 14),
-                    child: ClipRRect(
-                        borderRadius: BorderRadius.circular(20),
-                        child: Art(poster, label: _t.name, cacheWidth: 900)),
-                  ),
-                  PositionedDirectional(top: 28, start: 28, child: back),
-                ]),
-              ),
-              Expanded(child: ListView(padding: const EdgeInsets.symmetric(vertical: 48), children: body)),
-            ]);
-          });
-        },
+        builder: (context, snap) => Stack(children: [
+          ListView(padding: const EdgeInsets.only(bottom: 40), children: _body(context, s, snap.data)),
+          PositionedDirectional(
+              top: 22,
+              start: 26,
+              child: RoundButton(Icons.arrow_back, 'رجوع', () => unawaited(Navigator.of(context).maybePop()))),
+        ]),
       ),
     );
   }
 
-  Widget _pad(Widget child) => Padding(padding: const EdgeInsets.symmetric(horizontal: pagePad), child: child);
-
-  List<Widget> _body(BuildContext context, AppState s, Details d, bool loading) {
+  List<Widget> _body(BuildContext context, AppState s, Details? got) {
+    final d = got ?? const Details();
     final versions = s.versions(_t);
-    final p = s.lastProgress(_t);
-    final resumable = p?.resumable ?? false;
     final movie = _t.kind == TitleKind.movie;
-    final similar = loading ? const <Title>[] : s.similarTo(_t, d);
-    void play() {
-      if (resumable) {
-        unawaited(resume(context, _t, p!));
-      } else if (movie) {
-        playMovie(context, _t);
-      } else {
-        // After a finished episode, start the one that follows it.
-        final last = p == null ? -1 : d.episodes.indexWhere((e) => e.id == p.itemId);
-        playEpisode(context, _t, d.episodes, last + 1 < d.episodes.length ? last + 1 : 0);
-      }
-    }
-
+    final similar = got == null ? const <Title>[] : s.similarTo(_t, d);
+    final people = [...d.crew, ...d.cast.where((c) => !d.crew.any((m) => m.name == c.name))];
+    final w = posterWidth(context);
+    final screen = MediaQuery.sizeOf(context);
     return [
-      _pad(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (d.logo.isNotEmpty)
-          SizedBox(
-              height: 130,
-              width: 440,
-              child: Art(d.logo, fit: BoxFit.contain, align: Alignment.centerRight, cacheWidth: 500))
-        else
-          Text(_t.name, style: const TextStyle(fontSize: 42, height: 1.3, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 14),
-        TitleFacts(title: _t, details: d),
-        const SizedBox(height: 14),
-        if (loading) const SizedBox(width: 220, child: LinearProgressIndicator(minHeight: 2)),
-        if (d.plot.isNotEmpty)
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: Text(d.plot, style: const TextStyle(fontSize: 16, height: 1.85)),
+      ConstrainedBox(
+        constraints: BoxConstraints(minHeight: (screen.height * .74).clamp(520.0, 900.0)),
+        child: Stack(children: [
+          Positioned.fill(child: BackPicture(title: _t, details: d)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(pagePad, 120, pagePad, 30),
+            child: Align(
+              alignment: AlignmentDirectional.bottomStart,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                    maxWidth: 740, minHeight: (screen.height * .74).clamp(520.0, 900.0) - 150),
+                child: Column(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      TitleName(title: _t, details: d),
+                      const SizedBox(height: 14),
+                      TitleFacts(title: _t, details: d),
+                      const SizedBox(height: 14),
+                      if (got == null) const Loading(width: 48),
+                      if (d.plot.isNotEmpty) Text(d.plot, style: const TextStyle(fontSize: 17, height: 1.85)),
+                      const SizedBox(height: 24),
+                      _buttons(context, s, d),
+                      if (versions.length > 1) ...[
+                        const SizedBox(height: 24),
+                        const Text('النسخة', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 10),
+                        Wrap(spacing: 10, runSpacing: 10, children: [
+                          for (final v in versions)
+                            Choice(v.rawName,
+                                tip: s.shelf(v.kind).categoryNames[v.categoryId],
+                                on: v.id == _t.id,
+                                onTap: () => setState(() {
+                                      _t = v;
+                                      _season = null;
+                                    })),
+                        ]),
+                      ],
+                    ]),
+              ),
+            ),
           ),
-        if (d.director.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Text('${movie ? 'إخراج' : 'من عمل'}: ${d.director}', style: const TextStyle(color: C.muted)),
-        ],
-        const SizedBox(height: 22),
-        Wrap(spacing: 12, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          if (_t.available) ...[
-            FilledButton.icon(
-              style: FilledButton.styleFrom(minimumSize: const Size(220, 56)),
-              onPressed: !movie && d.episodes.isEmpty ? null : play,
-              icon: const Icon(Icons.play_arrow_rounded),
-              label: Text(resumable
-                  ? 'كمّل، ${timeLeft(p!)}'
-                  : movie
-                      ? 'شوف هسه'
-                      : p == null
-                          ? 'ابدي من أول حلقة'
-                          : 'الحلقة التالية'),
-            ),
-            if (resumable && movie)
-              FilledButton(
-                  style: quietButton,
-                  onPressed: () => playMovie(context, _t, fromStart: true),
-                  child: const Text('من البداية')),
-            FilledButton.icon(
-              style: quietButton,
-              onPressed: () => s.toggleMyList(_t),
-              icon: Icon(s.inMyList(_t) ? Icons.check : Icons.add),
-              label: Text(s.inMyList(_t) ? 'بقائمتي' : 'أضف لقائمتي'),
-            ),
-          ] else
-            const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
-                child: Text('هذا العنوان مو موجود باشتراكك', style: TextStyle(color: C.muted))),
-          if (d.trailer.isNotEmpty)
-            FilledButton.icon(
-              style: quietButton,
-              onPressed: () => unawaited(launchUrl(Uri.https('www.youtube.com', '/watch', {'v': d.trailer}))),
-              icon: const Icon(Icons.smart_display_outlined),
-              label: const Text('الإعلان'),
-            ),
         ]),
-        if (versions.length > 1) ...[
-          const SizedBox(height: 26),
-          const Text('النسخة', style: heading),
-          const SizedBox(height: 12),
-          Wrap(spacing: 10, runSpacing: 10, children: [
-            for (final v in versions)
-              Choice(v.rawName,
-                  tip: s.shelf(v.kind).categoryNames[v.categoryId],
-                  on: v.id == _t.id,
-                  onTap: () => setState(() {
-                        _t = v;
-                        _season = null;
-                      })),
-          ]),
-        ],
-        const SizedBox(height: 34),
-      ])),
-      if (d.episodes.isNotEmpty) ..._episodes(context, s, d, p),
-      if (d.cast.isNotEmpty)
+      ),
+      const SizedBox(height: 10),
+      if (d.episodes.isNotEmpty) ..._episodes(context, s, d),
+      if (people.isNotEmpty)
         Shelf(
-          title: 'الممثلين',
-          height: 164,
-          itemWidth: 112,
-          count: d.cast.length,
-          item: (_, i) => _person(d.cast[i]),
+          title: 'طاقم العمل',
+          height: 188,
+          itemWidth: 124,
+          count: people.length,
+          item: (_, i) => PersonCard(people[i]),
         ),
       if (similar.isNotEmpty)
         Shelf(
           title: movie ? 'أفلام تشبهه' : 'مسلسلات تشبهه',
-          height: 234,
-          itemWidth: 156,
+          height: w * 1.5,
+          itemWidth: w,
           count: similar.length,
           item: (c, i) => PosterCard(similar[i], onTap: () => openTitle(c, similar[i])),
         ),
+      if (_t.available && s.tmdb != null && got != null)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: pagePad - 12),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              onPressed: () => unawaited(showDialog<void>(context: context, builder: (_) => MatchDialog(title: _t))),
+              child: Text(movie ? 'معلومات الفلم غلط؟' : 'معلومات المسلسل غلط؟'),
+            ),
+          ),
+        ),
     ];
   }
 
-  Widget _person(Person p) => Column(children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(26),
-          child: SizedBox(
-            width: 84,
-            height: 84,
-            child: p.photo.isEmpty
-                ? ColoredBox(color: cardColor(p.name), child: const Icon(Icons.person, size: 38))
-                : Art(p.photo, seed: p.name, cacheWidth: 180, align: const Alignment(0, -.6)),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(p.name,
-            maxLines: 2,
-            textAlign: TextAlign.center,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-        if (p.role.isNotEmpty)
-          Text(p.role,
-              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: C.muted)),
-      ]);
+  Widget _buttons(BuildContext context, AppState s, Details d) {
+    final p = s.lastProgress(_t);
+    final going = p != null && (p.resumable || p.upNext);
+    final movie = _t.kind == TitleKind.movie;
+    final watched = s.watchedOf(_t);
 
-  List<Widget> _episodes(BuildContext context, AppState s, Details d, Progress? last) {
+    void play() {
+      if (going) {
+        // The version on this page wins over the one it was started with.
+        if (movie) return playMovie(context, _t);
+        return unawaited(resume(context, _t, p));
+      }
+      if (movie) return playMovie(context, _t);
+      final next = d.episodes.indexWhere((e) => !s.episodeSeen(_t, e));
+      playEpisode(context, _t, d.episodes, next < 0 ? 0 : next);
+    }
+
+    return Wrap(spacing: 14, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      if (_t.available) ...[
+        Btn(
+            going
+                ? 'كمّل، ${timeLeft(p)}'
+                : movie
+                    ? (watched.all ? 'شوفه مرة ثانية' : 'شوف هسه')
+                    : watched.done == 0
+                        ? 'ابدي من أول حلقة'
+                        : watched.all
+                            ? 'من البداية'
+                            : 'الحلقة التالية',
+            !movie && d.episodes.isEmpty ? null : play,
+            icon: Icons.play_arrow_rounded,
+            height: 56),
+        if (going && p.resumable && movie)
+          Btn('من البداية', () => playMovie(context, _t, fromStart: true), tone: Tone.quiet, height: 56),
+      ] else
+        const Text('هذا العنوان مو موجود باشتراكك', style: TextStyle(color: C.muted, fontSize: 16)),
+      if (d.trailer.isNotEmpty)
+        Btn('التريلر', () => unawaited(showTrailer(context, d.trailer)),
+            icon: Icons.smart_display_outlined, tone: Tone.quiet, height: 56),
+      if (_t.available) ...[
+        RoundButton(s.inMyList(_t) ? Icons.playlist_add_check_rounded : Icons.add_rounded,
+            s.inMyList(_t) ? 'شيل من قائمتي' : 'أضف لقائمتي', () => s.toggleMyList(_t),
+            color: C.raised, size: 56),
+        RoundButton(Icons.check_rounded, watched.all ? 'ما شفته' : 'شفته',
+            () => unawaited(s.setSeen(_t, !watched.all)),
+            color: watched.all ? C.red : C.raised, size: 56),
+      ],
+    ]);
+  }
+
+  List<Widget> _episodes(BuildContext context, AppState s, Details d) {
     final seasons = d.seasons;
-    final season = _season ?? (last != null && seasons.contains(last.season) ? last.season : seasons.first);
+    final last = s.lastProgress(_t);
+    int start() {
+      if (last != null && seasons.contains(last.season)) return last.season;
+      return d.episodes.where((e) => !s.episodeSeen(_t, e)).firstOrNull?.season ?? seasons.first;
+    }
+
+    final season = _season ?? start();
     final list = d.episodes.where((e) => e.season == season).toList();
+    final seen = list.where((e) => s.episodeSeen(_t, e)).length;
+    final all = seen == list.length;
+    // Opens at the episode to watch now.
+    final at = list.indexWhere((e) => !s.episodeSeen(_t, e));
     return [
       if (seasons.length > 1)
-        _pad(Padding(
-          padding: const EdgeInsets.only(bottom: 16),
-          child: Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final n in seasons) Choice('الموسم $n', on: n == season, onTap: () => setState(() => _season = n)),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(pagePad, 0, pagePad, 16),
+          child: Wrap(spacing: 10, runSpacing: 10, children: [
+            for (final n in seasons)
+              Choice(n == 0 ? 'حلقات خاصة' : 'الموسم $n',
+                  on: n == season, onTap: () => setState(() => _season = n)),
           ]),
-        )),
+        ),
       Shelf(
         key: ValueKey(season),
         title: seasons.length > 1 ? 'حلقات الموسم $season' : 'الحلقات',
-        height: 206,
-        itemWidth: 250,
+        subtitle: seen == 0 ? '${list.length} حلقة' : 'شفت $seen من ${list.length}',
+        startAt: at < 0 ? 0 : at,
+        trailing: TextButton(
+          onPressed: () => s.setEpisodesSeen(_t, d.episodes, list, !all),
+          child: Text(all ? 'ما شفت هذا الموسم' : 'شفت الموسم كله'),
+        ),
+        height: 258,
+        itemWidth: 300,
         count: list.length,
-        item: (c, i) {
-          final e = list[i];
-          final p = s.progressOf(TitleKind.series, e.id);
-          final name = e.title.isEmpty ? 'الحلقة ${e.number}' : e.title;
-          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(
-              height: 141,
-              width: 250,
-              child: Tappable(
-                label: 'الحلقة ${e.number}',
-                onTap: () => playEpisode(c, _t, d.episodes, d.episodes.indexOf(e)),
-                child: Stack(fit: StackFit.expand, children: [
-                  Art(e.image, label: 'الحلقة ${e.number}', seed: '${_t.name}$season', cacheWidth: 500),
-                  if (p != null)
-                    Align(
-                      alignment: Alignment.bottomCenter,
-                      child: LinearProgressIndicator(
-                          value: p.done ? 1 : p.fraction, minHeight: 5, backgroundColor: const Color(0x66FFFFFF)),
-                    ),
-                ]),
-              ),
-            ),
-            const SizedBox(height: 9),
-            Text('${e.number}. $name',
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-            if (e.plot.isNotEmpty)
-              Text(e.plot,
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.muted, fontSize: 13)),
-          ]);
-        },
+        item: (c, i) => _EpisodeCard(title: _t, all: d.episodes, episode: list[i], poster: d.backdrop),
       ),
     ];
   }
+}
+
+class _EpisodeCard extends StatelessWidget {
+  const _EpisodeCard({required this.title, required this.all, required this.episode, required this.poster});
+  final Title title;
+  final List<Episode> all;
+  final Episode episode;
+  final String poster;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final e = episode;
+    final seen = s.episodeSeen(title, e);
+    final p = s.progressOf(TitleKind.series, e.id);
+    final art = Art(e.image.isNotEmpty ? e.image : poster, cacheWidth: 500);
+    final name = e.title.isEmpty ? 'الحلقة ${e.number}' : e.title;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SizedBox(
+        height: 169,
+        width: 300,
+        child: Pop(
+          label: 'الحلقة ${e.number}${seen ? '، شفتها' : ''}',
+          radius: 12,
+          scale: 1.06,
+          glow: art,
+          onTap: () => playEpisode(context, title, all, all.indexOf(e)),
+          onMenu: (at) => unawaited(showEpisodeMenu(context, title, all, e, at)),
+          over: IgnorePointer(
+            child: Container(
+              width: 54,
+              height: 54,
+              decoration: const BoxDecoration(color: C.red, shape: BoxShape.circle),
+              child: const Icon(Icons.play_arrow_rounded, size: 30),
+            ),
+          ),
+          child: Stack(fit: StackFit.expand, children: [
+            art,
+            if (seen) const ColoredBox(color: Color(0x800A0A0C)),
+            PositionedDirectional(top: 9, end: 9, child: Tag(child: Text('${e.number}', style: const TextStyle(fontWeight: FontWeight.w700)))),
+            if (seen) const PositionedDirectional(top: 9, start: 9, child: SeenMark()),
+            if (p != null && p.resumable)
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: LinearProgressIndicator(
+                    value: p.fraction, minHeight: 5, backgroundColor: const Color(0x99000000)),
+              ),
+          ]),
+        ),
+      ),
+      const SizedBox(height: 11),
+      Text(name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+      if (e.plot.isNotEmpty) ...[
+        const SizedBox(height: 3),
+        Text(e.plot,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: C.muted, fontSize: 14, height: 1.5)),
+      ],
+    ]);
+  }
+}
+
+/// Lets the viewer say which title this really is, when the source's name led to the wrong one.
+class MatchDialog extends StatefulWidget {
+  const MatchDialog({super.key, required this.title});
+  final Title title;
+  @override
+  State<MatchDialog> createState() => _MatchDialogState();
+}
+
+class _MatchDialogState extends State<MatchDialog> {
+  late final _text = TextEditingController(text: widget.title.name);
+  Future<List<Title>>? _found;
+
+  @override
+  void initState() {
+    super.initState();
+    _search();
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _search() => _found = AppScope.read(context).tmdb?.searchTitles(widget.title.kind, _text.text.trim());
+
+  @override
+  Widget build(BuildContext context) => Dialog(
+        child: SizedBox(
+          width: 640,
+          height: 680,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(26, 20, 14, 12),
+              child: Row(children: [
+                const Expanded(
+                    child: Text('أي واحد هذا؟', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700))),
+                IconButton(tooltip: 'إغلاق', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 26),
+              child: TextField(
+                controller: _text,
+                onSubmitted: (_) => setState(_search),
+                decoration: InputDecoration(
+                    hintText: 'الاسم الصحيح',
+                    suffixIcon: IconButton(
+                        tooltip: 'ابحث', onPressed: () => setState(_search), icon: const Icon(Icons.search))),
+              ),
+            ),
+            Expanded(
+              child: FutureBuilder<List<Title>>(
+                future: _found,
+                builder: (context, snap) {
+                  final list = snap.data;
+                  if (snap.connectionState != ConnectionState.done) return const Center(child: Loading());
+                  if (list == null || list.isEmpty) {
+                    return const Center(child: Text('ما لقينا شي بهذا الاسم', style: TextStyle(color: C.muted)));
+                  }
+                  return ListView(padding: const EdgeInsets.all(14), children: [
+                    for (final t in list)
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                        leading: SizedBox(
+                            width: 44,
+                            height: 66,
+                            child: ClipRRect(borderRadius: BorderRadius.circular(6), child: Art(t.poster))),
+                        title: Text(t.name),
+                        subtitle: Text([t.rawName, if (t.year != null) '${t.year}'].where((x) => x != t.name).join('، ')),
+                        onTap: () {
+                          AppScope.read(context).setMatch(widget.title, t.tmdbId!);
+                          Navigator.pop(context);
+                        },
+                      ),
+                  ]);
+                },
+              ),
+            ),
+          ]),
+        ),
+      );
 }

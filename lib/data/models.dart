@@ -95,8 +95,55 @@ class Title {
 }
 
 class Person {
-  const Person(this.name, {this.role = '', this.photo = ''});
+  const Person(this.name, {this.role = '', this.photo = '', this.id});
   final String name, role, photo;
+
+  /// TMDB number, or null when only the source named them.
+  final int? id;
+}
+
+/// One title a person worked on.
+class Work {
+  const Work(this.title, {this.acted = false, this.directed = false, this.popularity = 0, this.role = ''});
+  final Title title;
+  final bool acted, directed;
+  final double popularity;
+  final String role;
+}
+
+class PersonInfo {
+  const PersonInfo({required this.id, required this.name, this.photo = '', this.about = '', this.born, this.died,
+      this.place = '', this.works = const []});
+  final int id;
+  final String name, photo, about, place;
+  final DateTime? born, died;
+  final List<Work> works;
+
+  int? age(DateTime now) {
+    final b = born;
+    if (b == null) return null;
+    final end = died ?? now;
+    final had = end.month > b.month || (end.month == b.month && end.day >= b.day);
+    return end.year - b.year - (had ? 0 : 1);
+  }
+}
+
+/// What the source says about the subscription.
+class AccountInfo {
+  const AccountInfo({this.expires, this.maxConnections = 0, this.activeConnections = 0});
+  final DateTime? expires;
+
+  /// Zero when the source does not say.
+  final int maxConnections, activeConnections;
+  int? daysLeft(DateTime now) => expires == null ? null : (expires!.difference(now).inMinutes / 1440).ceil();
+  bool get full => maxConnections > 0 && activeConnections >= maxConnections;
+}
+
+/// How much of a title was watched to the end.
+class Watched {
+  const Watched({this.all = false, this.done = 0, this.total = 0});
+  final bool all;
+  final int done, total;
 }
 
 class Episode {
@@ -107,11 +154,14 @@ class Episode {
 }
 
 class Details {
-  const Details({this.plot = '', this.genres = const [], this.director = '', this.cast = const [], this.trailer = '',
+  const Details({this.plot = '', this.genres = const [], this.director = '', this.crew = const [], this.cast = const [], this.trailer = '',
       this.backdrop = '', this.poster = '', this.logo = '', this.minutes = 0, this.year, this.rating = 0,
       this.age = '', this.episodes = const [], this.similar = const [], this.tmdbId});
   final String plot, director, trailer, backdrop, poster, logo, age;
   final List<String> genres;
+
+  /// Directors of a movie, or the makers of a series.
+  final List<Person> crew;
   final List<Person> cast;
   final int minutes;
   final int? year, tmdbId;
@@ -126,6 +176,7 @@ class Details {
         plot: t.plot.isNotEmpty ? t.plot : plot,
         genres: t.genres.isNotEmpty ? t.genres : genres,
         director: t.director.isNotEmpty ? t.director : director,
+        crew: t.crew.isNotEmpty ? t.crew : crew,
         cast: t.cast.isNotEmpty ? t.cast : cast,
         trailer: t.trailer.isNotEmpty ? t.trailer : trailer,
         backdrop: t.backdrop.isNotEmpty ? t.backdrop : backdrop,
@@ -152,4 +203,7 @@ class Progress {
   double get fraction => duration <= 0 ? 0 : (position / duration).clamp(0.0, 1.0);
   int get minutesLeft => ((duration - position) / 60).ceil().clamp(0, 9999);
   bool get resumable => !done && position > 30;
+
+  /// The episode after a finished one, not started yet.
+  bool get upNext => !done && kind == TitleKind.series && position == 0 && duration == 0;
 }

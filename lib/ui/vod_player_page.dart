@@ -8,8 +8,12 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../data/models.dart';
 import '../data/xtream_client.dart';
 import '../state/app_state.dart';
+import '../state/prefs.dart';
+import '../state/tuning.dart';
+import 'logo.dart';
 import 'player_host.dart';
 import 'vod_chrome.dart';
+import 'widgets.dart' show Btn, SeenMark;
 
 /// Movies and episodes: remembers the place, retries, and moves on to the next episode.
 class VodPlayerPage extends StatefulWidget {
@@ -47,6 +51,17 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
   int _retries = 0, _openId = 0, _savedAt = 0;
   int? _nextIn;
   double _speed = 1;
+  int _seconds = 0;
+  int? _tmdbId;
+  List<(Duration, Duration)> _intros = const [];
+
+  @override
+  AppState get app => widget.state;
+  @override
+  String? get delayKey => _title.key;
+  @override
+  ({String name, int? tmdbId, int? season, int? episode})? get wanted =>
+      (name: _title.name, tmdbId: _tmdbId ?? _title.tmdbId, season: _episode?.season, episode: _episode?.number);
 
   Episode? get _episode => widget.episodes.isEmpty ? null : widget.episodes[_index];
   bool get _hasNext => _index + 1 < widget.episodes.length;
@@ -75,12 +90,12 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     ];
     _tick = Timer.periodic(const Duration(seconds: 1), (_) => _check());
     unawaited(_open(widget.fromStart ? Duration.zero : _savedPlace()));
+    unawaited(app.details(_title).then((d) => _tmdbId = d.tmdbId));
     wake();
   }
 
   Duration _savedPlace() {
-    final s = widget.state;
-    final p = s.store.progress(s.source).where((p) => p.kind == _title.kind && p.itemId == _itemId).firstOrNull;
+    final p = app.placeFor(_title, _episode);
     return p != null && p.resumable ? Duration(seconds: p.position - 3) : Duration.zero;
   }
 
@@ -102,6 +117,8 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     final id = ++_openId;
     _started = false;
     _failed = false;
+    why = null;
+    _intros = const [];
     _errorAt = null;
     _nextIn = null;
     _position = at;
@@ -113,9 +130,13 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     final e = _episode;
     final url = e == null ? client.movieUrl(_title) : client.episodeUrl(e);
     try {
+      await preferLanguages(player, app.prefs);
+      if (_closed || id != _openId) return;
       await player.open(Media('$url', start: at, httpHeaders: const {'User-Agent': XtreamClient.userAgent}));
       if (_closed || id != _openId) return;
       await player.setRate(_speed);
+      await loadDelays();
+      if (app.prefs.get(Pick.subLang) == 'off') await player.setSubtitleTrack(SubtitleTrack.no());
     } catch (_) {
       _errorAt ??= DateTime.now();
     }
@@ -124,10 +145,14 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
   void _moved(Duration p) {
     // Zero is what a newly opened file reports before it plays.
     if (!mounted || p == Duration.zero || p == _position) return;
+    if (!_started) unawaited(_findIntros());
     setState(() {
       _position = p;
       _started = true;
     });
+    if (app.prefs.on(Flag.autoSkip)) {
+      if (_intro case final i?) _seek(i.$2);
+    }
     _movedAt = DateTime.now();
     _errorAt = null;
     if ((p.inSeconds - _savedAt).abs() >= 10) {
@@ -137,11 +162,26 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     }
   }
 
+  Future<void> _findIntros() async {
+    final id = _openId;
+    final found = await introsIn(player);
+    if (mounted && id == _openId) setState(() => _intros = found);
+  }
+
+  /// The intro or recap playing right now.
+  (Duration, Duration)? get _intro =>
+      _intros.where((i) => _position >= i.$1 && _position < i.$2 - const Duration(seconds: 2)).firstOrNull;
+
   void _save() {
+    if (_seconds > 0) {
+      app.logWatching(_title.kind, app.about(_title), _seconds);
+      _seconds = 0;
+    }
     if (!_started || _duration.inSeconds < 60) return;
     final e = _episode;
     final pos = _position.inSeconds, dur = _duration.inSeconds;
-    widget.state.saveProgress(Progress(
+    widget.state.saveProgress(
+      Progress(
         kind: _title.kind,
         itemId: _itemId,
         titleKey: _title.key,
@@ -150,13 +190,18 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
         episode: e?.number ?? 0,
         position: pos,
         duration: dur,
-        done: pos >= dur * .95,
-        at: DateTime.now().microsecondsSinceEpoch));
+        done: pos >= dur * .9,
+        at: DateTime.now().microsecondsSinceEpoch),
+      title: _title,
+      episodes: widget.episodes,
+    );
   }
 
   void _check() {
     if (!mounted || _failed) return;
+    if (_started && player.state.playing) _seconds++;
     if (_nextIn case final n?) {
+      if (n == 0) return; // Waits for the viewer.
       n <= 1 ? _playAt(_index + 1) : setState(() => _nextIn = n - 1);
       return;
     }
@@ -175,7 +220,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
       return;
     }
     // Another copy of the same movie, when the source has one.
-    if (_episode == null) {
+    if (_episode == null && app.prefs.on(Flag.failover)) {
       final all = widget.state.versions(_title);
       final at = all.indexWhere((v) => v.id == _title.id);
       if (at >= 0 && at + 1 < all.length) {
@@ -188,6 +233,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     _openId++;
     unawaited(player.stop());
     setState(() => _failed = true);
+    unawaited(askWhy());
   }
 
   void _ended() {
@@ -195,7 +241,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     if (_duration > Duration.zero && _position < _duration * .97) return _trouble();
     _save();
     if (_hasNext) {
-      setState(() => _nextIn = 8);
+      setState(() => _nextIn = app.prefs.on(Flag.autoNext) ? 8 : 0);
     } else {
       unawaited(Navigator.of(context).maybePop());
     }
@@ -239,6 +285,8 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
       mute();
     } else if (k == LogicalKeyboardKey.keyN && _hasNext) {
       _playAt(_index + 1);
+    } else if (k == LogicalKeyboardKey.keyL && widget.episodes.isNotEmpty) {
+      setState(() => side = !side);
     } else if (k == LogicalKeyboardKey.escape) {
       escape();
     } else {
@@ -261,7 +309,11 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
       },
       shown: show || _failed,
       layers: [
-        if (!_started && !_failed) const IgnorePointer(child: Center(child: CircularProgressIndicator())),
+        if (app.prefs.on(Flag.skipButton) && !mini && _nextIn == null)
+          if (_intro case final i?)
+            PositionedDirectional(
+                end: 30, bottom: 170, child: Btn('تخطي المقدمة', () => _seek(i.$2), icon: Icons.fast_forward_rounded)),
+        if (!_started && !_failed) const IgnorePointer(child: Center(child: Loading(width: 80))),
         if (show && mini) ExcludeFocus(child: miniBar()),
         if ((show || _failed) && !mini)
           ExcludeFocus(
@@ -280,6 +332,32 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
               bottom: _tools(),
             ),
           ),
+        if (side && !mini)
+          SideList(
+            title: 'الحلقات',
+            count: widget.episodes.length,
+            now: _index,
+            onPick: (i) {
+              setState(() => side = false);
+              _playAt(i);
+            },
+            onClose: () => setState(() => side = false),
+            row: (i) {
+              final x = widget.episodes[i];
+              return Row(children: [
+                Expanded(
+                  child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('م${x.season} ح${x.number}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                        if (x.title.isNotEmpty) Text(x.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ]),
+                ),
+                if (app.episodeSeen(_title, x)) const SeenMark(size: 24),
+              ]);
+            },
+          ),
         if (_failed)
           failure('ما كدرنا نشغله هسه', () {
             _retries = 0;
@@ -291,11 +369,11 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
             bottom: 170,
             child: Container(
               padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(color: const Color(0xF21E222C), borderRadius: BorderRadius.circular(18)),
+              decoration: BoxDecoration(color: const Color(0xF217171A), borderRadius: BorderRadius.circular(16)),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Text('الحلقة التالية بعد $n'),
+                Text(n == 0 ? 'خلصت الحلقة' : 'الحلقة التالية بعد $n'),
                 const SizedBox(width: 16),
-                FilledButton(onPressed: () => _playAt(_index + 1), child: const Text('شغّلها')),
+                Btn(n == 0 ? 'الحلقة التالية' : 'شغّلها', () => _playAt(_index + 1)),
                 const SizedBox(width: 8),
                 TextButton(
                     onPressed: () {
@@ -340,6 +418,8 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
         unawaited(player.setRate(v));
       }),
       ...trackButtons(alwaysSubtitles: true),
+      if (widget.episodes.length > 1)
+        BarIcon(Icons.format_list_bulleted_rounded, 'الحلقات', () => setState(() => side = !side)),
     ];
   }
 }

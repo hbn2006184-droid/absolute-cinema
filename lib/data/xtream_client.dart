@@ -155,6 +155,7 @@ Details parseDetails(String body) {
     plot: _s(info['plot']).isNotEmpty ? _s(info['plot']) : _s(info['description']),
     genres: _names(info['genre']),
     director: _s(info['director']),
+    crew: [for (final n in _names(info['director']).take(3)) Person(n, role: 'المخرج')],
     cast: [for (final n in _names(_s(info['cast']).isNotEmpty ? info['cast'] : info['actors']).take(14)) Person(n)],
     trailer: youtubeId(_s(info['youtube_trailer'])),
     backdrop: back is List && back.isNotEmpty ? _url(back.first) : _url(back),
@@ -169,6 +170,26 @@ Details parseDetails(String body) {
 
 // Top level, so the work sent to the background holds nothing but the text.
 Future<T> _inBackground<T>(String text, T Function(String) parser) => Isolate.run(() => parser(text));
+
+/// Reads part of [uri] and returns bits per second, or null when it can't be read.
+/// The address is never put in an error, since it can hold the login.
+Future<double?> measureSpeed(http.Client client, Uri uri, Map<String, String> headers) async {
+  try {
+    final req = http.Request('GET', uri)..headers.addAll({...headers, 'Range': 'bytes=0-25000000'});
+    final res = await client.send(req).timeout(const Duration(seconds: 12));
+    if (res.statusCode != 200 && res.statusCode != 206) return null;
+    final clock = Stopwatch()..start();
+    var bytes = 0;
+    await for (final part in res.stream.timeout(const Duration(seconds: 6))) {
+      bytes += part.length;
+      if (clock.elapsedMilliseconds > 5000 || bytes > 25000000) break;
+    }
+    final ms = clock.elapsedMilliseconds;
+    return bytes < 50000 || ms < 1 ? null : bytes * 8000 / ms;
+  } catch (_) {
+    return null;
+  }
+}
 
 class XtreamClient {
   XtreamClient(this.login, {http.Client? client}) : _http = client ?? http.Client();
@@ -200,7 +221,7 @@ class XtreamClient {
     return utf8.decode(res.bodyBytes, allowMalformed: true);
   }
 
-  Future<void> signIn() async {
+  Future<AccountInfo> signIn() async {
     final body = await _get(null);
     final Object? info;
     try {
@@ -213,6 +234,12 @@ class XtreamClient {
     if (_s(info['auth']) != '1') throw const XtreamException(XtreamProblem.badLogin);
     final status = _s(info['status']).toLowerCase();
     if (status.isNotEmpty && status != 'active') throw const XtreamException(XtreamProblem.expired);
+    final until = _i(info['exp_date']);
+    return AccountInfo(
+      expires: until == null || until == 0 ? null : DateTime.fromMillisecondsSinceEpoch(until * 1000),
+      maxConnections: _i(info['max_connections']) ?? 0,
+      activeConnections: _i(info['active_cons']) ?? 0,
+    );
   }
 
   Future<T> _parse<T>(Future<String> body, T Function(String) parser) async {
@@ -248,6 +275,9 @@ class XtreamClient {
       return const [];
     }
   }
+
+  /// Bits per second the source sends a file at, measured over a few seconds.
+  Future<double?> fileSpeed(Title movie) => measureSpeed(_http, movieUrl(movie), {'User-Agent': userAgent});
 
   void close() => _http.close();
 }

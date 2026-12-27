@@ -56,9 +56,9 @@ class Failover {
   }
 }
 
-/// Automatic starts at the best quality up to FHD; 4K is used only when chosen or alone.
-ChannelVariant startingVariant(List<ChannelVariant> variants, Set<String> dead) {
+/// Automatic starts at the best quality up to [most]; anything above is used only when chosen or alone.
+ChannelVariant startingVariant(List<ChannelVariant> variants, Set<String> dead, {Quality most = Quality.fhd}) {
   final alive = variants.where((v) => !dead.contains(v.channel.id)).toList();
   final pool = alive.isEmpty ? variants : alive;
-  return pool.firstWhere((v) => v.quality != Quality.uhd, orElse: () => pool.first);
+  return pool.firstWhere((v) => v.quality.index <= most.index, orElse: () => pool.last);
 }

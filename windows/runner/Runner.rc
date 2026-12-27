@@ -90,11 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.hbn" "\0"
-            VALUE "FileDescription", "absolute_cinema" "\0"
+            VALUE "FileDescription", "Absolute Cinema" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "absolute_cinema" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.hbn. All rights reserved." "\0"
             VALUE "OriginalFilename", "absolute_cinema.exe" "\0"
+            // ProductName and CompanyName name the folder that holds the library and the login. Never change them.
             VALUE "ProductName", "absolute_cinema" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END

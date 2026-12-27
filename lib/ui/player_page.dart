@@ -7,11 +7,16 @@ import 'package:media_kit/media_kit.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import '../state/playback.dart';
+import 'logo.dart';
 import 'player_host.dart';
+import 'widgets.dart' show ChannelLogo;
 
 /// Live channels.
 class PlayerPage extends StatefulWidget {
-  const PlayerPage({super.key, required this.state, required this.groups, required this.index});
+  const PlayerPage({super.key, required this.state, required this.groups, required this.index, this.playing});
+
+  /// A channel that is already on screen elsewhere; it is not opened again, nor closed with this page.
+  final Playback? playing;
   final AppState state;
   final List<ChannelGroup> groups;
   final int index;
@@ -20,31 +25,48 @@ class PlayerPage extends StatefulWidget {
 }
 
 class _PlayerPageState extends State<PlayerPage> with PlayerHost<PlayerPage> {
-  late final Playback _play = Playback(widget.state);
+  late final Playback _play = widget.playing ?? Playback(widget.state);
+  bool _asked = false;
   late int _index = widget.index;
   @override
   Player get player => _play.player;
+  @override
+  AppState get app => widget.state;
 
   @override
   void initState() {
     super.initState();
     // After the first frame: opening a channel updates the recents list behind this page.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_play.openGroup(widget.groups[_index]));
+      if (mounted && widget.playing == null) unawaited(_play.openGroup(widget.groups[_index]));
     });
+    _play.addListener(_watch);
     wake();
   }
 
   @override
   void dispose() {
+    _play.removeListener(_watch);
     disposeHost();
-    _play.dispose();
+    if (widget.playing == null) _play.dispose();
     super.dispose();
   }
 
-  void _step(int by) {
-    setState(() => _index = (_index + by) % widget.groups.length);
-    unawaited(_play.openGroup(widget.groups[_index]));
+  void _watch() {
+    if (_play.status != PlaybackStatus.failed) {
+      _asked = false;
+      why = null;
+    } else if (!_asked) {
+      _asked = true;
+      unawaited(askWhy());
+    }
+  }
+
+  void _step(int by) => _show((_index + by) % widget.groups.length);
+
+  void _show(int i) {
+    setState(() => _index = i);
+    unawaited(_play.openGroup(widget.groups[i]));
     wake();
   }
 
@@ -61,6 +83,8 @@ class _PlayerPageState extends State<PlayerPage> with PlayerHost<PlayerPage> {
       _step(-1);
     } else if (k == LogicalKeyboardKey.arrowDown) {
       _step(1);
+    } else if (k == LogicalKeyboardKey.keyL) {
+      setState(() => side = !side);
     } else if (k == LogicalKeyboardKey.escape) {
       escape();
     } else {
@@ -86,14 +110,27 @@ class _PlayerPageState extends State<PlayerPage> with PlayerHost<PlayerPage> {
                 IgnorePointer(
                   child: Center(
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      const CircularProgressIndicator(),
+                      const Loading(width: 72),
                       const SizedBox(height: 14),
                       Text(_play.status == PlaybackStatus.connecting ? 'دنفتح القناة' : 'انقطع البث، دنرجع نتصل'),
                     ]),
                   ),
                 ),
               // Keeps the keyboard on the player instead of on the last button pressed.
-              if (controls || failed) ExcludeFocus(child: mini ? miniBar() : _bars(context)),
+              if (controls || failed || side) ExcludeFocus(child: mini ? miniBar() : _bars(context)),
+              if (side && !mini)
+                SideList(
+                  title: 'القنوات',
+                  count: widget.groups.length,
+                  now: _index,
+                  onPick: _show,
+                  onClose: () => setState(() => side = false),
+                  row: (i) => Row(children: [
+                    ChannelLogo(widget.groups[i], size: 38),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(widget.groups[i].name, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                  ]),
+                ),
             ],
           );
         },
@@ -158,6 +195,7 @@ class _PlayerPageState extends State<PlayerPage> with PlayerHost<PlayerPage> {
                           ],
                       (i) => unawaited(_play.choose(i < 0 ? null : g.variants[i]))),
                 ...trackButtons(),
+                BarIcon(Icons.format_list_bulleted_rounded, 'القنوات', () => setState(() => side = !side)),
               ]),
             ),
           ]),
