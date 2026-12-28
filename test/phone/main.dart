@@ -87,6 +87,8 @@ Future<void> _firstRound() async {
   await _expect(go != null, 'The library arrived');
   await _shot('02-ready');
   await _words('يلا نبدي');
+  // The word about what is new stands in front once.
+  await _words('تمام');
   await _wait(3);
   await _shot('03-home');
   final shell = _find((w) => w is Shell)!;
