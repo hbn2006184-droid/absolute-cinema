@@ -1,0 +1,18 @@
+# Fetches open films (Creative Commons, Blender Foundation) and keeps only their sound, for trying the matcher.
+name: Sound
+on: { push: { branches: [sound], paths: ['.github/workflows/sound.yml'] } }
+permissions: { contents: write }
+jobs:
+  films:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -yq ffmpeg > /dev/null
+          get() { for u in "${@:2}"; do if ffmpeg -nostdin -v error -y -i "$u" -vn -ac 2 -c:a libopus -b:a 96k "$1.opus"; then echo "::notice::$1 $(ffprobe -v error -show_entries format=duration -of csv=p=0 $1.opus) from $u"; return; fi; done; echo "::warning::$1 not found"; }
+          get sintel https://download.blender.org/demo/movies/Sintel.2010.720p.mkv https://download.blender.org/durian/movies/Sintel.2010.720p.mkv https://archive.org/download/Sintel/sintel-2048-stereo.mp4
+          get steel https://download.blender.org/demo/movies/ToS/tears_of_steel_720p.mov https://download.blender.org/mango/download.blender.org/demo/movies/ToS/tears_of_steel_720p.mov https://archive.org/download/Tears-of-Steel/tears_of_steel_720p.mp4
+          get dream https://download.blender.org/ED/ED_1024.avi https://archive.org/download/ElephantsDream/ed_1024_512kb.mp4
+          ls -la
+          git config user.name ci; git config user.email ci@localhost
+          git add *.opus && git commit -qm "Sound of the open films" && git push -q
