@@ -62,25 +62,23 @@ Future<void> main() async {
     say('time ${await h.getProperty('time-pos')}, tracks ${player_(host)}, muxers ${(await h.getProperty('mpv-version'))} ffmpeg ${await h.getProperty('ffmpeg-version')}');
     final now = double.parse(await h.getProperty('time-pos'));
     say('host at $now, cache ${await h.getProperty('demuxer-cache-duration')} s ahead');
-    say('state ${await h.getProperty('demuxer-cache-state')}');
-    for (final ext in ['mkv', 'ts', 'mp4', 'nut']) {
-      final f = File(at('dump.$ext'));
-      if (f.existsSync()) f.deleteSync();
-      await h.command(['dump-cache', '${now - 20}', '${now + 20}', f.path]);
-      await Future<void>.delayed(const Duration(seconds: 2));
-      say('dump $ext ${f.existsSync() ? f.lengthSync() : 'nothing'}');
+    for (final f in ['anull', 'astats=metadata=1', 'ametadata=mode=print', 'aspectralstats', 'bandpass', 'asplit', 'asetnsamples=128', 'aresample=8000', 'pan=mono|c0=c0', 'showfreqs']) {
+      await h.setProperty('af', 'lavfi=[$f]');
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      say('filter $f: ${await h.getProperty('af')}');
     }
-    final dump = ['mkv', 'ts', 'mp4', 'nut'].map((e) => at('dump.$e')).where((f) => File(f).existsSync() && File(f).lengthSync() > 10000).firstOrNull;
-    final mine = dump == null ? null : await _hear(dump, at('host.raw'));
+    // As the host: the same film heard a second time while it plays.
+    final mine = await _hear(film, at('host.raw'), start: 97.3, length: 60);
+    say('host still at ${await h.getProperty('time-pos')}');
     await host.dispose();
     // The friend listens to 20 seconds before his film opens.
     final his = await _hear(film, at('friend.raw'), start: 110, length: 20);
-    if (mine != null) {
+    {
       final w = Stopwatch()..start();
       final a = Soundprint.of(mine), b = Soundprint.of(his);
       final m = findSound(b, a);
       say('match ${m?.at} s into the dump, wrong ${m?.wrong}, next ${m?.next}, sure ${m?.sure}, ${w.elapsedMilliseconds} ms');
-      say('expected about ${110 - (now - 20)}');
+      say('expected 12.7');
     }
   } catch (e) {
     say('failed: $e');
