@@ -25,5 +25,5 @@ bad = not calm
 if calm:
     half, most = calm[len(calm) // 2], calm[len(calm) * 9 // 10]
     print(f'::notice::Half of the time under {half * 1000:.0f} ms apart, nine tenths under {most * 1000:.0f} ms')
-    bad = most > 1.5 or half > .2
+    bad = most > 1 or half > .2
 if bad: print('::error::The two are too far apart'); sys.exit(1)

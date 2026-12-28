@@ -260,8 +260,11 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     setState(() => _hearing = true);
     _openId++;
     await player.stop();
+    // The source needs a moment to see that a connection is gone.
+    await Future<void>.delayed(const Duration(milliseconds: 500));
     final h = await hear(url, from, 60);
     if (_closed) return null;
+    await Future<void>.delayed(const Duration(milliseconds: 300));
     setState(() => _hearing = false);
     await _open(at);
     if (!playing && !_closed) await player.pause();

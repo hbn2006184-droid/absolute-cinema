@@ -43,7 +43,7 @@ jobs:
           foreach ($i in 1..60) { Start-Sleep -Milliseconds 1000; if ($i % 2 -eq 0 -or $i -lt 24) { Shot ('guest-{0:000}' -f [int]$clock.Elapsed.TotalSeconds) } }
           Start-Sleep 55
           $one, $two | Stop-Process -ErrorAction SilentlyContinue
-          Write-Host "::notice::Most connections at once: $((Invoke-WebRequest http://127.0.0.1:8097/most -UseBasicParsing).Content)"
+          Write-Host "::notice::Most connections at once: $(((Invoke-RestMethod http://127.0.0.1:8097/most) | ConvertTo-Json -Compress))"
       - name: Measure
         shell: bash
         run: python test/together/judge.py

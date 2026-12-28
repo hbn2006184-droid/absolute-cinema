@@ -76,7 +76,7 @@ class Follower {
     }
     if (off.abs() > (_closing ? .025 : .08)) {
       _closing = true;
-      return Step(rate: base * (1 - (off * .3).clamp(-.05, .05)));
+      return Step(rate: base * (1 - (off * .3).clamp(-.08, .08)));
     }
     _closing = false;
     return Step(rate: base);
