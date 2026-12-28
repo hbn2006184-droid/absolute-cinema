@@ -196,7 +196,7 @@ class _MatchesPageState extends State<MatchesPage> {
         }),
         gap,
       ],
-      if (!_phone && soon.isNotEmpty && done.isNotEmpty)
+      if (MediaQuery.sizeOf(context).width >= 1150 && soon.isNotEmpty && done.isNotEmpty)
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(child: list('العروض القادمة', soon)),
           const SizedBox(width: 28),

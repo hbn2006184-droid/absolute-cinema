@@ -148,6 +148,7 @@ class _MatchPageState extends State<MatchPage> with SingleTickerProviderStateMix
             padding: EdgeInsets.symmetric(horizontal: phone ? 16 : 22, vertical: phone ? 13 : 16),
             child: Row(children: [
               Expanded(
+                flex: phone ? 2 : 1,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(h.label, style: TextStyle(fontSize: phone ? 19 : 22, fontWeight: FontWeight.w800, height: 1.4)),
                   Text(
@@ -159,7 +160,7 @@ class _MatchPageState extends State<MatchPage> with SingleTickerProviderStateMix
                       style: const TextStyle(color: Color(0xFFC9C5C1), fontSize: 14, height: 1.5)),
                 ]),
               ),
-              Flexible(child: Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.end, children: qualities)),
+              Flexible(flex: phone ? 3 : 1, child: Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.end, children: qualities)),
             ]),
           ),
         ),
