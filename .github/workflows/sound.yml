@@ -5,14 +5,16 @@ permissions: { contents: write }
 jobs:
   films:
     runs-on: ubuntu-latest
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v5
       - run: |
-          sudo apt-get update -q && sudo apt-get install -yq ffmpeg > /dev/null
+          which ffmpeg || true
+          pip install -q --break-system-packages imageio-ffmpeg; FF=$(python3 -c 'import imageio_ffmpeg as i;print(i.get_ffmpeg_exe())'); echo "$FF"
           get() { for u in "${@:2}"; do
             echo "$1 $u"; curl -sSfL --connect-timeout 15 --max-time 170 -o "$1.src" "$u" || true
-            [ -s "$1.src" ] && ffmpeg -nostdin -v error -y -i "$1.src" -vn -ac 2 -c:a libopus -b:a 96k "$1.opus" || true
-            d=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$1.opus" || echo 0); echo "::notice::$1 $d from $u, $(stat -c %s "$1.src" || echo 0) bytes"
+            [ -s "$1.src" ] && timeout 200 $FF -nostdin -v error -y -i "$1.src" -vn -ac 2 -c:a libopus -b:a 96k "$1.opus" || true
+            d=$($FF -i "$1.opus" 2>&1 | grep -oP "Duration: \K[0-9:]+" | awk -F: '{print $1*3600+$2*60+$3}'); d=${d:-0}; echo "::notice::$1 $d from $u, $(stat -c %s "$1.src" || echo 0) bytes"
             [ "${d%.*}" -gt 400 ] && return; done; rm -f "$1.opus"; echo "::warning::$1 not found"; }
           get sintel https://archive.org/download/Sintel/sintel-2048-stereo_512kb.mp4 https://upload.wikimedia.org/wikipedia/commons/f/f1/Sintel_movie_4K.webm https://media.w3.org/2010/05/sintel/trailer.mp4 https://download.blender.org/demo/movies/Sintel.2010.720p.mkv &
           get steel https://archive.org/download/Tears-of-Steel/tears_of_steel_720p.mp4 https://ftp.nluug.nl/pub/graphics/blender/demo/movies/ToS/tears_of_steel_720p.mov https://download.blender.org/demo/movies/ToS/tears_of_steel_720p.mov &
