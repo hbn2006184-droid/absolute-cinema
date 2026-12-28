@@ -51,7 +51,8 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
   /// The picture's size and frames, for the pill at the top.
   String badge = '';
   StreamSubscription<int?>? _size;
-  late BoxFit fit = app.prefs.get(Pick.fit) == 'cover' ? BoxFit.cover : BoxFit.contain;
+  /// One of [Pick.fit]'s choices, for what plays now.
+  late String shape = app.prefs.get(Pick.fit);
   double subDelay = 0, audioDelay = 0;
   double _lastVolume = 100;
 
@@ -222,7 +223,13 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
     wake();
   }
 
-  void toggleFit() => setState(() => fit = fit == BoxFit.contain ? BoxFit.cover : BoxFit.contain);
+  /// The part of the screen the picture may use: all of it, or the largest part with the chosen shape.
+  Size _room(Size all) {
+    final parts = shape.split(':');
+    if (parts.length != 2) return all;
+    final want = double.parse(parts[0]) / double.parse(parts[1]);
+    return all.width / all.height > want ? Size(all.height * want, all.height) : Size(all.width, all.width / want);
+  }
 
   /// The picture with keyboard, wheel and mouse handling, and [layers] above it.
   Widget stage(
@@ -258,13 +265,20 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
               cursor: shown ? MouseCursor.defer : SystemMouseCursors.none,
               onHover: (_) => wake(),
               child: Stack(fit: StackFit.expand, children: [
-                Video(
-                    key: _picture,
-                    controller: video,
-                    controls: null,
-                    fit: fit,
-                    fill: Colors.black,
-                    subtitleViewConfiguration: _subtitleLook),
+                LayoutBuilder(
+                  builder: (_, box) => Center(
+                    child: SizedBox.fromSize(
+                      size: _room(box.biggest),
+                      child: Video(
+                          key: _picture,
+                          controller: video,
+                          controls: null,
+                          fit: switch (shape) { 'contain' => BoxFit.contain, 'cover' => BoxFit.cover, _ => BoxFit.fill },
+                          fill: Colors.black,
+                          subtitleViewConfiguration: _subtitleLook),
+                    ),
+                  ),
+                ),
                 // Any screen for fingers, tablets too: a tap there only shows or hides the controls.
                 if (Phone.device || Phone.of(context))
                   PhoneGestures(
@@ -456,11 +470,14 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
     ];
   }
 
-  Widget sizeTool() => BarIcon.plain(Icons.aspect_ratio_rounded,
-      fit == BoxFit.contain ? 'املأ الشاشة بالصورة' : 'الحجم الأصلي', () {
-        toggleFit();
-        wake();
-      });
+  Widget sizeTool() => menu<String>(
+      Icons.aspect_ratio_rounded,
+      'قياس الصورة',
+      () => [
+            for (final o in Pick.fit.options.entries)
+              CheckedPopupMenuItem(value: o.key, checked: shape == o.key, child: Text(o.value)),
+          ],
+      (v) => setState(() => shape = v));
 }
 
 /// What files call the usual languages, in two letters or three.

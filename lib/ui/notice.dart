@@ -10,9 +10,12 @@ import 'window.dart';
 
 /// One line at the bottom of the page, with what can be done about it.
 class Notice extends StatelessWidget {
-  const Notice(this.text, this.actions, {super.key});
+  const Notice(this.text, this.actions, {super.key, this.more = ''});
   final String text;
   final List<Widget> actions;
+
+  /// Lines that stand under [text].
+  final String more;
   @override
   Widget build(BuildContext context) => Positioned(
         bottom: 20 + tabsOf(context),
@@ -26,15 +29,50 @@ class Notice extends StatelessWidget {
                 color: C.raised,
                 borderRadius: BorderRadius.circular(12),
                 boxShadow: const [BoxShadow(color: Colors.black, blurRadius: 24)]),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Flexible(child: Text(text, style: const TextStyle(fontWeight: FontWeight.w600))),
-              const SizedBox(width: 18),
-              ...actions,
+            constraints: more.isEmpty ? null : const BoxConstraints(maxWidth: 560),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (more.isNotEmpty) Padding(padding: const EdgeInsetsDirectional.fromSTEB(0, 8, 12, 4), child: News(more)),
+              Row(mainAxisSize: more.isEmpty ? MainAxisSize.min : MainAxisSize.max, children: [
+                Flexible(fit: more.isEmpty ? FlexFit.loose : FlexFit.tight, child: Text(text, style: const TextStyle(fontWeight: FontWeight.w600))),
+                const SizedBox(width: 18),
+                ...actions,
+              ]),
             ]),
           ),
         ),
       );
 }
+
+/// What a version brought: one line for each thing, its name before the colon.
+class News extends StatelessWidget {
+  const News(this.text, {super.key});
+  final String text;
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        for (final line in text.split('\n').where((l) => l.trim().isNotEmpty))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text.rich(
+              TextSpan(children: [
+                if (line.contains(':'))
+                  TextSpan(text: '${line.split(':').first}: ', style: const TextStyle(color: C.text, fontWeight: FontWeight.w700)),
+                TextSpan(text: line.substring(line.indexOf(':') + 1).trim()),
+              ]),
+              style: const TextStyle(color: C.muted, fontSize: 15, height: 1.6),
+            ),
+          ),
+      ]);
+}
+
+/// Shown once after an update.
+Future<void> showNews(BuildContext context, String text) => showDialog<void>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('شنو الجديد'),
+        content: SizedBox(width: 440, child: SingleChildScrollView(child: News(text))),
+        actions: [Btn('تمام', () => Navigator.pop(d), height: 44)],
+      ),
+    );
 
 /// Offers to tell about new episodes, once.
 class BellNotice extends StatelessWidget {
@@ -64,8 +102,8 @@ class UpdateNotice extends StatelessWidget {
             ? 'ما كدرنا ننزل التحديث، تأكد من النت'
             : u.phone
                 ? 'نسخة جديدة \u2066${u.offered}\u2069، ${(u.size / 1048576).round()} ميغا'
-                : 'نسخة \u2066${u.ready}\u2069 جاهزة${u.notes.isEmpty ? '' : '. ${u.notes}'}';
-    return Notice(text, [
+                : 'نسخة \u2066${u.ready}\u2069 جاهزة';
+    return Notice(text, more: u.busy ? '' : u.notes, [
       if (!u.phone || !u.busy) ...[
         TextButton(onPressed: u.hush, child: const Text('بعدين')),
         const SizedBox(width: 8),

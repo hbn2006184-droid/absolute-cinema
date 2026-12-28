@@ -63,6 +63,11 @@ class _ShellState extends State<Shell> {
     Shell.now.value = _at;
     Shell.now.addListener(_moved);
     _bells.opened.addListener(_told);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final s = AppScope.read(context), news = s.news;
+      s.news = '';
+      if (news.isNotEmpty) unawaited(showNews(context, news));
+    });
     if (_bells.opened.value != null) WidgetsBinding.instance.addPostFrameCallback((_) => _told());
   }
 

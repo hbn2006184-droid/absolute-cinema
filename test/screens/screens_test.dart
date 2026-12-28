@@ -1,5 +1,6 @@
 // Draws the main screens with invented titles, so the design can be looked at without a source.
 // flutter test --update-goldens test/screens
+import 'dart:io';
 import 'dart:math';
 
 import 'package:absolute_cinema/core/theme.dart';
@@ -278,7 +279,12 @@ void main() {
   testWidgets('expiry notice', (t) => shoot(t, 'expiry', const Shell(start: Section.series), before: (s) => s.account = AccountInfo(expires: DateTime.now().add(const Duration(days: 3)))));
   testWidgets('update notice', (t) => shoot(t, 'update', const Shell(start: Section.series), before: (s) => s.updates
     ..ready = '0.7.0'
-    ..notes = 'مثال على شنو الجديد'));
+    ..notes = File('installer/notes.txt').readAsStringSync().trim()));
+  testWidgets('phone, what is new', (t) => phone(t, 'news', const Shell(), before: (s) => s.news = File('installer/notes.txt').readAsStringSync().trim()));
+  testWidgets('phone, update', (t) => phone(t, 'update', const Shell(), before: (s) => s.updates
+    ..ready = '0.7.0'
+    ..notes = File('installer/notes.txt').readAsStringSync().trim()));
+  testWidgets('what is new', (t) => shoot(t, 'news', const Shell(), before: (s) => s.news = File('installer/notes.txt').readAsStringSync().trim()));
   testWidgets('live', (t) => shoot(t, 'live', const Shell(start: Section.live)));
   for (final q in ['', 'سوق', 'رياضة']) {
     testWidgets('search for "$q"', (t) => shoot(t, 'search_${q.length}', Stack(children: [

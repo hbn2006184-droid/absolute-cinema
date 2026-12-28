@@ -125,9 +125,9 @@ class TicketShow extends StatefulWidget {
 }
 
 class _TicketShowState extends State<TicketShow> with TickerProviderStateMixin {
-  late final _print = AnimationController(vsync: this, duration: const Duration(milliseconds: 560));
-  late final _tear = AnimationController(vsync: this, duration: const Duration(milliseconds: 340));
-  late final _open = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
+  late final _print = AnimationController(vsync: this, duration: const Duration(milliseconds: 480));
+  late final _tear = AnimationController(vsync: this, duration: const Duration(milliseconds: 260));
+  late final _open = AnimationController(vsync: this, duration: const Duration(milliseconds: 320));
   late final _slide = CurvedAnimation(parent: _print, curve: Curves.easeOutCubic);
   late final _dark = CurvedAnimation(parent: _print, curve: const Interval(0, .4));
   late final _light = ReverseAnimation(CurvedAnimation(parent: _open, curve: const Interval(.3, .95)));
@@ -151,10 +151,10 @@ class _TicketShowState extends State<TicketShow> with TickerProviderStateMixin {
     TicketSound.play('ticket_print');
     await _go(_print);
     widget.curtain.printed();
-    // Long enough to read it; then as long as the film needs, within reason.
+    // It tears at once. A film that is still on its way says so by itself in the player.
     await Future.any([
-      Future.wait([Future<void>.delayed(const Duration(milliseconds: 220)), widget.curtain.whenReady]),
-      Future<void>.delayed(const Duration(seconds: 9)),
+      Future.wait([Future<void>.delayed(const Duration(milliseconds: 120)), widget.curtain.whenReady]),
+      Future<void>.delayed(const Duration(milliseconds: 380)),
       _hurry.future,
     ]);
     if (!mounted) return;

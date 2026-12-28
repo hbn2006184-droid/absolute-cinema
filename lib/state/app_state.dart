@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart' hide Title;
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../core/theme.dart' show appVersion;
 import '../data/genres.dart';
 import '../data/grouping.dart';
 import '../data/models.dart';
@@ -153,6 +155,9 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// What this version brought, until it is shown once.
+  String news = '';
+
   Future<void> init() async {
     _loadRows();
     await cloud.open();
@@ -173,6 +178,15 @@ class AppState extends ChangeNotifier {
     if (client != null) {
       await _loadLocal();
       _startLive();
+    }
+    if (store.setting('news_seen') != appVersion) {
+      // Only for whoever had the version before; someone new has nothing to compare with.
+      try {
+        if (client != null) news = (await rootBundle.loadString('installer/notes.txt')).trim();
+      } catch (_) {
+        news = '';
+      }
+      store.setSetting('news_seen', appVersion);
     }
     ready = true;
     notifyListeners();

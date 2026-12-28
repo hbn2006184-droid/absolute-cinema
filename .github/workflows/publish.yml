@@ -3,7 +3,7 @@ name: Publish
 on:
   push:
     branches: [main]
-    paths: [installer/live.txt, installer/live-ios.txt]
+    paths: [installer/live.txt, installer/live-android.txt, installer/live-ios.txt]
 permissions:
   contents: read
   id-token: write # GitHub vouches for this workflow to the update server.
@@ -38,6 +38,13 @@ jobs:
             v=$(tr -d '[:space:]' < installer/live.txt)
             grep -q "^version: $v+" pubspec.yaml || { echo "::error::live.txt does not match pubspec.yaml"; exit 1; }
             publish windows AbsoluteCinema-Setup.exe "v$v" "$v" 1 15.0
+          fi
+          if changed installer/live-android.txt; then
+            v=$(tr -d '[:space:]' < installer/live-android.txt)
+            gh release download android -p AbsoluteCinema.apk
+            built=$("$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"/aapt2 dump badging AbsoluteCinema.apk | head -1)
+            grep -q "versionName='$v'" <<< "$built" || { echo "::error::The built Android app is $built"; exit 1; }
+            publish android AbsoluteCinema.apk android "$v" "$(sed "s/.*versionCode='\([0-9]*\)'.*/\1/" <<< "$built")" 7.0
           fi
           if changed installer/live-ios.txt; then
             put image/png 3600 ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png "$(echo '{"action":"icon"}' | ask | jq -r .url)"

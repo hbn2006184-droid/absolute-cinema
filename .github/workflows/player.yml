@@ -72,6 +72,8 @@ jobs:
           [Win]::Arrow(0x27, 0x4D); [Win]::Arrow(0x27, 0x4D); Start-Sleep 1; Shot '5-jumped'
           [Win]::Click(170, $h - 122); Shot '6-tools'
           [Win]::Key(0x1B, 0x01)
+          [Win]::Click(56, $h - 122); Shot '6-shapes'
+          foreach ($i in 1..5) { [Win]::Arrow(0x28, 0x50) }; [Win]::Key(0x0D, 0x1C); Start-Sleep 1; Shot '6-shape-chosen'
           [Win]::Click($w - 56, 44); Start-Sleep 2; Shot '7-left'
           Expect (Full) 'The screen stays full after leaving the film'
           [Win]::Key(0x1B, 0x01); Start-Sleep 2; Shot '8-window'
