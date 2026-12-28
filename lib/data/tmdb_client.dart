@@ -83,7 +83,20 @@ class TmdbClient {
       year: year,
       tmdbId: r['id'] as int?,
       available: false,
+      votes: (r['vote_count'] as num?)?.toInt() ?? 0,
     );
+  }
+
+  /// Well rated titles many people have seen, the most seen first. [filters] are TMDB's own words.
+  Future<List<Title>> discover(TitleKind kind, Map<String, String> filters, {required int page}) async {
+    final json = await _get('/discover/${_type(kind)}', {
+      'language': 'en',
+      'include_adult': 'false',
+      'sort_by': 'vote_count.desc',
+      ...filters,
+      'page': '$page',
+    }, const Duration(days: 3));
+    return [for (final r in _maps(json?['results'])) _title(kind, r)];
   }
 
   Future<List<Title>> trending(TitleKind kind) async {

@@ -14,7 +14,9 @@ import 'package:absolute_cinema/ui/account_page.dart';
 import 'package:absolute_cinema/ui/first_run.dart';
 import 'package:absolute_cinema/ui/live_page.dart';
 import 'package:absolute_cinema/ui/phone.dart';
-import 'package:absolute_cinema/ui/pick_dialog.dart';
+import 'package:absolute_cinema/state/suggest.dart';
+import 'package:absolute_cinema/ui/pick_page.dart';
+import 'package:absolute_cinema/ui/ticket.dart';
 import 'package:absolute_cinema/ui/player_host.dart';
 import 'package:absolute_cinema/ui/player_panels.dart';
 import 'package:absolute_cinema/ui/link_page.dart';
@@ -282,7 +284,22 @@ void main() {
   testWidgets('narrow window', (t) => shoot(t, 'narrow', const Shell(), width: 700, height: 900));
   testWidgets('movie page', (t) => shoot(t, 'movie', TitlePage(title: sample().movies.titles.first), height: 1300));
   testWidgets('series page', (t) => shoot(t, 'series', TitlePage(title: sample().series.titles[1]), height: 1500));
-  testWidgets('pick for me', (t) => shoot(t, 'pick', const Scaffold(body: Dialog(backgroundColor: C.panel, child: PickForMe()))));
+  List<Suggestion> board() => [
+        for (final (i, why) in const ['يشبه "حارس المنارة"', 'جماعتك بـ Letterboxd قيّموه عالي', 'من أعلى تقييمات أكشن'].indexed)
+          Suggestion(sample().movies.titles[i + 3], rating: 7.8 + i * .3, votes: 96000 + i * 118000, why: why),
+      ];
+  void asked(AppState s) => s.suggest.ask(kind: TitleKind.movie, taste: tastes[1], span: spansOf(TitleKind.movie)[2]);
+  testWidgets('what to watch', (t) => shoot(t, 'pick', PickPage(posed: board()), height: 960, before: asked));
+  testWidgets('what to watch, a word open', (t) => shoot(t, 'pick_open', PickPage(posed: board(), open: 1), height: 1100, before: asked));
+  testWidgets('what to watch, nothing', (t) => shoot(t, 'pick_none', const PickPage(posed: []), before: asked));
+  testWidgets('phone, what to watch', (t) => phone(t, 'pick', PickPage(posed: board()), before: asked));
+  testWidgets('phone, what to watch, a word open', (t) => phone(t, 'pick_open', PickPage(posed: board(), open: 1), height: 1100, before: asked));
+  for (final (name, at) in const [('print', .62), ('ready', 1.0), ('tear', 1.5), ('open', 2.55)]) {
+    Widget show() => TicketShow(at: at, curtain: Curtain(), onDone: () {}, picture: const Art('ticket'),
+        ticket: (torn) => FilmTicket(title: Title(kind: TitleKind.movie, id: '1', key: 'k', name: _names[3], poster: 'ticket'), minutes: 112, torn: torn));
+    testWidgets('ticket, $name', (t) => shoot(t, 'ticket_$name', show()));
+    testWidgets('phone, ticket, $name', (t) => phone(t, 'ticket_$name', show()));
+  }
   testWidgets('player', (t) => shoot(t, 'player', _film()));
   for (final p in ['info', 'people', 'similar']) {
     testWidgets('player, $p', (t) => shoot(t, 'player_$p', _film(p)));

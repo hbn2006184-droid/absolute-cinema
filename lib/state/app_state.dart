@@ -15,13 +15,14 @@ import 'account.dart';
 import 'bells.dart';
 import 'letterboxd.dart';
 import 'prefs.dart';
+import 'suggest.dart';
 import 'updates.dart';
 
 const allCategory = 'all', favoritesCategory = 'favorites', recentsCategory = 'recents';
 
 enum HomeRow {
   resume('إكمال المشاهدة'),
-  pick('شنو أشوف؟'),
+  pick('شنو نشوف الليلة؟'),
   tv('على قنواتك هسه'),
   newEpisodes('حلقات جديدة إلك'),
   followed('جديد من اللي تتابعهم'),
@@ -56,6 +57,7 @@ class AppState extends ChangeNotifier {
   late final Updates updates = Updates(notifyListeners);
   late final Letterboxd letterboxd = Letterboxd(this);
   late final Bells bells = Bells(this);
+  late final Suggest suggest = Suggest(this);
 
   /// For the parts of the state that live in their own classes.
   void changed() => notifyListeners();
@@ -908,6 +910,7 @@ class AppState extends ChangeNotifier {
     final watched = {for (final p in progress) p.titleKey, ..._seen.keys};
     final seeds = {...progress.map((p) => p.titleKey), ...myList}.map(byKey).nonNulls.take(6).toList();
     final score = <String, double>{};
+    final why = <String, String>{};
     void vote(Title t, double points) {
       if (t.available && !watched.contains(t.key) && !myList.contains(t.key)) {
         score[t.key] = (score[t.key] ?? 0) + points;
@@ -919,14 +922,20 @@ class AppState extends ChangeNotifier {
         final d = await details(seed);
         if (gone()) return;
         for (final (i, s) in d.similar.indexed) {
-          vote(inSource(s), (20 - i) / 10 + (seeds.length - n) / 6);
+          if (!Suggest.worthy(s, least: 6.5, votes: 200)) continue;
+          final t = inSource(s);
+          vote(t, (20 - i) / 10 + (seeds.length - n) / 6);
+          why[t.key] ??= seed.name;
         }
       }
       final wanted = genres.where((g) => g.matches(about(seed))).toList();
-      for (final t in shelf(seed.kind).top) {
-        if (wanted.any((g) => g.matches(about(t)))) vote(t, t.rating / 20);
+      final good = await suggest.best(seed.kind);
+      if (gone()) return;
+      for (final t in good) {
+        if (wanted.any((g) => g.matches(about(t)))) vote(t, .4);
       }
     }
+    suggest.alike = why;
     final keys = score.keys.toList()..sort((a, b) => score[b]!.compareTo(score[a]!));
     recommended = keys.map(byKey).nonNulls.take(30).toList();
     notifyListeners();

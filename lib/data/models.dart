@@ -80,7 +80,7 @@ class Title {
   const Title({
     required this.kind, required this.id, required this.key, required this.name, this.rawName = '',
     this.poster = '', this.rating = 0, this.year, this.categoryId = '', this.added = 0, this.genre = '',
-    this.tmdbId, this.ext = 'mp4', this.available = true,
+    this.tmdbId, this.ext = 'mp4', this.available = true, this.votes = 0,
   });
   final TitleKind kind;
   final String id;
@@ -92,6 +92,9 @@ class Title {
   final int? year, tmdbId;
   final int added;
   final bool available;
+
+  /// How many people rated it. Only TMDB says.
+  final int votes;
 }
 
 class Person {

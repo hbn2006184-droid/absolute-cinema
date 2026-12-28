@@ -2,7 +2,7 @@
 name: Screens
 on:
   push:
-    branches: [main, phone, android]
+    branches: [main, phone, android, matches]
     paths: ['lib/**', 'test/screens/**', '.github/workflows/screens.yml']
 concurrency: { group: screens, cancel-in-progress: true }
 permissions:

@@ -7,11 +7,12 @@ import '../core/theme.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import '../state/prefs.dart';
+import '../state/suggest.dart';
 import 'arrange_dialogs.dart';
 import 'motion.dart';
 import 'open.dart';
 import 'phone.dart';
-import 'pick_dialog.dart';
+import 'pick_page.dart';
 import 'widgets.dart';
 
 class HomePage extends StatelessWidget {
@@ -169,11 +170,11 @@ class _PickCard extends StatelessWidget {
             spacing: 24,
             runSpacing: 14,
             children: [
-              Text('شنو أشوف؟', style: headingOf(context)),
+              Text('شنو نشوف الليلة؟', style: headingOf(context)),
               Wrap(spacing: 10, runSpacing: 10, children: [
-                Btn('اختارلي', () => showPickForMe(context), height: 44),
-                for (final g in PickForMe.moods.nonNulls.take(6))
-                  Choice(g.name, on: false, onTap: () => showPickForMe(context, mood: g)),
+                Btn('اقترحلي', () => openPick(context), height: 44),
+                for (final t in tastes.skip(1).take(6))
+                  Choice(t.name, on: false, onTap: () => openPick(context, taste: t)),
               ]),
             ]),
       );

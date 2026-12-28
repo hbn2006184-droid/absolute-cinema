@@ -15,6 +15,7 @@ import 'phone.dart';
 import 'open.dart' show openPersonInstead, openTitleInstead;
 import 'player_host.dart';
 import 'player_panels.dart';
+import 'ticket.dart' show Curtain;
 import 'vod_chrome.dart';
 import 'widgets.dart' show Btn;
 
@@ -26,7 +27,8 @@ class VodPlayerPage extends StatefulWidget {
       required this.title,
       required this.episodes,
       required this.index,
-      this.fromStart = false});
+      this.fromStart = false,
+      this.curtain});
   final AppState state;
   final Title title;
 
@@ -34,6 +36,9 @@ class VodPlayerPage extends StatefulWidget {
   final List<Episode> episodes;
   final int index;
   final bool fromStart;
+
+  /// Something in front of the page: the film gets ready behind it and starts when it is gone.
+  final Curtain? curtain;
   @override
   State<VodPlayerPage> createState() => _VodPlayerPageState();
 }
@@ -82,9 +87,13 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     super.initState();
     _subs = [
       // Player error text can contain the stream address, so it is never shown or logged.
-      player.stream.error.listen((_) => _errorAt ??= DateTime.now()),
+      player.stream.error.listen((_) {
+        _errorAt ??= DateTime.now();
+        widget.curtain?.filmReady();
+      }),
       player.stream.duration.listen((d) {
         if (d > Duration.zero && mounted) setState(() => _duration = d);
+        if (d > Duration.zero) widget.curtain?.filmReady();
       }),
       player.stream.position.listen(_moved),
       player.stream.playing.listen(_redraw),
@@ -121,6 +130,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
   @override
   void dispose() {
     _closed = true;
+    widget.curtain?.filmReady();
     _save();
     _tick.cancel();
     for (final s in _subs) {
@@ -151,7 +161,14 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     try {
       await preferLanguages(player, app.prefs);
       if (_closed || id != _openId) return;
-      await player.open(Media('$url', start: at, httpHeaders: const {'User-Agent': XtreamClient.userAgent}));
+      final waits = widget.curtain != null && !widget.curtain!.gone;
+      await player.open(Media('$url', start: at, httpHeaders: const {'User-Agent': XtreamClient.userAgent}), play: !waits);
+      if (waits) {
+        await widget.curtain!.whenGone;
+        if (_closed || id != _openId) return;
+        _movedAt = DateTime.now();
+        await player.play();
+      }
       if (_closed || id != _openId) return;
       await player.setRate(_speed);
       await loadDelays();
@@ -218,6 +235,10 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
 
   void _check() {
     if (!mounted || _failed) return;
+    if (widget.curtain case final c? when !c.gone) {
+      _movedAt = DateTime.now();
+      return;
+    }
     if (_started && player.state.playing) _seconds++;
     if (_nextIn case final n?) {
       if (n == 0) return; // Waits for the viewer.
