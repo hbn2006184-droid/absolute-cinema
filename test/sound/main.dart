@@ -16,6 +16,7 @@ void say(String s) {
   debugPrint(s);
 }
 
+String player_(Player p) => '${p.state.track.video.id}/${p.state.track.audio.id} ${p.state.tracks.audio.length}';
 NativePlayer _n(Player p) => p.platform as NativePlayer;
 
 /// Everything [file] says between two moments, as plain sound, decoded as fast as it comes.
@@ -51,13 +52,17 @@ Future<void> main() async {
   try {
     final host = Player(), h = _n(host);
     host.stream.error.listen((e) => say('host error: $e'));
+    // The machine that runs this has no loudspeaker.
+    await h.setProperty('ao', 'null');
+    await h.setProperty('vid', 'auto');
     await host.open(Media(film));
     await Future<void>.delayed(const Duration(seconds: 3));
     await host.seek(const Duration(seconds: 100));
     await Future<void>.delayed(const Duration(seconds: 25));
+    say('time ${await h.getProperty('time-pos')}, tracks ${player_(host)}, muxers ${(await h.getProperty('mpv-version'))} ffmpeg ${await h.getProperty('ffmpeg-version')}');
     final now = double.parse(await h.getProperty('time-pos'));
     say('host at $now, cache ${await h.getProperty('demuxer-cache-duration')} s ahead');
-    say('state ${(await h.getProperty('demuxer-cache-state')).substring(0, 200)}');
+    say('state ${await h.getProperty('demuxer-cache-state')}');
     for (final ext in ['mkv', 'ts', 'mp4', 'nut']) {
       final f = File(at('dump.$ext'));
       if (f.existsSync()) f.deleteSync();
