@@ -13,7 +13,7 @@ import '../state/app_state.dart';
 import '../state/prefs.dart';
 import '../state/street.dart';
 import '../state/tuning.dart';
-import '../state/tuning.dart' as tuning show placeOf;
+import '../state/tuning.dart' as tuning show aheadOf, placeOf;
 import '../sync/hear.dart';
 import '../sync/hosting.dart';
 import '../sync/lineup.dart';
@@ -258,7 +258,13 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     final client = widget.state.client;
     if (client == null || !_started || _closed) return null;
     final e = _episode, id = _openId;
-    if (!await _spare() || _closed || id != _openId) return null;
+    if (!await _spare()) return null;
+    // Never at the film's cost: it must have plenty loaded before anything else uses the line.
+    for (var i = 0; (await tuning.aheadOf(player) ?? 0) < 25; i++) {
+      if (i == 20 || _closed || id != _openId) return null;
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+    if (_closed || id != _openId) return null;
     final from = max(0, _position.inMilliseconds / 1000 - 25).toDouble();
     final h = await hear(e == null ? client.movieUrl(_title) : client.episodeUrl(e), from, 60);
     return h == null || _closed || id != _openId ? null : (from, h);

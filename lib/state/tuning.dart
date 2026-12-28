@@ -21,11 +21,16 @@ Future<void> setDelays(Player player, double subs, double audio) async {
 }
 
 /// Where the player stands, in seconds, finer than it tells by itself.
-Future<double?> placeOf(Player player) async {
+Future<double?> placeOf(Player player) => _number(player, 'time-pos');
+
+/// How many seconds are loaded past that.
+Future<double?> aheadOf(Player player) => _number(player, 'demuxer-cache-duration');
+
+Future<double?> _number(Player player, String what) async {
   final native = player.platform;
   if (native is! NativePlayer) return null;
   try {
-    return double.tryParse(await native.getProperty('time-pos'));
+    return double.tryParse(await native.getProperty(what));
   } catch (_) {
     return null;
   }

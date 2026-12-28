@@ -1,4 +1,4 @@
-"""How far the guest stood from the host at every moment. The guest's copy has 12.4 s before it and runs 25/24 faster."""
+"""How far the guest stood from the host at every moment. The guest's copy has 25 s before it and runs 25/24 faster."""
 import sys
 def read(f):
     out = []
@@ -18,7 +18,7 @@ for t, p, on in g:
     (t0, p0, _), (t1, p1, _) = h[b - 1], h[b]
     if abs(p1 - p0) > 1: continue
     his = p0 + (p1 - p0) * (t - t0) / (t1 - t0)
-    rows.append((t - first, (p - 12.4) * 25 / 24 - his, h[b][2]))
+    rows.append((t - first, (p - 25) * 25 / 24 - his, h[b][2]))
 print('::notice::' + '%0A'.join(' '.join(f'{t:.0f}s:{e:+.2f}{"" if on else "p"}' for t, e, on in rows[i:i + 24:2]) for i in range(0, len(rows), 24)))
 calm = sorted(abs(e) for t, e, on in rows if t > 25)
 bad = not calm
@@ -26,4 +26,14 @@ if calm:
     half, most = calm[len(calm) // 2], calm[len(calm) * 9 // 10]
     print(f'::notice::Half of the time under {half * 1000:.0f} ms apart, nine tenths under {most * 1000:.0f} ms')
     bad = most > 1 or half > .2
+# The host's film must run as if nobody came: his clock and his film go on together, but for what he did himself.
+late, slow = 0.0, []
+for (t0, p0, on0), (t1, p1, on1) in zip(h, h[1:]):
+    if p0 is None or p1 is None or not (on0 and on1) or t1 - h[0][0] < 12: continue
+    lost = (t1 - t0) - (p1 - p0)
+    if abs(lost) > 5: continue  # he moved the film
+    late += lost
+    if lost > .25: slow.append((t1 - first, lost))
+print(f"::notice::The host's film lost {late:.2f} s in all. Moments it stood, from when the guest came in: {' '.join(f'{t:+.0f}s:{l:.2f}' for t, l in slow) or 'none'}")
+if any(l > .6 for t, l in slow): print("::error::The host's film stood still"); bad = True
 if bad: print('::error::The two are too far apart'); sys.exit(1)
