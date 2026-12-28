@@ -82,12 +82,17 @@ class Step {
 
 /// Keeps a guest beside the host: small distances are made up by running a little faster or slower, large ones by a jump.
 class Follower {
-  bool _closing = false, _stood = false;
+  bool _closing = false, _stood = false, _landing = false;
   double _jumpedAt = -100, _late = .25;
 
   /// [ours] is where the player stands, [target] where it should, both in this copy's seconds, at the clock [now].
   Step next({required double ours, required double target, required bool playing, required double base, required double now}) {
     final off = ours - target;
+    // What a jump costs is learned from where the last one landed, unless the host has moved meanwhile.
+    if (_landing && playing) {
+      _landing = false;
+      if (off.abs() < 5) _late = (_late - off * .8).clamp(0, 4);
+    }
     if (!playing) {
       _stood = true;
       return Step(seek: off.abs() > .25 && now - _jumpedAt > 1.5 ? _jump(target, now) : null, rate: base);
@@ -98,10 +103,9 @@ class Follower {
       if (off < -.35 && off > -4) return Step(seek: _jump(target + .15 * base, now), rate: base);
     }
     if (off.abs() > 2) {
-      // A jump makes a slow line load again, so the film first gets time to run.
-      if (now - _jumpedAt < 8) return Step(rate: base * (off < 0 ? 1.08 : .92));
-      // What a jump costs is learned from where the last one landed.
-      if (now - _jumpedAt < 20) _late = (_late - off).clamp(0, 4);
+      // A jump makes a slow line load again, so a film that is behind first gets time to run. One that is ahead has it loaded.
+      if (now - _jumpedAt < (off < 0 && off > -15 ? 8 : 2)) return Step(rate: base * (off < 0 ? 1.08 : .92));
+      _landing = true;
       return Step(seek: _jump(target + _late * base, now), rate: base);
     }
     if (off.abs() > (_closing ? .025 : .08)) {

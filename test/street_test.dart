@@ -91,6 +91,33 @@ void main() {
     }
   });
 
+  test('when the host moves the film, a guest lands beside him', () {
+    final f = Follower();
+    var ours = 100.0, busy = 0.0, rate = 1.0, moved = 0.0, settled = -1.0;
+    for (var t = 0.0; t < 90; t += .5) {
+      if (t == 10) moved = -24; // the copies were lined up
+      if (t == 40) moved += 125;
+      if (t == 65) moved -= 60;
+      final target = 100 + t + moved;
+      if (busy > 0) {
+        busy -= .5;
+      } else {
+        ours += .5 * rate;
+        final s = f.next(ours: ours, target: target, playing: true, base: 1, now: t);
+        rate = s.rate;
+        if (s.seek != null) {
+          ours = s.seek!;
+          busy = .5;
+        }
+      }
+      if (t == 40 || t == 65) settled = -1;
+      if (settled < 0 && (ours - target).abs() < 1) settled = t;
+      if (t == 60) expect(settled - 40, lessThan(3));
+      if (t == 85) expect(settled - 65, lessThan(3));
+      if (t == 60 || t == 85) expect((ours - target).abs(), lessThan(.15));
+    }
+  });
+
   test('a stopped film is put on the same picture, once', () {
     final f = Follower();
     expect(f.next(ours: 52, target: 50, playing: false, base: 1, now: 10).seek, 50);
