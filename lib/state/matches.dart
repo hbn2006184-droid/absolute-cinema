@@ -45,6 +45,9 @@ class Matches {
   static DateTime Function() clock = DateTime.now;
   static DateTime get now => clock();
 
+  /// Tests of pages allow no timers of their own.
+  static bool still = false;
+
   // Days
 
   final _days = <DateTime, GameDay>{};
@@ -189,11 +192,11 @@ class Matches {
   /// Channels of this match the subscription really has.
   List<Hall> hallsOf(Game g) => [
         for (final id in g.channels)
-          if (id == 'thmanyah:any')
+          if (id != 'thmanyah:any') ...[
+            if (hall(id) case final h?) h,
+          ] else
             for (var n = 1; n < 4; n++)
-              if (hall('thmanyah:$n') case final h?) Hall(h.id, h.group, sure: false)
-          else if (hall(id) case final h?)
-            h,
+              if (hall('thmanyah:$n') case final h?) Hall(h.id, h.group, sure: false),
       ];
 
   // What to show first
@@ -235,6 +238,7 @@ class Matches {
       ]);
       return;
     }
+    if (still) return;
     _bell ??= Timer.periodic(const Duration(seconds: 30), (_) => _ring());
   }
 

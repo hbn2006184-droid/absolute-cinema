@@ -246,6 +246,7 @@ Future<void> phone(WidgetTester tester, String name, Widget page, {double? heigh
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
+    Matches.still = true;
     await (FontLoader('Alexandria')..addFont(rootBundle.load('assets/fonts/Alexandria.ttf'))).load();
     await (FontLoader('MaterialIcons')..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
     Art.testPicture = (url, fit) => CustomPaint(painter: _Scene(url), size: Size.infinite);

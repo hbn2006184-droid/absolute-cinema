@@ -19,7 +19,10 @@ Map<String, Object?> _m(String id, String home, String away, String start, {Stri
 
 void main() {
   final now = DateTime.utc(2026, 12, 30, 20, 3).toLocal();
-  setUp(() => Matches.clock = () => now);
+  setUp(() {
+    Matches.still = true;
+    Matches.clock = () => now;
+  });
   tearDown(() => Matches.clock = DateTime.now);
 
   Matches ready(List<Map<String, Object?>> list, {List<Channel> channels = const [], List<Category> cats = const []}) {
@@ -95,7 +98,7 @@ void main() {
     final m = Matches(AppState(Store.memory()), client: MatchesClient(client: MockClient((_) async => http.Response('', 500))));
     m.pose(now, const GameDay());
     await m.load(now);
-    expect((m.failed, m.on(now)), (true, isNotNull));
+    expect((m.failed, m.on(now) != null), (true, true));
   });
 
   test('names of the halls', () {

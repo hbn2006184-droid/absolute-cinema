@@ -294,7 +294,9 @@ class _Arena extends CustomPainter {
       p.close();
       final f = flash;
       final light = f == null ? color : Color.lerp(color, f.$1, f.$2)!;
-      final strength = (.72 + (f?.$2 ?? 0) * .28).clamp(0, 1).toDouble();
+      // White lights would drown the names in front of them.
+      final calm = color.computeLuminance() > .5 ? .42 : .7;
+      final strength = (calm + (f?.$2 ?? 0) * .3).clamp(0, 1).toDouble();
       c.drawPath(
           p,
           Paint()

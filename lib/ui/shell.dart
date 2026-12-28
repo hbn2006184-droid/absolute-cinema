@@ -249,7 +249,7 @@ class _TopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        final labels = box.maxWidth >= 820;
+        final labels = box.maxWidth >= 1000;
         Widget tab(Section x) {
           final on = x == at;
           return Semantics(

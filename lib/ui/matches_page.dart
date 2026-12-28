@@ -183,10 +183,16 @@ class _MatchesPageState extends State<MatchesPage> {
       if (big != null) ...[BigTicket(big, league: league(big)), gap],
       if (live.isNotEmpty) ...[
         LayoutBuilder(builder: (_, box) {
-          final n = _phone ? 2 : max(2, min(4, box.maxWidth ~/ 250));
+          var n = _phone ? 2 : max(2, min(4, box.maxWidth ~/ 250));
+          // None should be left alone on a line of its own.
+          if (n > 2 && live.length % n == 1) n--;
           final space = _phone ? 12.0 : 18.0;
           final each = (box.maxWidth - space * (n - 1)) / n;
-          return Wrap(spacing: space, runSpacing: space, children: [for (final g in live) SizedBox(width: each - .01, child: SmallTicket(g, hidden: _m.hidden))]);
+          return Wrap(spacing: space, runSpacing: space, children: [
+            for (final (i, g) in live.indexed)
+              SizedBox(
+                  width: _phone && i == live.length - 1 && i.isEven ? box.maxWidth : each - .01, child: SmallTicket(g, hidden: _m.hidden)),
+          ]);
         }),
         gap,
       ],
@@ -466,7 +472,12 @@ class SmallTicket extends StatelessWidget {
     Widget line(Team t, int? n) => Row(children: [
           Crest(t, size: phone ? 22 : 26),
           SizedBox(width: phone ? 6 : 9),
-          Expanded(child: Text(t.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: ink(phone ? 14.5 : 18))),
+          Expanded(
+              child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(t.name, maxLines: 1, style: ink(phone ? 14.5 : 18)))),
+          const SizedBox(width: 6),
           if (n != null) Text(hidden ? '؟' : '$n', style: ink(n > 99 ? (phone ? 18 : 23) : (phone ? 23 : 29))),
         ]);
     return Lift(
@@ -571,7 +582,7 @@ class StubRow extends StatelessWidget {
       Widget name(Team t, bool end) => Expanded(
             child: Row(mainAxisAlignment: end ? MainAxisAlignment.end : MainAxisAlignment.start, children: [
               if (!end) ...[Crest(t, size: 28), const SizedBox(width: 10)],
-              Flexible(child: Text(t.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, color: fg))),
+              Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(t.name, maxLines: 1, style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, color: fg)))),
               if (end) ...[const SizedBox(width: 10), Crest(t, size: 28)],
             ]),
           );
