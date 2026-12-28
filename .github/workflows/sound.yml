@@ -9,10 +9,17 @@ jobs:
       - uses: actions/checkout@v5
       - run: |
           sudo apt-get update -q && sudo apt-get install -yq ffmpeg > /dev/null
-          get() { for u in "${@:2}"; do if ffmpeg -nostdin -v error -y -i "$u" -vn -ac 2 -c:a libopus -b:a 96k "$1.opus"; then echo "::notice::$1 $(ffprobe -v error -show_entries format=duration -of csv=p=0 $1.opus) from $u"; return; fi; done; echo "::warning::$1 not found"; }
-          get sintel https://download.blender.org/demo/movies/Sintel.2010.720p.mkv https://download.blender.org/durian/movies/Sintel.2010.720p.mkv https://archive.org/download/Sintel/sintel-2048-stereo.mp4
-          get steel https://download.blender.org/demo/movies/ToS/tears_of_steel_720p.mov https://download.blender.org/mango/download.blender.org/demo/movies/ToS/tears_of_steel_720p.mov https://archive.org/download/Tears-of-Steel/tears_of_steel_720p.mp4
-          get dream https://download.blender.org/ED/ED_1024.avi https://archive.org/download/ElephantsDream/ed_1024_512kb.mp4
+          get() { for u in "${@:2}"; do
+            echo "$1 $u"; curl -sSfL --connect-timeout 15 --max-time 170 -o "$1.src" "$u" || true
+            [ -s "$1.src" ] && ffmpeg -nostdin -v error -y -i "$1.src" -vn -ac 2 -c:a libopus -b:a 96k "$1.opus" || true
+            d=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$1.opus" || echo 0); echo "::notice::$1 $d from $u, $(stat -c %s "$1.src" || echo 0) bytes"
+            [ "${d%.*}" -gt 400 ] && return; done; rm -f "$1.opus"; echo "::warning::$1 not found"; }
+          get sintel https://archive.org/download/Sintel/sintel-2048-stereo_512kb.mp4 https://upload.wikimedia.org/wikipedia/commons/f/f1/Sintel_movie_4K.webm https://media.w3.org/2010/05/sintel/trailer.mp4 https://download.blender.org/demo/movies/Sintel.2010.720p.mkv &
+          get steel https://archive.org/download/Tears-of-Steel/tears_of_steel_720p.mp4 https://ftp.nluug.nl/pub/graphics/blender/demo/movies/ToS/tears_of_steel_720p.mov https://download.blender.org/demo/movies/ToS/tears_of_steel_720p.mov &
+          get dream https://archive.org/download/ElephantsDream/ed_1024_512kb.mp4 https://archive.org/download/ElephantsDream/ed_hd.mp4 https://ftp.nluug.nl/pub/graphics/blender/demo/movies/ED/ED_1280.avi https://upload.wikimedia.org/wikipedia/commons/8/83/Elephants_Dream_%28high_quality%29.ogv &
+          get bunny https://archive.org/download/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4 https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4 &
+          get library "https://archive.org/download/night_of_the_living_dead/night_of_the_living_dead_512kb.mp4" https://archive.org/download/his_girl_friday/his_girl_friday_512kb.mp4 &
+          wait
           ls -la
           git config user.name ci; git config user.email ci@localhost
           git add *.opus && git commit -qm "Sound of the open films" && git push -q
