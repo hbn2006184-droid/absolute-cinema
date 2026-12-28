@@ -133,6 +133,9 @@ class AccountClient {
 
   Future<dynamic> _call(Session s, String name, [Map<String, Object?> args = const {}]) => _post('/rest/v1/rpc/$name', args, as: s);
 
+  /// Any of the server's own questions.
+  Future<dynamic> ask(Session s, String name, [Map<String, Object?> args = const {}]) => _call(s, name, args);
+
   Future<void> push(Session s, List<SyncItem> items) =>
       _call(s, 'sync_push', {'items': [for (final i in items) i.toJson()]});
 

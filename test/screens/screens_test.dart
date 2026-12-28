@@ -29,7 +29,11 @@ import 'package:absolute_cinema/ui/link_page.dart';
 import 'package:absolute_cinema/ui/login_page.dart';
 import 'package:absolute_cinema/state/account.dart';
 import 'package:absolute_cinema/state/bells.dart';
+import 'package:absolute_cinema/state/street.dart';
+import 'package:absolute_cinema/sync/visit.dart';
+import 'package:absolute_cinema/ui/hall.dart';
 import 'package:absolute_cinema/ui/logo.dart';
+import 'package:absolute_cinema/ui/street_page.dart';
 import 'package:absolute_cinema/ui/person_page.dart';
 import 'package:absolute_cinema/ui/search_page.dart';
 import 'package:absolute_cinema/ui/settings_page.dart';
@@ -114,6 +118,41 @@ class _Named extends SynchronousFuture<PersonInfo?> {
 /// Completes in the same frame, so a picture needs no waiting.
 class SynchronousDetails extends SynchronousFuture<Details> {
   SynchronousDetails(super.value);
+}
+
+const _ali = Viewer(id: 'ali-3', name: 'علي', avatar: 'fox'), _zain = Viewer(id: 'zain', name: 'زين', avatar: 'rabbit');
+
+/// Friends on the street, two of them with a film on.
+void neighbours(AppState s) {
+  Street.posed = true;
+  // ignore: invalid_use_of_visible_for_testing_member
+  s.cloud.pose(Session(access: '', refresh: '', until: DateTime(2100), user: 'me', email: 'me@test.invalid'),
+      [Device(id: '1', name: 'x', platform: 'windows', seen: DateTime(2026))], const {});
+  Show show(Title t, double pos, double seconds, {int season = 0, int episode = 0}) => Show(
+      item: t.key,
+      pos: pos,
+      at: 0,
+      playing: false,
+      about: ShowAbout(kind: t.kind, key: t.key, name: t.name, seconds: seconds, season: season, episode: episode));
+  s.street
+    ..code = 'J3DBUAMH'
+    ..friends = [
+      Neighbour(id: _ali.id, name: 'علي', avatar: 'fox', show: show(s.movies.titles[1], 2520, 7080)),
+      Neighbour(id: _zain.id, name: 'زين', avatar: 'rabbit', show: show(s.series.titles[2], 500, 2700, season: 1, episode: 4), seats: const [Viewer(id: 's', name: 'سارة', avatar: 'bear')]),
+      const Neighbour(id: 'karrar', name: 'كرار', avatar: 'wolf', last: 'سوق الليل'),
+      const Neighbour(id: 'noor7', name: 'نور', avatar: 'owl'),
+    ];
+}
+
+/// A film with the row, or the lights, over it.
+Widget _hall(bool lights) {
+  const who = [_ali, Viewer(id: 'me', name: 'حسين', avatar: 'monkey'), _zain, Viewer(id: 's', name: 'سارة', avatar: 'bear'), Viewer(id: 'o', name: 'نور', avatar: 'owl')];
+  return Scaffold(
+      body: Builder(
+          builder: (c) => Stack(fit: StackFit.expand, children: [
+                CustomPaint(painter: _Scene('film')),
+                lights ? const HallLights(who: who) : Align(alignment: Alignment.bottomCenter, child: HallRow(who: who, height: MediaQuery.sizeOf(c).height < 500 ? 104 : 170)),
+              ])));
 }
 
 _SampleState sample() {
@@ -277,6 +316,26 @@ void main() {
   testWidgets('home, whole page', (t) => shoot(t, 'home_long', const Shell(), height: 5200));
   testWidgets('movies', (t) => shoot(t, 'movies', const Shell(start: Section.movies)));
   testWidgets('expiry notice', (t) => shoot(t, 'expiry', const Shell(start: Section.series), before: (s) => s.account = AccountInfo(expires: DateTime.now().add(const Duration(days: 3)))));
+  testWidgets('the street', (t) => shoot(t, 'street', const Shell(start: Section.street), before: neighbours));
+  testWidgets('the street, narrow', (t) => shoot(t, 'street_narrow', const Shell(start: Section.street), width: 1024, height: 700, before: neighbours));
+  testWidgets('the street, empty', (t) => shoot(t, 'street_empty', const Shell(start: Section.street), before: (s) {
+        neighbours(s);
+        s.street.friends = const [];
+      }));
+  testWidgets('friends', (t) => shoot(t, 'friends', const FriendsDialog(), before: neighbours));
+  testWidgets('the door of a hall', (t) => shoot(t, 'hall_door', const HallDoorPage(host: _ali, posed: (VisitStep.sound, null)), before: neighbours));
+  testWidgets('a hall without the film', (t) => shoot(t, 'hall_missing', const HallDoorPage(host: _zain, posed: (VisitStep.film, '"رمل أحمر" مو موجود باشتراكك')), before: neighbours));
+  testWidgets('the first row', (t) => shoot(t, 'hall_row', _hall(false), height: 810));
+  testWidgets('the lights', (t) => shoot(t, 'hall_lights', _hall(true), height: 810));
+  testWidgets('phone, the street', (t) => phone(t, 'street', const Shell(start: Section.street), before: neighbours));
+  testWidgets('phone, the street, empty', (t) => phone(t, 'street_empty', const Shell(start: Section.street), before: (s) {
+        neighbours(s);
+        s.street.friends = const [];
+      }));
+  testWidgets('phone, friends', (t) => phone(t, 'friends', const FriendsDialog(), before: neighbours));
+  testWidgets('phone, the door of a hall', (t) => phone(t, 'hall_door', const HallDoorPage(host: _ali, posed: (VisitStep.sound, null)), before: neighbours));
+  testWidgets('phone, the first row', (t) => phone(t, 'hall_row', _hall(false), lying: true));
+  testWidgets('phone, the lights', (t) => phone(t, 'hall_lights', _hall(true), lying: true));
   testWidgets('update notice', (t) => shoot(t, 'update', const Shell(start: Section.series), before: (s) => s.updates
     ..ready = '0.7.0'
     ..notes = File('installer/notes.txt').readAsStringSync().trim()));

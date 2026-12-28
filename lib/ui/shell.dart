@@ -23,6 +23,7 @@ import 'phone.dart';
 import 'phone_tabs.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
+import 'street_page.dart';
 import 'widgets.dart';
 import 'window.dart';
 
@@ -32,6 +33,7 @@ enum Section {
   series('مسلسلات', Icons.video_library_rounded),
   live('مباشر', Icons.sensors_rounded),
   matches('المباريات', Icons.sports_soccer_rounded),
+  street('الشارع', Icons.theaters_rounded),
   settings('الإعدادات', Icons.tune_rounded);
 
   const Section(this.label, this.icon);
@@ -153,6 +155,7 @@ class _ShellState extends State<Shell> {
                     Section.series => const BrowsePage(kind: TitleKind.series),
                     Section.live => const LivePage(),
                     Section.matches => const MatchesPage(),
+                    Section.street => const StreetPage(),
                     Section.settings => SettingsPage(start: widget.settings, onBack: () => _go(Section.home)),
                   },
                 ),
@@ -225,7 +228,7 @@ class _PhoneTop extends StatelessWidget {
         ),
         if (at == Section.home)
           PositionedDirectional(top: top + 5, start: side, child: const IgnorePointer(child: Logo(width: 38)))
-        else if (live)
+        else if (live || at == Section.street)
           PositionedDirectional(
               top: top + 1,
               start: side,

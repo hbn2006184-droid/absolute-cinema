@@ -18,6 +18,7 @@ import 'bells.dart';
 import 'letterboxd.dart';
 import 'matches.dart';
 import 'prefs.dart';
+import 'street.dart';
 import 'suggest.dart';
 import 'updates.dart';
 
@@ -62,6 +63,7 @@ class AppState extends ChangeNotifier {
   late final Bells bells = Bells(this);
   late final Suggest suggest = Suggest(this);
   late final Matches matches = Matches(this);
+  late final Street street = Street(this);
 
   /// For the parts of the state that live in their own classes.
   void changed() => notifyListeners();

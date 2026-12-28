@@ -20,6 +20,17 @@ Future<void> setDelays(Player player, double subs, double audio) async {
   await native.setProperty('audio-delay', '$audio');
 }
 
+/// Where the player stands, in seconds, finer than it tells by itself.
+Future<double?> placeOf(Player player) async {
+  final native = player.platform;
+  if (native is! NativePlayer) return null;
+  try {
+    return double.tryParse(await native.getProperty('time-pos'));
+  } catch (_) {
+    return null;
+  }
+}
+
 /// The picture's size and frames in a second, such as "1080p · 25". Empty when nothing is on screen.
 Future<String> pictureOf(Player player) async {
   final w = player.state.width ?? 0, h = player.state.height ?? 0;

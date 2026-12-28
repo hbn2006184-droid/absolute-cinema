@@ -264,6 +264,9 @@ class Account {
     }
   }
 
+  /// Asks the server something in the viewer's name.
+  Future<dynamic> ask(String name, [Map<String, Object?> args = const {}]) => _as((s) => _client.ask(s, name, args));
+
   // Marks
 
   Future<void> sync() async {

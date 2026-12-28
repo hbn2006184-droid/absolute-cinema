@@ -1,6 +1,6 @@
-"""Three minutes of random notes and noise, different at every moment."""
+"""Five minutes of random notes and noise, different at every moment."""
 import array, math, random, sys, wave
-random.seed(3); rate = 16000; out = array.array('h', bytes(2 * rate * 200)); at = 0
+random.seed(3); rate = 16000; out = array.array('h', bytes(2 * rate * 320)); at = 0
 while at < len(out) - rate:
     n = int(rate * random.uniform(.08, .5)); tones = [random.uniform(200, 3500) for _ in range(3)]
     for i in range(n):

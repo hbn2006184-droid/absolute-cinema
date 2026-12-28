@@ -1,0 +1,56 @@
+# Two apps watch one film together on Windows, each from another copy, and how far apart they stand is measured.
+name: Together
+on:
+  push: { branches: [matches], paths: ['lib/sync/**', 'lib/state/street.dart', 'lib/ui/hall.dart', 'lib/ui/vod_player_page.dart', 'test/together/**', '.github/workflows/together.yml'] }
+  workflow_dispatch:
+concurrency: { group: together, cancel-in-progress: true }
+permissions: { contents: write }
+jobs:
+  together:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - name: Make two copies of a film
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress | Out-Null }
+          New-Item -ItemType Directory -Force film | Out-Null
+          python test/together/tune.py film/tune.wav
+          ffmpeg -v error -f lavfi -i testsrc=s=1280x720:r=24 -i film/tune.wav -t 300 -c:v libx264 -preset ultrafast -g 48 -pix_fmt yuv420p -c:a ac3 film/host.mkv
+          ffmpeg -v error -f lavfi -i color=c=gray:s=1280x720:r=25:d=12.4 -f lavfi -i sine=440:r=16000:d=12.4 -i film/host.mkv -filter_complex "[2:v]setpts=PTS*24/25,fps=25[v];[2:a]aresample=16000,asetrate=16000*25/24,aresample=16000,volume=0.4[a];[0:v][1:a][v][a]concat=n=2:v=1:a=1[ov][oa]" -map "[ov]" -map "[oa]" -c:v libx264 -preset ultrafast -g 50 -pix_fmt yuv420p -c:a aac -b:a 64k film/guest.mkv
+          Get-ChildItem film | ForEach-Object { "$($_.Name) $($_.Length)" }
+      - name: Build
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter build windows --release -t test/together/main.dart 2>&1 | tee build.txt || { grep -iE 'error' build.txt | head -40 | sed 's/^ */::error::/'; exit 1; }
+      - name: Watch
+        shell: pwsh
+        run: |
+          Start-Process python 'test/together/server.py film' -WindowStyle Hidden; Start-Sleep 4
+          New-Item -ItemType Directory -Force together | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type 'using System; using System.Runtime.InteropServices; public static class Win { [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); }'
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          function Shot($n) { $p = New-Object System.Drawing.Bitmap $b.Width, $b.Height; [System.Drawing.Graphics]::FromImage($p).CopyFromScreen([System.Drawing.Point]::Empty, [System.Drawing.Point]::Empty, $b.Size); $p.Save("$PWD/together/$n.png") }
+          $exe = Get-Item build/windows/x64/runner/Release/absolute_cinema.exe
+          $one = Start-Process $exe '--host' -PassThru; $clock = [Diagnostics.Stopwatch]::StartNew()
+          Start-Sleep 14; Shot 'host-alone'
+          $two = Start-Process $exe '--guest' -PassThru; Start-Sleep 4; Shot 'door'
+          foreach ($i in 1..60) { Start-Sleep -Milliseconds 1000; if ($i % 2 -eq 0 -or $i -lt 24) { Shot ('guest-{0:000}' -f [int]$clock.Elapsed.TotalSeconds) } }
+          Start-Sleep 55
+          $one, $two | Stop-Process -ErrorAction SilentlyContinue
+          Write-Host "::notice::Most connections at once: $((Invoke-WebRequest http://127.0.0.1:8097/most -UseBasicParsing).Content)"
+      - name: Measure
+        shell: bash
+        run: python test/together/judge.py
+      - name: Keep the pictures
+        if: always()
+        shell: bash
+        run: |
+          mkdir keep && cp -r together keep/ && cp *.log keep/together/ || true
+          cd keep && git init -q && git checkout -qb together && git config user.name ci && git config user.email ci@localhost
+          git add -A && git commit -qm "Together $GITHUB_SHA" && git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" together

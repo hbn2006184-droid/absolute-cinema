@@ -1,23 +1,33 @@
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../core/theme.dart';
 import '../data/models.dart';
 import '../data/xtream_client.dart';
 import '../state/app_state.dart';
 import '../state/prefs.dart';
+import '../state/street.dart';
 import '../state/tuning.dart';
+import '../state/tuning.dart' as tuning show placeOf;
+import '../sync/hear.dart';
+import '../sync/hosting.dart';
+import '../sync/lineup.dart';
+import '../sync/visit.dart';
+import 'first_run.dart' show Avatar;
+import 'hall.dart';
 import 'logo.dart';
 import 'phone.dart';
 import 'open.dart' show openPersonInstead, openTitleInstead;
 import 'player_host.dart';
 import 'player_panels.dart';
-import 'ticket.dart' show Curtain;
+import 'ticket.dart' show Curtain, stillRoute;
 import 'vod_chrome.dart';
-import 'widgets.dart' show Btn;
+import 'widgets.dart' show Btn, say;
 
 /// Movies and episodes: remembers the place, retries, and moves on to the next episode.
 class VodPlayerPage extends StatefulWidget {
@@ -28,6 +38,7 @@ class VodPlayerPage extends StatefulWidget {
       required this.episodes,
       required this.index,
       this.fromStart = false,
+      this.visit,
       this.curtain});
   final AppState state;
   final Title title;
@@ -36,6 +47,9 @@ class VodPlayerPage extends StatefulWidget {
   final List<Episode> episodes;
   final int index;
   final bool fromStart;
+
+  /// Set for a guest in a friend's hall: only the friend stops, starts and moves the film.
+  final Visit? visit;
 
   /// Something in front of the page: the film gets ready behind it and starts when it is gone.
   final Curtain? curtain;
@@ -94,8 +108,12 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
       player.stream.duration.listen((d) {
         if (d > Duration.zero && mounted) setState(() => _duration = d);
       }),
+      player.stream.buffering.listen((_) => _hosting?.tell()),
       player.stream.position.listen(_moved),
-      player.stream.playing.listen(_redraw),
+      player.stream.playing.listen((v) {
+        _hosting?.tell();
+        _redraw(v);
+      }),
       player.stream.tracks.listen(_redraw),
       player.stream.track.listen(_redraw),
       player.stream.completed.listen((done) {
@@ -103,7 +121,17 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
       }),
     ];
     _tick = Timer.periodic(const Duration(seconds: 1), (_) => _check());
-    unawaited(_open(widget.fromStart ? Duration.zero : _savedPlace()));
+    if (widget.visit case final v?) {
+      v.addListener(_visited);
+      _seats = v.seats;
+      _pace = Timer.periodic(const Duration(milliseconds: 500), (_) => unawaited(_follow()));
+      unawaited(_open(_beside()));
+    } else {
+      unawaited(_open(widget.fromStart ? Duration.zero : _savedPlace()));
+      if (app.street.can) {
+        _hosting = Hosting(app.street, now: _shown, onSeats: _came, onAsked: _hearMine)..start();
+      }
+    }
     unawaited(_learn());
     enterHost(after: widget.curtain?.whenGone);
     wake();
@@ -132,6 +160,12 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     widget.curtain?.filmReady();
     _save();
     _tick.cancel();
+    _pace?.cancel();
+    _rowOff?.cancel();
+    unawaited(_hosting?.close());
+    widget.visit
+      ?..removeListener(_visited)
+      ..dispose();
     for (final s in _subs) {
       unawaited(s.cancel());
     }
@@ -139,6 +173,146 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     unawaited(player.dispose());
     WidgetsBinding.instance.addPostFrameCallback((_) => widget.state.reloadPersonal());
     super.dispose();
+  }
+
+  // Together with friends
+
+  bool get _guest => widget.visit != null;
+  Hosting? _hosting;
+  final _follower = Follower();
+  Timer? _pace, _rowOff;
+  List<Viewer> _seats = const [];
+  bool _row = false, _leaving = false;
+  double _rate = 1;
+
+  /// Said over the film for a moment.
+  String _said = '';
+
+  Viewer get _me => Viewer(
+      id: app.cloud.email, name: app.profileName.isEmpty ? 'أنت' : app.profileName, avatar: app.avatar);
+
+  /// Everyone in the hall, the one who chose the film first.
+  List<Viewer> get _hall => [if (_guest) widget.visit!.host else _me, ..._seats.where((v) => v.ready)];
+
+  void _showRow([String said = '']) {
+    _rowOff?.cancel();
+    _rowOff = Timer(const Duration(seconds: 6), () {
+      if (mounted) setState(() => _row = false);
+      _said = '';
+    });
+    setState(() {
+      _row = true;
+      if (said.isNotEmpty) _said = said;
+    });
+  }
+
+  /// For the street: what plays here at this moment.
+  Future<({String item, ShowAbout about, double pos, bool playing})?> _shown() async {
+    if (!mounted || (!_started && !_hearing) || _duration == Duration.zero) return null;
+    final e = _episode;
+    final pos = (_hearing ? null : await tuning.placeOf(player)) ?? _position.inMilliseconds / 1000;
+    return (
+      item: '${_title.key}/${e?.season ?? 0}/${e?.number ?? 0}/${_title.id.hashCode}',
+      about: ShowAbout(
+          kind: _title.kind,
+          key: _title.key,
+          name: _title.name,
+          year: _title.year,
+          tmdbId: _tmdbId ?? _title.tmdbId,
+          season: e?.season ?? 0,
+          episode: e?.number ?? 0,
+          seconds: _duration.inMilliseconds / 1000,
+          rate: _speed,
+          waits: _hearing || (player.state.playing && player.state.buffering)),
+      pos: pos,
+      playing: player.state.playing && !player.state.buffering && !_hearing,
+    );
+  }
+
+  void _came(List<Viewer> seats) {
+    if (!mounted) return;
+    final fresh = seats.where((v) => !_seats.any((o) => o.id == v.id)).firstOrNull;
+    final gone = _seats.where((o) => !seats.any((v) => v.id == o.id)).firstOrNull;
+    _seats = seats;
+    _showRow(fresh != null && !fresh.ready
+        ? '${fresh.name} ديدخل'
+        : gone != null
+            ? '${gone.name} طلع'
+            : '');
+  }
+
+  /// A guest needs a minute of this copy's sound. With one connection to spare the film goes on; otherwise it stops for a moment.
+  bool _hearing = false;
+  Future<(double, Heard)?> _hearMine() async {
+    final client = widget.state.client;
+    if (client == null || !_started || _closed) return null;
+    final e = _episode, id = _openId;
+    final url = e == null ? client.movieUrl(_title) : client.episodeUrl(e);
+    final from = max(0, _position.inMilliseconds / 1000 - 25).toDouble();
+    final info = await app.checkAccount();
+    if (_closed || id != _openId) return null;
+    final spare = info == null || info.maxConnections == 0 || info.maxConnections - max(1, info.activeConnections) >= 1;
+    if (spare) {
+      final h = await hear(url, from, 60);
+      return h == null || _closed ? null : (from, h);
+    }
+    final playing = player.state.playing, at = _position;
+    setState(() => _hearing = true);
+    _openId++;
+    await player.stop();
+    final h = await hear(url, from, 60);
+    if (_closed) return null;
+    setState(() => _hearing = false);
+    await _open(at);
+    if (!playing && !_closed) await player.pause();
+    return h == null ? null : (from, h);
+  }
+
+  /// Where a guest's film should open.
+  Duration _beside() => Duration(milliseconds: (max(0, (widget.visit?.target ?? 0) + (widget.visit?.show?.playing == true ? 1.5 : 0)) * 1000).round());
+
+  void _visited() {
+    final v = widget.visit;
+    if (v == null || !mounted || _leaving) return;
+    if (v.closed) {
+      _leaving = true;
+      say(context, '${v.host.name} طلع من الفلم');
+      unawaited(Navigator.of(context).maybePop());
+      return;
+    }
+    if (v.moved) {
+      // Another film or episode there: in through the door again.
+      _leaving = true;
+      unawaited(Navigator.of(context).pushReplacement(stillRoute(HallDoorPage(host: v.host))));
+      return;
+    }
+    if (v.seats.length != _seats.length || v.seats.any((x) => !_seats.contains(x))) {
+      _seats = v.seats;
+      _showRow();
+    }
+    setState(() {});
+  }
+
+  /// Keeps this film at the host's moment.
+  Future<void> _follow() async {
+    final v = widget.visit;
+    if (v == null || !_started || _failed || (widget.curtain != null && !widget.curtain!.gone) || player.state.buffering) return;
+    final show = v.show;
+    if (show == null) return;
+    final here = await tuning.placeOf(player), target = v.target;
+    if (here == null || target == null || !mounted) return;
+    v.seated();
+    if (show.playing != player.state.playing) unawaited(show.playing ? player.play() : player.pause());
+    final step = _follower.next(
+        ours: here, target: target, playing: show.playing, base: show.about.rate / v.line.tempo, now: ServerClock.here());
+    if (step.seek case final to? when _duration == Duration.zero || to < _duration.inSeconds - 1) {
+      _movedAt = DateTime.now();
+      unawaited(player.seek(Duration(milliseconds: (to * 1000).round())));
+    }
+    if ((step.rate - _rate).abs() > .002) {
+      _rate = step.rate;
+      unawaited(player.setRate(_rate));
+    }
   }
 
   Future<void> _open(Duration at) async {
@@ -173,7 +347,8 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
         await player.play();
       }
       if (_closed || id != _openId) return;
-      await player.setRate(_speed);
+      await player.setRate(_guest ? _rate : _speed);
+      if (_guest && !widget.visit!.line.sure && mounted) _showRow('ضبطناه تقريبي. إذا أكو فرق، عدّله من زر الضبط');
       await loadDelays();
       if (app.prefs.get(Pick.subLang) == 'off') await player.setSubtitleTrack(SubtitleTrack.no());
     } catch (_) {
@@ -193,7 +368,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
       _position = p;
       _started = true;
     });
-    if (app.prefs.on(Flag.autoSkip)) {
+    if (app.prefs.on(Flag.autoSkip) && !_guest) {
       if (_intro case final i?) _seek(i.$2);
     }
     _movedAt = DateTime.now();
@@ -263,11 +438,11 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
   void _trouble() {
     if (_retries < 2) {
       _retries++;
-      unawaited(_open(_position));
+      unawaited(_open(_guest ? _beside() : _position));
       return;
     }
     // Another copy of the same movie, when the source has one.
-    if (_episode == null && app.prefs.on(Flag.failover)) {
+    if (_episode == null && !_guest && app.prefs.on(Flag.failover)) {
       final all = widget.state.versions(_title);
       final at = all.indexWhere((v) => v.id == _title.id);
       if (at >= 0 && at + 1 < all.length) {
@@ -288,6 +463,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     if (_duration > Duration.zero && _position < _duration * .97) return _trouble();
     _save();
     panel = null;
+    if (_guest) return; // The host decides what comes next.
     if (_hasNext) {
       setState(() => _nextIn = app.prefs.on(Flag.autoNext) ? 8 : 0);
     } else {
@@ -311,9 +487,17 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     _movedAt = DateTime.now();
     // Two jumps in a row count from the first one's place.
     if (_started) setState(() => _position = at);
-    unawaited(player.seek(at));
+    unawaited(player.seek(at).then((_) => _hosting?.tell()));
     if (!quiet) wake();
   }
+
+  /// The host has stopped the film, and is not only waiting for it to load.
+  bool get _stopped {
+    final s = widget.visit?.show;
+    return s != null && _started && !s.playing && !s.about.waits;
+  }
+
+  void _hostOnly() => _showRow('${widget.visit!.host.name} يتحكم بالفلم');
 
   KeyEventResult _panelKey(String p) {
     togglePanel(p);
@@ -325,7 +509,10 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     final k = e.logicalKey;
     // Letters go by their place on the keyboard, so they work while it is set to Arabic.
     final place = e.physicalKey;
-    if (k == LogicalKeyboardKey.arrowLeft) {
+    if (_guest && (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.space ||
+        place == PhysicalKeyboardKey.keyN || place == PhysicalKeyboardKey.keyL)) {
+      if (e is KeyDownEvent) _hostOnly();
+    } else if (k == LogicalKeyboardKey.arrowLeft) {
       _seek(_position - const Duration(seconds: 10));
     } else if (k == LogicalKeyboardKey.arrowRight) {
       _seek(_position + const Duration(seconds: 10));
@@ -364,13 +551,31 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
       video: _video,
       onKey: _key,
       onTap: () {
-        unawaited(player.playOrPause());
+        if (!_guest) unawaited(player.playOrPause());
         wake();
       },
       shown: show || _failed,
-      onJump: (by) => _seek(_position + Duration(seconds: by), quiet: true),
+      onJump: _guest ? null : (by) => _seek(_position + Duration(seconds: by), quiet: true),
       layers: [
-        if (app.prefs.on(Flag.skipButton) && panel == null && _nextIn == null)
+        if (_stopped) IgnorePointer(child: HallLights(who: _hall)),
+        if (_hearing) IgnorePointer(child: Center(child: _Said(Icons.meeting_room_rounded, '${_seats.isEmpty ? 'صديقك' : _seats.last.name} ديدخل، لحظة ونكمل'))),
+        if (_seats.isNotEmpty && !_stopped)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: IgnorePointer(
+              child: AnimatedSlide(
+                offset: Offset(0, _row && !show ? 0 : 1),
+                duration: const Duration(milliseconds: 420),
+                curve: Curves.easeOutCubic,
+                child: HallRow(who: _hall, height: Phone.of(context) ? 104 : 170),
+              ),
+            ),
+          ),
+        if (_row && _said.isNotEmpty && !_hearing)
+          Positioned(top: Phone.of(context) ? 62 : 96, left: 0, right: 0, child: IgnorePointer(child: Center(child: _Said(null, _said)))),
+        if (!_guest && app.prefs.on(Flag.skipButton) && panel == null && _nextIn == null)
           if (_intro case final i?)
             PositionedDirectional(
                 end: 32, bottom: _above(show), child: Btn('تخطي المقدمة', () => _seek(i.$2), icon: Icons.fast_forward_rounded)),
@@ -384,10 +589,12 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
                   under: e == null ? '' : 'الموسم ${e.season}، الحلقة ${e.number}${e.title.isEmpty ? '' : '  |  ${e.title}'}'),
               badge: badge,
               onBack: () => unawaited(Navigator.of(context).maybePop()),
-              corner: corner(),
-              centre: !_started || _failed ? const [] : _centre(),
+              corner: [if (_guest || _seats.isNotEmpty) ..._company(), ...corner()],
+              centre: !_started || _failed || _guest ? const [] : _centre(),
               tools: _tools(),
-              bar: SeekBar(position: _position, duration: _duration, onSeek: _seek),
+              bar: _guest
+                  ? SeekBar(position: _position, duration: _duration, onSeek: (_, {bool quiet = false}) => _hostOnly())
+                  : SeekBar(position: _position, duration: _duration, onSeek: _seek),
               tabs: _tabs(),
               panel: _panel(),
             ),
@@ -435,17 +642,35 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     ];
   }
 
+  /// Who else is in the hall.
+  List<Widget> _company() => [
+        Container(
+          height: 46,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(color: C.glass, borderRadius: BorderRadius.circular(23)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            for (final (i, v) in _hall.take(3).indexed) ...[if (i > 0) const SizedBox(width: 4), Avatar(v.avatar, size: 28)],
+            const SizedBox(width: 10),
+            Text(_guest ? 'سينما ${widget.visit!.host.name}' : '${_hall.length} بالصالة',
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+          ]),
+        ),
+        const SizedBox(width: 10),
+      ];
+
   List<Title> get _versions => _episode == null ? app.versions(_title) : const [];
 
   List<PlayerTab> _tabs() {
     PlayerTab tab(String label, String name) => PlayerTab(label, () => togglePanel(name), on: panel == name);
     return [
       tab('معلومات', 'info'),
+      if (!_guest) ...[
       if (widget.episodes.length > 1) tab('الحلقات', 'episodes'),
       if (_hasNext) PlayerTab('الحلقة التالية', () => _playAt(_index + 1), icon: Icons.skip_next_rounded),
       if (_people.isNotEmpty) tab('الممثلين', 'people'),
       if (_similar.isNotEmpty) tab('مشابه', 'similar'),
       if (_versions.length > 1) tab('النسخة', 'versions'),
+      ],
     ];
   }
 
@@ -479,6 +704,16 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
   List<Widget> _tools() {
     return [
       ...trackTools(alwaysSubtitles: true),
+      if (_guest)
+        menu<double>(
+            Icons.tune_rounded,
+            'ضبط الفرق وي ${widget.visit!.host.name}',
+            () => [
+                  for (final (v, t) in const [(2.0, 'قدّمه ثانيتين'), (.25, 'قدّمه ربع ثانية'), (-.25, 'رجّعه ربع ثانية'), (-2.0, 'رجّعه ثانيتين')])
+                    PopupMenuItem(value: v, child: Text(t)),
+                ],
+            (v) => widget.visit!.nudge(v))
+      else
       menu<double>(
           Icons.speed_rounded,
           'السرعة',
@@ -488,9 +723,26 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
                   CheckedPopupMenuItem(value: v, checked: v == _speed, child: Text('${v}x')),
               ], (v) {
         setState(() => _speed = v);
-        unawaited(player.setRate(v));
+        unawaited(player.setRate(v).then((_) => _hosting?.tell()));
       }),
       sizeTool(),
     ];
   }
+}
+
+/// A few words over the film.
+class _Said extends StatelessWidget {
+  const _Said(this.icon, this.text);
+  final IconData? icon;
+  final String text;
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.symmetric(horizontal: 24),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        decoration: BoxDecoration(color: const Color(0xE617171A), borderRadius: BorderRadius.circular(26)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (icon != null) ...[Icon(icon, size: 21), const SizedBox(width: 10)],
+          Flexible(child: Text(text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, height: 1.5))),
+        ]),
+      );
 }
