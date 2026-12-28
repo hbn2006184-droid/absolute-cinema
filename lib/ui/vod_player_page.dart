@@ -93,7 +93,6 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
       }),
       player.stream.duration.listen((d) {
         if (d > Duration.zero && mounted) setState(() => _duration = d);
-        if (d > Duration.zero) widget.curtain?.filmReady();
       }),
       player.stream.position.listen(_moved),
       player.stream.playing.listen(_redraw),
@@ -162,11 +161,15 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
       await preferLanguages(player, app.prefs);
       if (_closed || id != _openId) return;
       final waits = widget.curtain != null && !widget.curtain!.gone;
-      await player.open(Media('$url', start: at, httpHeaders: const {'User-Agent': XtreamClient.userAgent}), play: !waits);
+      // A film opened paused does not say when it is ready. So it starts without a sound, and stops at its first picture.
+      final loud = player.state.volume;
+      if (waits) await player.setVolume(0);
+      await player.open(Media('$url', start: at, httpHeaders: const {'User-Agent': XtreamClient.userAgent}));
       if (waits) {
         await widget.curtain!.whenGone;
         if (_closed || id != _openId) return;
         _movedAt = DateTime.now();
+        await player.setVolume(loud);
         await player.play();
       }
       if (_closed || id != _openId) return;
@@ -182,6 +185,10 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     // Zero is what a newly opened file reports before it plays.
     if (!mounted || p == Duration.zero || p == _position) return;
     if (!_started) unawaited(_findIntros());
+    if (widget.curtain case final c? when !c.gone && !_started) {
+      unawaited(player.pause());
+      c.filmReady();
+    }
     setState(() {
       _position = p;
       _started = true;
