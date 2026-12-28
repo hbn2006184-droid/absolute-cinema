@@ -316,7 +316,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
       // Soon again while nothing was found, then every few minutes.
       _alignAt = clock + 60;
       unawaited(v.align(_duration.inMilliseconds / 1000, here, ahead, _hearBetween)
-          .whenComplete(() => _alignAt = ServerClock.here() + (v.sure ? 240 : 12)));
+          .whenComplete(() => _alignAt = ServerClock.here() + (v.sure ? 240 : 5)));
     }
     final step =
         _follower.next(ours: here, target: target, playing: show.playing, base: show.about.rate / v.line.tempo, now: clock, ahead: ahead);

@@ -79,7 +79,7 @@ class Hosting {
       final got = await onAsked();
       if (got != null && !_over) await street.print(item, got.$1, await printText(got.$2.sound));
       // Asked again soon when there was too little to hear yet.
-      if (got == null) await Future<void>.delayed(const Duration(seconds: 4));
+      if (got == null) await Future<void>.delayed(const Duration(seconds: 2));
     } on AccountException {
       // The same.
     } finally {

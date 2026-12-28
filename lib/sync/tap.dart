@@ -18,6 +18,19 @@ class Tap {
   final String _heard;
   bool _closed = false;
 
+  /// Takes away what a player left behind when the app was closed in the middle of a film.
+  static Future<void> sweep(String folder) async {
+    try {
+      await for (final d in Directory(folder).list()) {
+        final name = d.uri.pathSegments.lastWhere((s) => s.isNotEmpty);
+        if (d is! Directory || !name.startsWith('tap') || name.startsWith('tap${pid}_')) continue;
+        if (DateTime.now().difference((await d.stat()).modified) > const Duration(minutes: 10)) await d.delete(recursive: true);
+      }
+    } on FileSystemException {
+      // Nothing there, or still in use.
+    }
+  }
+
   /// [folder] holds what is kept, and is emptied at the end.
   static Future<Tap?> open(Uri source, {required String agent, required String folder, int keep = 384 << 20}) async {
     final back = ReceivePort();

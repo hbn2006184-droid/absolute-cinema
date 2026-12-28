@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../core/theme.dart' show appVersion;
 import '../data/genres.dart';
@@ -21,6 +22,7 @@ import 'prefs.dart';
 import 'street.dart';
 import 'suggest.dart';
 import 'updates.dart';
+import '../sync/tap.dart';
 
 const allCategory = 'all', favoritesCategory = 'favorites', recentsCategory = 'recents';
 
@@ -197,6 +199,7 @@ class AppState extends ChangeNotifier {
     unawaited(bells.start());
     unawaited(matches.start());
     if (street.can) unawaited(street.look());
+    unawaited(getTemporaryDirectory().then((d) => Tap.sweep('${d.path}/absolute_cinema_tap')).catchError((_) {}));
     if (client == null) return;
     final at = store.fetchedAt(source);
     final stale = at == null || DateTime.now().difference(at) > Duration(hours: int.parse(prefs.get(Pick.refreshEvery)));

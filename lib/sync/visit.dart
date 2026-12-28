@@ -199,7 +199,7 @@ class Visit extends ChangeNotifier {
   }
 
   void _missed() {
-    if (over || moved || line.sure || ++_misses != 3) return;
+    if (over || moved || line.sure || ++_misses != 5) return;
     // Different languages, most likely.
     _word = 'ما كدرنا نقارن نسختك بنسخة ${host.name}. إذا أكو فرق، عدّله من زر الضبط';
     notifyListeners();
