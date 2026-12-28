@@ -14,6 +14,7 @@ import '../data/account_client.dart';
 import 'account.dart';
 import 'bells.dart';
 import 'letterboxd.dart';
+import 'matches.dart';
 import 'prefs.dart';
 import 'suggest.dart';
 import 'updates.dart';
@@ -58,6 +59,7 @@ class AppState extends ChangeNotifier {
   late final Letterboxd letterboxd = Letterboxd(this);
   late final Bells bells = Bells(this);
   late final Suggest suggest = Suggest(this);
+  late final Matches matches = Matches(this);
 
   /// For the parts of the state that live in their own classes.
   void changed() => notifyListeners();
@@ -177,6 +179,7 @@ class AppState extends ChangeNotifier {
     unawaited(cloud.start());
     updates.start();
     unawaited(bells.start());
+    unawaited(matches.start());
     if (client == null) return;
     final at = store.fetchedAt(source);
     final stale = at == null || DateTime.now().difference(at) > Duration(hours: int.parse(prefs.get(Pick.refreshEvery)));

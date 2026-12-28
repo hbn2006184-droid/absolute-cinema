@@ -13,7 +13,7 @@ enum Flag {
 
 /// Choices in the settings. The first is what each starts as.
 enum Pick {
-  startPage({'home': 'الرئيسية', 'movies': 'أفلام', 'series': 'مسلسلات', 'live': 'مباشر'}),
+  startPage({'home': 'الرئيسية', 'movies': 'أفلام', 'series': 'مسلسلات', 'live': 'مباشر', 'matches': 'المباريات'}),
   posterSize({'m': 'وسط', 's': 'صغير', 'l': 'كبير'}),
   liveStart({'last': 'آخر قسم', 'favorites': 'المفضلة', 'recents': 'شوهد مؤخراً', 'all': 'كل القنوات'}),
   audioLang({'': 'الأصلية', 'ar': 'العربية', 'en': 'الإنكليزية'}),

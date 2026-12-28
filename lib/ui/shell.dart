@@ -7,11 +7,14 @@ import 'package:flutter/services.dart';
 import '../core/theme.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
+import '../state/matches.dart';
 import '../state/prefs.dart';
 import 'browse_page.dart';
 import 'first_run.dart' show Avatar;
 import 'home_page.dart';
 import 'live_page.dart';
+import 'match_page.dart';
+import 'matches_page.dart';
 import 'logo.dart';
 import 'motion.dart';
 import 'notice.dart';
@@ -28,6 +31,7 @@ enum Section {
   movies('أفلام', Icons.movie_rounded),
   series('مسلسلات', Icons.video_library_rounded),
   live('مباشر', Icons.sensors_rounded),
+  matches('المباريات', Icons.sports_soccer_rounded),
   settings('الإعدادات', Icons.tune_rounded);
 
   const Section(this.label, this.icon);
@@ -69,6 +73,18 @@ class _ShellState extends State<Shell> {
     final key = _bells.opened.value;
     if (key == null || !mounted) return;
     _bells.opened.value = null;
+    if (key.startsWith('match:')) {
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      _go(Section.matches);
+      final m = AppScope.read(context).matches;
+      final id = key.substring(6);
+      unawaited(() async {
+        // Pressed from outside: the day may not be here yet.
+        if (m.find(id) == null) await m.load(Matches.now);
+        if (m.find(id) case final g? when mounted) openMatch(context, g);
+      }());
+      return;
+    }
     final t = AppScope.read(context).byKey(key);
     if (t == null) return;
     Navigator.of(context).popUntil((r) => r.isFirst);
@@ -131,6 +147,7 @@ class _ShellState extends State<Shell> {
                     Section.movies => const BrowsePage(kind: TitleKind.movie),
                     Section.series => const BrowsePage(kind: TitleKind.series),
                     Section.live => const LivePage(),
+                    Section.matches => const MatchesPage(),
                     Section.settings => SettingsPage(start: widget.settings, onBack: () => _go(Section.home)),
                   },
                 ),
@@ -148,6 +165,15 @@ class _ShellState extends State<Shell> {
               const UpdateNotice()
             else if (days != null && _at != Section.settings)
               Notice(expiryText(days), [TextButton(onPressed: s.hushExpiry, child: const Text('ذكرني باچر'))])
+            else if (s.matches.due case final g?)
+              Notice('${g.home.name} × ${g.away.name}: تبدأ المباراة بعد قليل', [
+                TextButton(onPressed: s.matches.hush, child: const Text('إغلاق')),
+                const SizedBox(width: 8),
+                Btn('افتح', () {
+                  s.matches.hush();
+                  openMatch(context, g);
+                }, height: 44),
+              ])
             else if (_at != Section.settings && s.bells.due)
               const BellNotice(),
           ])),
@@ -173,7 +199,7 @@ class _PhoneTop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final top = topOf(context) + 6, side = padOf(context);
-    final live = at == Section.live;
+    final live = at == Section.live || at == Section.matches;
     return SizedBox(
       height: top + 54,
       child: Stack(children: [
@@ -198,7 +224,7 @@ class _PhoneTop extends StatelessWidget {
           PositionedDirectional(
               top: top + 1,
               start: side,
-              child: Text(at.label, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w700))),
+              child: Text(at == Section.matches ? 'عروض الليلة' : at.label, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w700))),
         PositionedDirectional(
           top: top,
           end: side,

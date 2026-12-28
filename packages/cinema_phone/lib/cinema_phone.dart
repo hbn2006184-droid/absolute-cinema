@@ -32,6 +32,12 @@ abstract final class CinemaPhone {
       _ask<void>('notify', {'key': key, 'title': title, 'text': text});
   static Future<void> clear(String key) => _ask<void>('clear', key);
 
+  /// Notifications for later, shown by the phone with the app open or closed. One with the same key is replaced;
+  /// one whose time has passed is left out.
+  static Future<void> remind(List<({String key, String title, String text, DateTime at})> all) => _ask<void>('remind', [
+        for (final r in all) {'key': r.key, 'title': r.title, 'text': r.text, 'at': r.at.millisecondsSinceEpoch},
+      ]);
+
   /// Looks for new episodes a few times a day, open or closed.
   static Future<void> watch(bool on) => _ask<void>('watch', on);
 

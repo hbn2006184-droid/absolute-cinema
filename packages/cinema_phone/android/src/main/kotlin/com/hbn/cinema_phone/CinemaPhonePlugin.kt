@@ -67,6 +67,10 @@ class CinemaPhonePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCall
                 NotificationManagerCompat.from(context).cancel(call.arguments as String, News.ID)
                 result.success(null)
             }
+            "remind" -> {
+                Reminder.set(context, call.arguments as List<Map<String, Any>>)
+                result.success(null)
+            }
             "watch" -> {
                 EpisodeWorker.schedule(context, call.arguments as Boolean)
                 result.success(null)

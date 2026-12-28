@@ -13,6 +13,7 @@ import '../data/models.dart';
 import '../data/store.dart';
 import '../data/xtream_client.dart';
 import 'app_state.dart';
+import 'matches.dart';
 import 'prefs.dart';
 
 /// Tells the viewer about new episodes, outside the app too. Android only.
@@ -41,7 +42,7 @@ class Bells {
     _back ??= AppLifecycleListener(onResume: () => unawaited(refresh()));
     await _takeOpened();
     await refresh();
-    await CinemaPhone.watch(on);
+    await CinemaPhone.watch(on || app.matches.teams.isNotEmpty);
   }
 
   Future<void> _takeOpened() async {
@@ -69,7 +70,7 @@ class Bells {
 
   Future<void> turn(bool v) async {
     app.prefs.set(Flag.newEpisodes, v);
-    await CinemaPhone.watch(v);
+    await CinemaPhone.watch(v || app.matches.teams.isNotEmpty);
     if (v) await _permit();
   }
 
@@ -81,6 +82,13 @@ class Bells {
     app.store.setSetting('bell_asked', '1');
     app.changed();
     if (yes) await _permit();
+  }
+
+  /// Asks for notifications about the viewer's teams.
+  Future<void> forTeams() async {
+    if (!CinemaPhone.here) return;
+    await CinemaPhone.watch(true);
+    await _permit();
   }
 
   Future<void> _permit() async {
@@ -166,6 +174,7 @@ Future<void> lookForEpisodes() async {
       ok = await findNews(store, client, (t, text) => CinemaPhone.notify(key: t.key, title: t.name, text: text));
       client.close();
     }
+    await remindFrom(store);
   } catch (_) {
     ok = false;
   } finally {

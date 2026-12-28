@@ -9,6 +9,7 @@
             android:screenOrientation="portrait"
             android:theme="@style/zxing_CaptureTheme"
             tools:ignore="LockedOrientationActivity"/>
+        <receiver android:name=".Reminder" android:exported="false"/>
         <provider
             android:name=".UpdateFiles"
             android:authorities="${applicationId}.updates"

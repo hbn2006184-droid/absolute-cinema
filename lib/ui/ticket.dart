@@ -58,21 +58,7 @@ Future<void> playWithTicket(BuildContext context, Title t, {int minutes = 0}) as
   if (v == null || !context.mounted) return;
 
   final curtain = Curtain();
-  late final OverlayEntry entry;
-  entry = OverlayEntry(
-      builder: (_) => AppScope(
-          state: s,
-          child: TicketShow(
-            curtain: curtain,
-            onDone: () {
-              curtain.lift();
-              entry.remove();
-              entry.dispose();
-            },
-            ticket: (torn) => FilmTicket(title: t, minutes: minutes, torn: torn),
-            picture: Art(t.poster, label: t.name, cacheWidth: 800),
-          )));
-  navigator.overlay!.insert(entry);
+  showTicket(context, curtain, (torn) => FilmTicket(title: t, minutes: minutes, torn: torn), Art(t.poster, label: t.name, cacheWidth: 800));
 
   // The page under the ticket opens once the ticket hides the way.
   await Future<void>.delayed(const Duration(milliseconds: 350));
@@ -252,14 +238,49 @@ class FilmTicket extends StatelessWidget {
   final Title title;
   final int minutes;
   final double torn;
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    return TornTicket(
+      torn: torn,
+      line: 'دخول واحد',
+      foot: '${now.day}/${now.month}/${now.year}',
+      top: (u) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Expanded(
+            child: ClipRRect(
+                borderRadius: BorderRadius.circular(6 * u),
+                child: Art(title.poster, label: title.name, cacheWidth: 800))),
+        SizedBox(height: 10 * u),
+        Row(children: [
+          Expanded(
+              child: Text(title.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: C.bg, fontSize: 24 * u, fontWeight: FontWeight.w700, height: 1.4))),
+          if (minutes > 0) ...[
+            SizedBox(width: 12 * u),
+            Text(lengthInWords(minutes), style: TextStyle(color: const Color(0xFF55524E), fontSize: 14 * u, height: 1.4)),
+          ],
+        ]),
+      ]),
+    );
+  }
+}
+
+/// The paper itself: a picture above the fold, and the stub with its barcode under it.
+class TornTicket extends StatelessWidget {
+  const TornTicket({super.key, required this.torn, required this.top, required this.line, this.head, this.foot});
+  final double torn;
+
+  /// Drawn at the given scale.
+  final Widget Function(double u) top;
+  final String line;
+  final String? head, foot;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
         final u = box.maxWidth / 380;
-        TextStyle ink(double size, [FontWeight w = FontWeight.w700]) =>
-            TextStyle(color: C.bg, fontSize: size * u, fontWeight: w, height: 1.4);
-        final faint = ink(14, FontWeight.w500).copyWith(color: const Color(0xFF55524E));
-        final now = DateTime.now();
+        final faint = TextStyle(color: const Color(0xFF55524E), fontSize: 14 * u, fontWeight: FontWeight.w500, height: 1.4);
         final jump = sin((torn * 3).clamp(0, 1) * pi) * -9 * u;
         return Column(children: [
           Expanded(
@@ -270,21 +291,7 @@ class FilmTicket extends StatelessWidget {
                 clipper: TicketEdge(notch: 11 * u, torn: torn > 0),
                 child: ColoredBox(
                   color: paper,
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(19 * u, 19 * u, 19 * u, 12 * u),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      Expanded(
-                          child: ClipRRect(
-                              borderRadius: BorderRadius.circular(6 * u),
-                              child: Art(title.poster, label: title.name, cacheWidth: 800))),
-                      SizedBox(height: 10 * u),
-                      Row(children: [
-                        Expanded(
-                            child: Text(title.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: ink(24))),
-                        if (minutes > 0) ...[SizedBox(width: 12 * u), Text(lengthInWords(minutes), style: faint)],
-                      ]),
-                    ]),
-                  ),
+                  child: Padding(padding: EdgeInsets.fromLTRB(19 * u, 19 * u, 19 * u, 12 * u), child: top(u)),
                 ),
               ),
             ),
@@ -309,8 +316,11 @@ class FilmTicket extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Text('دخول واحد', style: ink(20)),
-                                Text('${now.day}/${now.month}/${now.year}', style: faint),
+                                if (head case final t?) Text(t, style: faint),
+                                Text(line,
+                                    style: TextStyle(
+                                        color: C.bg, fontSize: (head == null ? 20 : 25) * u, fontWeight: FontWeight.w700, height: 1.4)),
+                                if (foot case final t?) Text(t, style: faint),
                               ]),
                           const Spacer(),
                           CustomPaint(size: Size(150 * u, 58 * u), painter: const Bars(C.bg)),
@@ -325,6 +335,29 @@ class FilmTicket extends StatelessWidget {
         ]);
       });
 }
+
+/// Shows [ticket] over everything and opens [page] behind it. The page gets the curtain to wait for.
+OverlayEntry showTicket(BuildContext context, Curtain curtain, Widget Function(double torn) ticket, Widget picture) {
+  final s = AppScope.read(context);
+  late final OverlayEntry entry;
+  entry = OverlayEntry(
+      builder: (_) => AppScope(
+          state: s,
+          child: TicketShow(
+              curtain: curtain,
+              onDone: () {
+                curtain.lift();
+                entry.remove();
+                entry.dispose();
+              },
+              ticket: ticket,
+              picture: picture)));
+  Navigator.of(context).overlay!.insert(entry);
+  return entry;
+}
+
+/// Opens at once, since the ticket hides the change.
+PageRoute<void> stillRoute(Widget page) => _still(page);
 
 String lengthInWords(int m) => m <= 0
     ? ''

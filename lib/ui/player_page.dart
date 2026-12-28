@@ -11,12 +11,16 @@ import 'logo.dart';
 import 'phone.dart';
 import 'player_host.dart';
 import 'player_panels.dart';
+import 'ticket.dart' show Curtain;
 import 'vod_chrome.dart';
 import 'widgets.dart' show ChannelLogo;
 
 /// Live channels.
 class PlayerPage extends StatefulWidget {
-  const PlayerPage({super.key, required this.state, required this.groups, required this.index, this.playing});
+  const PlayerPage({super.key, required this.state, required this.groups, required this.index, this.playing, this.curtain});
+
+  /// Something in front of the page: the channel gets ready behind it, without a sound.
+  final Curtain? curtain;
 
   /// A channel that is already on screen elsewhere; it is not opened again, nor closed with this page.
   final Playback? playing;
@@ -45,6 +49,13 @@ class _PlayerPageState extends State<PlayerPage> with PlayerHost<PlayerPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && widget.playing == null) unawaited(_play.openGroup(widget.groups[_index]));
     });
+    if (widget.curtain case final c? when !c.gone) {
+      final loud = player.state.volume;
+      unawaited(player.setVolume(0));
+      unawaited(c.whenGone.then((_) {
+        if (mounted) unawaited(player.setVolume(loud));
+      }));
+    }
     _play.addListener(_watch);
     _minute = Timer.periodic(const Duration(minutes: 1), (_) => unawaited(_askGuide()));
     unawaited(_askGuide());
@@ -54,6 +65,7 @@ class _PlayerPageState extends State<PlayerPage> with PlayerHost<PlayerPage> {
 
   @override
   void dispose() {
+    widget.curtain?.filmReady();
     _play.removeListener(_watch);
     _minute.cancel();
     disposeHost();
@@ -75,6 +87,7 @@ class _PlayerPageState extends State<PlayerPage> with PlayerHost<PlayerPage> {
   void _watch() {
     if (_play.status != _was) {
       _was = _play.status;
+      if (const {PlaybackStatus.playing, PlaybackStatus.failed}.contains(_was)) widget.curtain?.filmReady();
       if (_was == PlaybackStatus.playing) unawaited(measure());
     }
     if (_play.status != PlaybackStatus.failed) {

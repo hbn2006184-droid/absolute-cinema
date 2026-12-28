@@ -64,10 +64,10 @@ class Device {
 
 /// Talks to the account server. Holds no pass itself.
 class AccountClient {
-  AccountClient({http.Client? client, this.base = _server}) : _http = client ?? http.Client();
+  AccountClient({http.Client? client, this.base = server}) : _http = client ?? http.Client();
   final http.Client _http;
   final String base;
-  static const _server = 'https://xieiyjhwaojchxbamhgd.supabase.co';
+  static const server = 'https://xieiyjhwaojchxbamhgd.supabase.co';
 
   /// Made to be public: it only says which project is asked. What a viewer may read is decided on the server.
   static const _key = 'sb_publishable_XHjnecjm0lb7IYofs_CSog_Lip01lAU';

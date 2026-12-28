@@ -14,7 +14,12 @@ import 'package:absolute_cinema/ui/account_page.dart';
 import 'package:absolute_cinema/ui/first_run.dart';
 import 'package:absolute_cinema/ui/live_page.dart';
 import 'package:absolute_cinema/ui/phone.dart';
+import 'package:absolute_cinema/data/matches_client.dart';
+import 'package:absolute_cinema/state/matches.dart';
 import 'package:absolute_cinema/state/suggest.dart';
+import 'package:absolute_cinema/ui/league_page.dart';
+import 'package:absolute_cinema/ui/match_bits.dart';
+import 'package:absolute_cinema/ui/match_page.dart';
 import 'package:absolute_cinema/ui/pick_page.dart';
 import 'package:absolute_cinema/ui/ticket.dart';
 import 'package:absolute_cinema/ui/player_host.dart';
@@ -300,6 +305,44 @@ void main() {
     testWidgets('ticket, $name', (t) => shoot(t, 'ticket_$name', show()));
     testWidgets('phone, ticket, $name', (t) => phone(t, 'ticket_$name', show()));
   }
+  final night = DateTime(2026, 12, 30, 23, 3);
+  void stadium(AppState s) {
+    Matches.clock = () => night;
+    addTearDown(() => Matches.clock = DateTime.now);
+    s.matches
+      ..pose(night, _night(night))
+      ..poseTable('s24', _table())
+      ..poseTable('bnba', _table());
+    s.apply(groupChannels([
+      for (final n in ['1', '2', '3', '4', '5', '6', 'EN 1'])
+        for (final q in ['4K', 'FHD', 'HD']) Channel(id: '$n$q', name: 'AR: beIN SPORTS $n $q', categoryId: 'b'),
+      for (final q in ['FHD', 'HD']) Channel(id: 't$q', name: 'Thmanyah 1 $q', categoryId: 'b'),
+    ], const [Category('b', 'AR | BEIN SPORTS')]), const {}, const {});
+    s.categories = const [Category('b', 'AR | BEIN SPORTS')];
+    s.matches.toggle(_club('أرسنال', 'DB0007'));
+    s.matches.answered();
+  }
+  Game game(int i) => _night(night).games[i];
+  const story = [
+    GameEvent(Happening.goal, minute: '7', home: false, player: 'لاعب أول'), GameEvent(Happening.yellow, minute: '19', home: true, player: 'لاعب ثانٍ'),
+    GameEvent(Happening.pen, minute: '24', home: true, player: 'لاعب ثالث'), GameEvent(Happening.goal, minute: '31', home: false, player: 'لاعب رابع'),
+  ];
+  testWidgets('matches', (t) => shoot(t, 'matches', const Shell(start: Section.matches), height: 1250, before: stadium));
+  testWidgets('matches, narrow', (t) => shoot(t, 'matches_narrow', const Shell(start: Section.matches), width: 900, height: 1250, before: stadium));
+  testWidgets('match', (t) => shoot(t, 'match', MatchPage(game: game(0), events: story), height: 1150, before: stadium));
+  testWidgets('match, a goal', (t) => shoot(t, 'match_goal', MatchPage(game: game(0), events: story, flash: .1), height: 900, before: stadium));
+  testWidgets('match, basketball', (t) => shoot(t, 'match_nba', MatchPage(game: game(9), events: const []), before: stadium));
+  testWidgets('match, tennis', (t) => shoot(t, 'match_tennis', MatchPage(game: game(8), events: const []), before: stadium));
+  testWidgets('league', (t) => shoot(t, 'league', const LeaguePage(id: 's24'), before: stadium));
+  testWidgets('teams', (t) => shoot(t, 'teams', const TeamsPage(), before: stadium));
+  testWidgets('phone, matches', (t) => phone(t, 'matches', const Shell(start: Section.matches), height: 1500, before: stadium));
+  testWidgets('phone, matches, first time', (t) => phone(t, 'matches_first', const Shell(start: Section.matches), before: (s) => s.matches.pose(DateTime.now(), const GameDay())));
+  testWidgets('phone, match', (t) => phone(t, 'match', MatchPage(game: game(0), events: story), height: 1200, before: stadium));
+  testWidgets('phone, match to come', (t) => phone(t, 'match_soon', MatchPage(game: game(5), events: const []), before: stadium));
+  testWidgets('phone, league', (t) => phone(t, 'league', const LeaguePage(id: 's24'), before: stadium));
+  testWidgets('phone, teams', (t) => phone(t, 'teams', const TeamsPage(), before: stadium));
+  testWidgets('phone, match ticket', (t) => phone(t, 'match_ticket', TicketShow(at: 1.4, curtain: Curtain(), onDone: () {}, picture: const SizedBox(), ticket: (x) => MatchTicket(game(0), 'beIN 1', torn: x, now: night))));
+
   testWidgets('player', (t) => shoot(t, 'player', _film()));
   for (final p in ['info', 'people', 'similar']) {
     testWidgets('player, $p', (t) => shoot(t, 'player_$p', _film(p)));
@@ -457,3 +500,34 @@ Widget _over({required Widget name, required Widget bar, required Map<String, St
         ),
       ]));
     });
+
+Team _club(String n, String color) => Team(id: 's$n', name: n, color: int.parse('FF$color', radix: 16));
+
+/// An evening with something of everything. The scores are invented.
+GameDay _night(DateTime now) {
+  var i = 0;
+  Game g(String h, String hc, String a, String ac, {Sport sport = Sport.football, String league = 's24', int from = -33, Stage stage = Stage.live, String? minute, int? x, int? y, List<String> on = const [], int? period, String cup = ''}) =>
+      Game(id: 's${i++}', sport: sport, league: league, cup: cup, start: now.add(Duration(minutes: from)), end: sport == Sport.tennis ? now.add(const Duration(hours: 2)) : null, stage: stage, minute: minute, home: _club(h, hc), away: _club(a, ac), hs: x, as: y, channels: on, period: period);
+  return GameDay(checked: now, leagues: const {
+    's24': League('s24', 'الدوري الإنجليزي الممتاز', order: 2, table: true), 's87': League('s87', 'دوري روشن السعودي', order: 4, table: true),
+    'bnba': League('bnba', 'NBA', order: 20, table: true), 'tennis': League('tennis', 'التنس', order: 21),
+  }, games: [
+    g('فولهام', 'E9E5DF', 'أرسنال', 'DB0007', minute: '33', x: 1, y: 2, on: ['bein:1', 'bein:en1']),
+    g('مانشستر يونايتد', 'DA291C', 'سندرلاند', 'EB172B', minute: '33', x: 2, y: 0, on: ['bein:4']),
+    g('نيوكاسل', '241F20', 'نوتنغهام فورست', 'DD0000', minute: '32', x: 1, y: 1, on: ['bein:5']),
+    g('كريستال بالاس', '1B458F', 'بورنموث', 'DA291C', minute: '33', x: 0, y: 0, on: ['bein:6']),
+    g('أستون فيلا', '670E36', 'ليفربول', 'C8102E', from: 12, stage: Stage.soon, on: ['bein:2', 'bein:4k']),
+    g('الاتحاد', 'F5D100', 'التعاون', 'F5B800', from: 40, stage: Stage.soon, league: 's87', on: ['thmanyah:any']),
+    g('أتلانتا هوكس', 'E03A3E', 'شيكاغو بولز', 'CE1141', sport: Sport.basketball, league: 'bnba', from: -1100, stage: Stage.done, x: 112, y: 104),
+    g('ساكرامنتو كينغز', '5A2D81', 'فيلادلفيا سفنتي سيكسرز', '006BB6', sport: Sport.basketball, league: 'bnba', from: -900, stage: Stage.done, x: 98, y: 109),
+    g('اللاعب الأول', '2B62A6', 'اللاعب الثاني', 'E9E5DF', sport: Sport.tennis, league: 'tennis', cup: 'أستراليا المفتوحة', from: -50, on: ['bein:3']),
+    g('دالاس مافريكس', '00538C', 'ميامي هيت', '98002E', sport: Sport.basketball, league: 'bnba', from: -70, minute: '05:21', period: 3, x: 78, y: 81, on: ['bein:1']),
+  ]);
+}
+
+LeagueTable _table() => LeagueTable('الدوري الإنجليزي الممتاز', [
+      ('', [
+        for (final (i, (n, c)) in const [('أرسنال', 'DB0007'), ('مانشستر سيتي', '6CABDD'), ('برايتون', '0057B8'), ('ليفربول', 'C8102E'), ('أستون فيلا', '670E36'), ('ليدز يونايتد', 'FFCD00'), ('تشيلسي', '034694'), ('فولهام', 'E9E5DF'), ('توتنهام', '132257'), ('نيوكاسل', '241F20')].indexed)
+          Placing(i + 1, _club(n, c), played: 17, won: 11 - i, draw: 5, lost: 1 + i, diff: 14 - i * 3, points: 38 - i * 3),
+      ]),
+    ]);
