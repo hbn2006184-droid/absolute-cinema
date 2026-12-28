@@ -9,7 +9,12 @@ import 'package:absolute_cinema/data/xtream_client.dart';
 import 'package:absolute_cinema/main.dart' as app;
 import 'package:absolute_cinema/state/account.dart';
 import 'package:absolute_cinema/state/app_state.dart';
+import 'package:absolute_cinema/state/matches.dart';
 import 'package:absolute_cinema/ui/link_page.dart';
+import 'package:absolute_cinema/ui/match_page.dart';
+import 'package:absolute_cinema/ui/pick_page.dart';
+import 'package:absolute_cinema/ui/player_page.dart';
+import 'package:absolute_cinema/ui/ticket.dart';
 import 'package:absolute_cinema/ui/open.dart';
 import 'package:absolute_cinema/ui/shell.dart';
 import 'package:absolute_cinema/ui/title_page.dart';
@@ -131,6 +136,9 @@ Future<void> _firstRound() async {
   await _tell('/shell', {'c': 'input keyevent 4'});
   await _wait(2);
 
+  await _tonight(shell, s);
+  if (!shell.mounted) return;
+
   Shell.now.value = Section.settings;
   await _wait(2);
   await _shot('11-settings');
@@ -161,6 +169,64 @@ Future<void> _firstRound() async {
   await _expect(await _lookNow(s, series), 'The background search ran');
   await CinemaPhone.watchNow(after: 25);
   await _tell('/go', {'to': 'closed'});
+}
+
+/// Matches from the real server, a film behind its ticket, and a reminder kept by the phone.
+Future<void> _tonight(Element shell, AppState s) async {
+  Shell.now.value = Section.matches;
+  await _wait(9);
+  await _shot('30-matches');
+  await _expect(s.matches.on(DateTime.now()) != null, 'The server sent the matches of today');
+  var found = false;
+  for (var i = 0; i < 7 && !found; i++) {
+    final day = DateTime.now().add(Duration(days: i));
+    await s.matches.load(day);
+    final g = (s.matches.on(day)?.games ?? const []).where((g) => s.matches.hallsOf(g).isNotEmpty && g.home.crest).firstOrNull;
+    if (g == null || !shell.mounted) continue;
+    found = true;
+    openMatch(shell, g);
+    await _wait(6);
+    await _shot('31-match');
+    if (!shell.mounted) return;
+    unawaited(enterMatch(shell, g, s.matches.hallsOf(g), 0));
+    await _wait(1.6);
+    await _shot('32-match-ticket');
+    await _wait(9);
+    await _shot('33-match-channel');
+    await _expect(_find((w) => w is PlayerPage) != null && _find((w) => w is TicketShow) == null, 'The ticket was torn and the channel is open');
+    await _tell('/shell', {'c': 'input keyevent 4'});
+    await _wait(3);
+    await _expect(_find((w) => w is MatchPage) != null, 'Back returns to the match');
+    await _tell('/shell', {'c': 'input keyevent 4'});
+    await _wait(2);
+  }
+  await _expect(found, 'A match of this week is on a channel of the subscription');
+  if (!shell.mounted) return;
+  openPick(shell);
+  await _wait(4);
+  await _shot('34-pick');
+  await _tell('/shell', {'c': 'input keyevent 4'});
+  await _wait(2);
+  if (!shell.mounted) return;
+  unawaited(playWithTicket(shell, s.movies.titles.first, minutes: 112));
+  await _wait(1.6);
+  await _shot('35-film-ticket');
+  await _wait(9);
+  await _shot('36-film');
+  await _expect(_find((w) => w is VodPlayerPage) != null && _find((w) => w is TicketShow) == null, 'The film started behind its ticket');
+  await _tell('/shell', {'c': 'input keyevent 4'});
+  await _wait(3);
+
+  await CinemaPhone.remind([(key: 'match:test', title: 'مباراة للفحص', text: 'تبدأ المباراة بعد 10 دقائق', at: DateTime.now().add(const Duration(seconds: 20)))]);
+  var rang = false;
+  for (var i = 0; i < 28 && !rang; i++) {
+    await _wait(5);
+    rang = (await _tell('/shell', {'c': 'dumpsys notification --noredact | grep match:test | head -1'})).contains('match:test');
+  }
+  await _expect(rang, 'The phone showed the reminder');
+  await CinemaPhone.clear('match:test');
+  Shell.now.value = Section.home;
+  await _wait(1);
 }
 
 /// Runs the background search now, and waits for the mark it leaves.

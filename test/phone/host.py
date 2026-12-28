@@ -29,7 +29,9 @@ def expect(ok, what):
 
 rows = {
     'get_live_categories': [{'category_id': '1', 'category_name': 'عامة'}],
-    'get_live_streams': [{'stream_id': i, 'name': f'قناة {i} HD', 'category_id': '1', 'added': '1700000000'} for i in range(1, 9)],
+    'get_live_streams': [{'stream_id': i, 'name': f'قناة {i} HD', 'category_id': '1', 'added': '1700000000'} for i in range(1, 9)]
+        + [{'stream_id': 20 + i, 'name': f'AR: beIN SPORTS {i} FHD', 'category_id': '1', 'added': '1700000000'} for i in range(1, 10)]
+        + [{'stream_id': 40 + i, 'name': f'Thmanyah {i} HD', 'category_id': '1', 'added': '1700000000'} for i in range(1, 4)],
     'get_vod_categories': [{'category_id': '2', 'category_name': 'أفلام تجريبية'}],
     'get_vod_streams': [{'stream_id': 100 + i, 'name': f'فلم تجريبي {i} (2025)', 'category_id': '2', 'added': '1700000000', 'container_extension': 'mp4', 'rating': '7'} for i in range(1, 9)],
     'get_series_categories': [{'category_id': '3', 'category_name': 'مسلسلات تجريبية'}],
@@ -95,7 +97,7 @@ try:
         if state['came']: break
         shot(f'00-slow-{turn}')
     expect(state['came'], 'The app opened')
-    first = until('closed', 420) if state['came'] else False
+    first = until("closed", 660) if state['came'] else False
     expect(first, 'The first round finished')
     if not first: shot('stuck')
     # Leave the app, let Android end it, and add an episode while it is closed.

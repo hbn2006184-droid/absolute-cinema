@@ -2,7 +2,7 @@
 name: Android
 on:
   push:
-    branches: [main, android]
+    branches: [main, android, matches]
     paths: ['lib/**', 'assets/**', 'android/**', 'packages/**', 'test/phone/**', 'pubspec.yaml', '.github/workflows/android.yml']
 concurrency: { group: 'android-${{ github.ref }}', cancel-in-progress: true }
 permissions:
