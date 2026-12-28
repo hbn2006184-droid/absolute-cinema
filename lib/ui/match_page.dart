@@ -247,7 +247,7 @@ class _MatchPageState extends State<MatchPage> with SingleTickerProviderStateMix
     final league = _g.cup.isNotEmpty ? _g.cup : day?.leagues[_g.league]?.name ?? '';
     final size = MediaQuery.sizeOf(context);
     final top = topOf(context);
-    final high = phone ? 500.0 + top : (size.height * .8).clamp(560.0, 760.0);
+    final high = phone ? 520.0 + top : (size.height * .8).clamp(560.0, 760.0);
     final ringing = _m.teams.contains(_g.home) && _m.teams.contains(_g.away);
     final live = _g.isLive(now);
     final over = _g.at(now) == Stage.done || _g.at(now) == Stage.off;
@@ -287,12 +287,12 @@ class _MatchPageState extends State<MatchPage> with SingleTickerProviderStateMix
               final t = _flash.value;
               // Three beats, each weaker than the last.
               final f = t >= 1 ? 0.0 : (1 - t) * (.5 + .5 * (1 - ((t * 3) % 1)));
-              return Arena(_g, flash: f > 0 ? (_scorer, f) : null);
+              return Arena(_g, sky: top, flash: f > 0 ? (_scorer, f) : null);
             },
           ),
         ),
         Padding(
-          padding: EdgeInsets.fromLTRB(phone ? 16 : 48, top + (phone ? 10 : 44), phone ? 16 : 48, 0),
+          padding: EdgeInsets.fromLTRB(phone ? 16 : 48, top + (phone ? 30 : 44), phone ? 16 : 48, 0),
           child: Column(children: [
             Row(children: [
               RoundButton(Icons.arrow_back_rounded, 'رجوع', () => unawaited(Navigator.of(context).maybePop()), color: C.bg),

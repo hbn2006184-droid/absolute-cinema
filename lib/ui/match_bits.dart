@@ -205,18 +205,22 @@ class _Dashes extends CustomPainter {
 
 /// The place where it is played: a crowd and lights in the colours of both teams.
 class Arena extends StatelessWidget {
-  const Arena(this.game, {super.key, this.flash});
+  const Arena(this.game, {super.key, this.flash, this.sky = 0});
+
+  /// Room the phone keeps for its clock, above the lights.
+  final double sky;
   final Game game;
 
   /// The colour that takes over the lights when a team scores, and how strongly.
   final (Color, double)? flash;
   @override
   Widget build(BuildContext context) => RepaintBoundary(
-      child: CustomPaint(size: Size.infinite, painter: _Arena(colorOf(game.home), colorOf(game.away), game.sport, flash)));
+      child: CustomPaint(size: Size.infinite, painter: _Arena(colorOf(game.home), colorOf(game.away), game.sport, flash, sky)));
 }
 
 class _Arena extends CustomPainter {
-  const _Arena(this.home, this.away, this.sport, this.flash);
+  const _Arena(this.home, this.away, this.sport, this.flash, this.sky);
+  final double sky;
   final Color home, away;
   final Sport sport;
   final (Color, double)? flash;
@@ -282,12 +286,12 @@ class _Arena extends CustomPainter {
       final p = Path();
       if (left) {
         p
-          ..moveTo(w * .038, 24)
+          ..moveTo(w * .038, sky + 24)
           ..lineTo(w * .55, h)
           ..lineTo(-w * .16, h);
       } else {
         p
-          ..moveTo(w * .962, 24)
+          ..moveTo(w * .962, sky + 24)
           ..lineTo(w * 1.16, h)
           ..lineTo(w * .45, h);
       }
@@ -309,7 +313,7 @@ class _Arena extends CustomPainter {
     beam(false, b);
     final lamp = max(18.0, w * .046);
     for (final x in [lamp * .3, w - lamp * 1.3]) {
-      c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x, 12, lamp, lamp / 2), const Radius.circular(4)), Paint()..color = Colors.white);
+      c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x, sky + 12, lamp, lamp / 2), const Radius.circular(4)), Paint()..color = Colors.white);
     }
     final foot = Rect.fromLTRB(0, h * .7, w, h + 1);
     c.drawRect(foot, Paint()..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [C.clear, C.bg]).createShader(foot));
