@@ -19,7 +19,7 @@ jobs:
           if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress | Out-Null }
           New-Item -ItemType Directory -Force film | Out-Null
           python test/together/tune.py film/tune.wav
-          ffmpeg -v error -f lavfi -i testsrc=s=1280x720:r=24 -i film/tune.wav -t 300 -c:v libx264 -preset ultrafast -g 48 -pix_fmt yuv420p -c:a ac3 film/host.mkv
+          ffmpeg -v error -f lavfi -i testsrc=s=1280x720:r=24 -i film/tune.wav -t 600 -c:v libx264 -preset ultrafast -g 48 -pix_fmt yuv420p -c:a ac3 film/host.mkv
           ffmpeg -v error -f lavfi -i color=c=gray:s=1280x720:r=25:d=25 -f lavfi -i sine=440:r=16000:d=25 -i film/host.mkv -filter_complex "[2:v]setpts=PTS*24/25,fps=25[v];[2:a]aresample=16000,asetrate=16000*25/24,aresample=16000,volume=0.4[a];[0:v][1:a][v][a]concat=n=2:v=1:a=1[ov][oa]" -map "[ov]" -map "[oa]" -c:v libx264 -preset ultrafast -g 50 -pix_fmt yuv420p -c:a aac -b:a 64k film/guest.mkv
           Get-ChildItem film | ForEach-Object { "$($_.Name) $($_.Length)" }
       - name: Build
@@ -41,8 +41,9 @@ jobs:
           Start-Sleep 14; Shot 'host-alone'
           $two = Start-Process $exe '--guest' -PassThru; Start-Sleep 4; Shot 'door'
           foreach ($i in 1..60) { Start-Sleep -Milliseconds 1000; if ($i % 2 -eq 0 -or $i -lt 24) { Shot ('guest-{0:000}' -f [int]$clock.Elapsed.TotalSeconds) } }
-          Start-Sleep 55
+          Start-Sleep 85
           $one, $two | Stop-Process -ErrorAction SilentlyContinue
+          (Invoke-RestMethod http://127.0.0.1:8097/most) | ConvertTo-Json -Compress | Out-File most.txt -Encoding ascii
           Write-Host "::notice::Most connections at once: $(((Invoke-RestMethod http://127.0.0.1:8097/most) | ConvertTo-Json -Compress))"
       - name: Measure
         shell: bash

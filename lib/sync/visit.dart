@@ -1,5 +1,6 @@
 import 'dart:async';
-import 'dart:math' show max;
+import 'dart:math' show max, min;
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' hide Category;
 
@@ -10,6 +11,7 @@ import '../state/app_state.dart';
 import '../state/street.dart';
 import 'hear.dart';
 import 'lineup.dart';
+import 'soundprint.dart';
 
 /// The way into a friend's hall, step by step.
 enum VisitStep {
@@ -41,7 +43,8 @@ class Visit extends ChangeNotifier {
   String? _print, _item;
   double _printStart = 0;
   Timer? _timer;
-  bool _busy = false, _wants = false, _settled = false;
+  bool _busy = false, _wants = false, _aligning = false;
+  int _misses = 0;
 
   /// The host moved on to another film, episode or copy.
   bool moved = false;
@@ -139,44 +142,70 @@ class Visit extends ChangeNotifier {
     return true;
   }
 
-  /// Once the film is open and says how long it is: copies of one length start together, and nothing more is needed.
-  /// Otherwise their sounds are compared beside the film, when both subscriptions have room, and the film is moved into place.
-  Future<void> settle(double seconds, Future<bool> Function() spare) async {
-    final f = found, about = show?.about;
-    if (_settled || f == null || about == null || seconds <= 0) return;
-    _settled = true;
-    if (about.seconds <= 0 || (about.seconds - seconds).abs() < 1.2) return;
-    final speed = tempoOf(about.seconds, seconds);
-    // The same film at another speed: its beginning is the best guess until the sound says more.
-    if (speed != null && speed != 1) line = Lineup(tempo: speed);
-    if (await spare() && !over) {
+  /// Lines the two copies up by their sound, from what both players have loaded anyway. Done once the film runs, again after the
+  /// host has moved it far, and now and then, since a copy can miss a scene. [mine] listens to this copy between two moments.
+  Future<void> align(double seconds, double ours, double ahead, Future<(double, Heard)?> Function(double from, double to) mine) async {
+    if (_aligning || over || moved || show == null) return;
+    _aligning = true;
+    try {
+      final speed = tempoOf(show!.about.seconds, seconds);
+      // The same film at another speed: its beginning is the best guess until the sound says more.
+      if (!line.sure && speed != null && speed != 1 && line.tempo == 1) line = Lineup(tempo: speed);
+      _print = null;
       _wants = true;
-      final heard = await _until(() => _print != null, const Duration(seconds: 45));
+      final came = await _until(() => _print != null, const Duration(seconds: 40));
       _wants = false;
-      if (heard && await _compare(f, speed) || over) return;
+      if (!came || over || moved) return _missed();
+      final got = await mine(max(0, ours - 30), ours + min(ahead - 2, 60));
+      if (got == null || over || moved) return _missed();
+      final (from, heard) = got;
+      const rate = Soundprint.rate, piece = 25 * rate;
+      final all = heard.sound, places = <int>[];
+      // From the middle outwards, so that a difference to either side is found.
+      final middle = max(0, min(all.length - piece, ((ours - from) * rate).round()));
+      for (final by in const [0, 25, -25, 50, -50]) {
+        final at = middle + by * rate;
+        if (at >= 0 && at + piece <= all.length) places.add(at);
+      }
+      if (places.isEmpty) places.add(0);
+      for (final at in places) {
+        final l = await lineUp(Int16List.sublistView(all, at, min(all.length, at + piece)), from + at / rate, _print!, _printStart, hint: speed);
+        if (over || moved) return;
+        if (l == null) continue;
+        final off = l.his(ours) - line.his(ours);
+        _misses = 0;
+        // A hundredth here or there is not worth a jump.
+        if (!line.sure || off.abs() > .06 || l.tempo != line.tempo) line = l;
+        notifyListeners();
+        return;
+      }
+      _guess(show!.about.seconds, seconds, speed ?? 1);
+      _missed();
+    } finally {
+      _aligning = false;
     }
-    _word = 'نسختك تختلف شوية عن نسخة ${host.name}. إذا أكو فرق، عدّله من زر الضبط';
-    if (!over) notifyListeners();
   }
 
-  Future<bool> _compare(({Title title, List<Episode> episodes, int index}) f, double? speed) async {
-    final uri = f.episodes.isEmpty ? app.client!.movieUrl(f.title) : app.client!.episodeUrl(f.episodes[f.index]);
-    // The print is a minute long; a piece from its middle leaves room for half a minute either way, and the others reach further.
-    final middle = (_printStart + 20) / (speed ?? 1);
-    for (final by in const [0, -45, 45]) {
-      final at = max(0, middle + by).toDouble();
-      final h = await hear(uri, at, 20);
-      if (over || moved || h == null) return false;
-      final l = await lineUp(h.sound, at, _print!, _printStart, hint: speed);
-      if (over || moved) return false;
-      if (l != null) {
-        line = l;
-        notifyListeners();
-        return true;
-      }
-    }
-    return false;
+  int _guesses = 0;
+
+  /// Nothing alike around here. A copy much longer than the other mostly has something before the film,
+  /// so that is looked at once, and left again when it was not so.
+  void _guess(double his, double ours, double tempo) {
+    if (line.sure || his <= 0) return;
+    final more = his - ours * tempo;
+    if (more.abs() < 30 || more.abs() > 600 || ++_guesses > 2) return;
+    line = Lineup(tempo: tempo, shift: _guesses == 1 ? more : 0);
+    notifyListeners();
   }
+
+  void _missed() {
+    if (over || moved || line.sure || ++_misses != 3) return;
+    // Different languages, most likely.
+    _word = 'ما كدرنا نقارن نسختك بنسخة ${host.name}. إذا أكو فرق، عدّله من زر الضبط';
+    notifyListeners();
+  }
+
+  bool get sure => line.sure;
 
   /// This subscription's copies of the film or the episode, the preferred one first.
   Future<List<({Title title, List<Episode> episodes, int index})>> _copies(ShowAbout a) async {

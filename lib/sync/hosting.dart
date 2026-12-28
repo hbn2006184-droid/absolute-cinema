@@ -20,7 +20,7 @@ class Hosting {
   List<Viewer> seats = const [];
   Timer? _timer;
   bool _busy = false, _again = false, _over = false, _shown = false, _alone = false;
-  String? _heardFor;
+  bool _listening = false;
 
   void start() => _plan(const Duration(seconds: 3));
 
@@ -61,9 +61,7 @@ class Hosting {
           : here.isEmpty
               ? const Duration(seconds: 6)
               : const Duration(milliseconds: 1500);
-      // Once for each copy: listening takes the line, which the film needs more.
-      if (r['ask'] == true && _heardFor != n.item) {
-        _heardFor = n.item;
+      if (r['ask'] == true && !_listening) {
         unawaited(_print(n.item));
       }
     } on AccountException {
@@ -76,12 +74,16 @@ class Hosting {
   }
 
   Future<void> _print(String item) async {
-    final got = await onAsked();
-    if (got == null || _over) return;
+    _listening = true;
     try {
-      await street.print(item, got.$1, await printText(got.$2.sound));
+      final got = await onAsked();
+      if (got != null && !_over) await street.print(item, got.$1, await printText(got.$2.sound));
+      // Asked again soon when there was too little to hear yet.
+      if (got == null) await Future<void>.delayed(const Duration(seconds: 4));
     } on AccountException {
-      // Asked again soon.
+      // The same.
+    } finally {
+      _listening = false;
     }
   }
 

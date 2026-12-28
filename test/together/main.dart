@@ -65,6 +65,7 @@ Future<void> main(List<String> args) async {
   s.cloud.pose(
       Session(access: 'x', refresh: 'x', until: DateTime.now().add(const Duration(hours: 5)), user: host ? 'host' : 'guest', email: 'x@test.invalid'),
       [Device(id: '1', name: 'x', platform: 'windows', seen: DateTime.now())], const {});
+  s.store.setSetting('street_friends', '1');
   final page = GlobalKey();
   runApp(AppScope(
       state: s,
@@ -96,8 +97,10 @@ Future<void> main(List<String> args) async {
   // While the guest watches: stopped, started again, moved, then closed.
   await after(60, (p) => p.pause());
   await after(8, (p) => p.play());
-  await after(15, (p) => p.seek(const Duration(seconds: 200)));
-  await after(25, (p) async {
+  // Far ahead of what is loaded, then far back.
+  await after(15, (p) => p.seek(const Duration(seconds: 450)));
+  await after(28, (p) => p.seek(const Duration(seconds: 100)));
+  await after(28, (p) async {
     if (context.mounted) Navigator.of(context).pop();
   });
 }

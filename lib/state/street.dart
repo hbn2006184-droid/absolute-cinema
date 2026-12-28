@@ -128,6 +128,9 @@ class Street {
 
   bool get can => app.cloud.signedIn;
 
+  /// Whether anyone could walk in, as far as this device knows.
+  bool get hasFriends => open && app.store.setting('street_friends') == '1';
+
   Future<Map<String, dynamic>> _ask(String what, [Map<String, Object?> about = const {}]) async {
     final sent = ServerClock.here();
     final r = await app.cloud.ask(what, about) as Map<String, dynamic>? ?? const {};
@@ -152,6 +155,7 @@ class Street {
       if (code.isEmpty) await _settle();
       final r = await _ask('street_look');
       friends = [for (final f in r['friends'] as List) Neighbour.fromJson(f as Map<String, dynamic>)];
+      app.store.setSetting('street_friends', friends!.isEmpty ? '0' : '1');
       problem = null;
     } on AccountException catch (e) {
       problem = e.problem;

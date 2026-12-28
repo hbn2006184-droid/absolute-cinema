@@ -196,6 +196,7 @@ class AppState extends ChangeNotifier {
     updates.start();
     unawaited(bells.start());
     unawaited(matches.start());
+    if (street.can) unawaited(street.look());
     if (client == null) return;
     final at = store.fetchedAt(source);
     final stale = at == null || DateTime.now().difference(at) > Duration(hours: int.parse(prefs.get(Pick.refreshEvery)));

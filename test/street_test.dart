@@ -65,56 +65,56 @@ void main() {
     expect(tempoOf(0, 6000), isNull);
   });
 
-  test('a guest reaches the host and stays beside him', () {
-    for (final (start, cost) in [(-6.0, .6), (3.0, .1), (.5, .3), (-40.0, 1.6)]) {
+  // A guest's player over a source that takes [answer] seconds to begin and then brings [speed] seconds of film in one.
+  for (final (name, answer, speed, back) in [('quick', .3, 8.0, 3.0), ('usual', 1.5, 3.0, 6.0), ('slow', 4.0, 1.6, 15.0)]) {
+    test('a guest over a $name line stays beside the host, wherever he goes', () {
       final f = Follower();
-      var ours = 100 + start, rate = 1.0, jumps = 0, busy = 0.0, worst = 0.0;
-      for (var t = 0.0; t < 60; t += .5) {
-        final target = 100 + t;
-        if (busy > 0) {
-          busy -= .5;
-          if (busy < 0) ours += -busy * rate;
-        } else {
-          ours += t == 0 ? 0 : .5 * rate;
-          final s = f.next(ours: ours, target: target, playing: true, base: 1, now: t);
-          rate = s.rate;
-          if (s.seek != null) {
-            ours = s.seek!;
-            busy = cost;
-            jumps++;
+      var ours = 1001.5, end = 1001.5, stall = answer, rate = 0.0, line = 0.0, far = 0, worst = 0.0;
+      double? since = 0;
+      for (var t = 0.0; t < 400; t += .5) {
+        if (t == 20) line = -18; // the copies were lined up
+        final target = 1000 + t + line + (t >= 100 ? 1500 : 0) - (t >= 200 ? 2000 : 0) + (t >= 300 ? 60 : 0);
+        if (t == 20 || t == 100 || t == 200 || t == 300) since = t;
+        if (stall > 0) {
+          stall -= .5;
+        } else if (end - ours < 120) {
+          end += speed * .5;
+        }
+        if (end - ours < .6) continue;
+        final s = f.next(ours: ours, target: target, playing: true, base: 1, now: t, ahead: end - ours);
+        final off = (ours - target).abs();
+        if (since != null && off < .6 && s.seek == null) {
+          expect(t - since, lessThan(back), reason: 'moved at $since');
+          since = null;
+        }
+        if (t % 100 > 60) worst = max(worst, off);
+        rate = s.hold ? 0 : s.rate;
+        if (s.seek != null) {
+          final loaded = s.seek! < end && s.seek! > ours - 60;
+          ours = s.seek!;
+          if (!loaded) {
+            end = ours;
+            stall = answer;
+            far++;
           }
         }
-        if (t > 40) worst = max(worst, (ours - target).abs());
-      }
-      expect(worst, lessThan(.1), reason: 'from $start');
-      expect(jumps, lessThan(5));
-    }
-  });
-
-  test('when the host moves the film, a guest lands beside him', () {
-    final f = Follower();
-    var ours = 100.0, busy = 0.0, rate = 1.0, moved = 0.0, settled = -1.0;
-    for (var t = 0.0; t < 90; t += .5) {
-      if (t == 10) moved = -24; // the copies were lined up
-      if (t == 40) moved += 125;
-      if (t == 65) moved -= 60;
-      final target = 100 + t + moved;
-      if (busy > 0) {
-        busy -= .5;
-      } else {
         ours += .5 * rate;
-        final s = f.next(ours: ours, target: target, playing: true, base: 1, now: t);
-        rate = s.rate;
-        if (s.seek != null) {
-          ours = s.seek!;
-          busy = .5;
-        }
       }
-      if (t == 40 || t == 65) settled = -1;
-      if (settled < 0 && (ours - target).abs() < 1) settled = t;
-      if (t == 60) expect(settled - 40, lessThan(3));
-      if (t == 85) expect(settled - 65, lessThan(3));
-      if (t == 60 || t == 85) expect((ours - target).abs(), lessThan(.15));
+      expect(since, isNull);
+      expect(worst, lessThan(.12));
+      // One request for each time the host went far; asking again and again is what makes a player hang.
+      expect(far, lessThan(6));
+    });
+  }
+
+  test('a guest whose film is still loading is left in peace', () {
+    final f = Follower();
+    expect(f.next(ours: 100, target: 100, playing: true, base: 1, now: 0, ahead: 20).seek, isNull);
+    final first = f.next(ours: 100.5, target: 3000, playing: true, base: 1, now: .5, ahead: 20);
+    expect((first.far, first.seek! > 3000), (true, true));
+    for (var t = 1.0; t < 14; t += .5) {
+      final s = f.next(ours: first.seek!, target: 3000 + t - .5, playing: true, base: 1, now: t);
+      expect(s.seek, isNull, reason: 'at $t');
     }
   });
 

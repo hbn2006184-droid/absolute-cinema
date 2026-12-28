@@ -1,10 +1,11 @@
 import 'dart:async';
-import 'dart:math' show max;
+import 'dart:math' show max, min;
 
 import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../core/theme.dart';
 import '../data/models.dart';
@@ -17,6 +18,7 @@ import '../state/tuning.dart' as tuning show aheadOf, placeOf;
 import '../sync/hear.dart';
 import '../sync/hosting.dart';
 import '../sync/lineup.dart';
+import '../sync/tap.dart';
 import '../sync/visit.dart';
 import 'first_run.dart' show Avatar;
 import 'hall.dart';
@@ -179,7 +181,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
       unawaited(s.cancel());
     }
     disposeHost();
-    unawaited(player.dispose());
+    unawaited(player.dispose().whenComplete(() => _tap?.close()));
     WidgetsBinding.instance.addPostFrameCallback((_) => widget.state.reloadPersonal());
     super.dispose();
   }
@@ -192,7 +194,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
   Timer? _pace, _rowOff;
   List<Viewer> _seats = const [];
   bool _row = false, _leaving = false;
-  double _rate = 1;
+  double _rate = 1, _alignAt = 0;
   Timer? _waiting;
   bool _stuck = false;
 
@@ -253,27 +255,24 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
             : '');
   }
 
-  /// A guest would like a minute of this copy's sound. Only with a connection to spare, and beside the film: nothing here stops it.
+  /// What passes to the player is kept for a while, so that friends' copies can be compared without asking the source again.
+  Tap? _tap;
+  double _since = 0;
+  bool get _shared => _guest || (app.street.can && app.street.hasFriends);
+
+  /// The sound around this moment, for a guest. The film knows nothing of it.
   Future<(double, Heard)?> _hearMine() async {
-    final client = widget.state.client;
-    if (client == null || !_started || _closed) return null;
-    final e = _episode, id = _openId;
-    if (!await _spare()) return null;
-    // Never at the film's cost: it must have plenty loaded before anything else uses the line.
-    for (var i = 0; (await tuning.aheadOf(player) ?? 0) < 25; i++) {
-      if (i == 20 || _closed || id != _openId) return null;
-      await Future<void>.delayed(const Duration(seconds: 1));
-    }
-    if (_closed || id != _openId) return null;
-    final from = max(0, _position.inMilliseconds / 1000 - 25).toDouble();
-    final h = await hear(e == null ? client.movieUrl(_title) : client.episodeUrl(e), from, 60);
-    return h == null || _closed || id != _openId ? null : (from, h);
+    final here = await tuning.placeOf(player), ahead = await tuning.aheadOf(player) ?? 0;
+    return here == null || ahead < 12 ? null : _hearBetween(here - 75, here + min(ahead - 2, 45));
   }
 
-  /// Whether the subscription has room for one more connection, for certain.
-  Future<bool> _spare() async {
-    final info = await app.checkAccount();
-    return info != null && info.maxConnections - max(1, info.activeConnections) >= 1;
+  Future<(double, Heard)?> _hearBetween(double from, double to) async {
+    final tap = _tap, id = _openId;
+    if (tap == null || !_started || _closed) return null;
+    final a = max(from, _since + 1);
+    if (to - a < 12) return null;
+    final h = await hearKept(tap, a, to);
+    return _closed || id != _openId ? null : h;
   }
 
   /// Where a guest's film should open.
@@ -311,12 +310,25 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     final here = await tuning.placeOf(player), target = v.target;
     if (here == null || target == null || !mounted) return;
     v.seated();
-    unawaited(v.settle(_duration.inMilliseconds / 1000, _spare));
-    if (show.playing != player.state.playing) unawaited(show.playing ? player.play() : player.pause());
-    final step = _follower.next(
-        ours: here, target: target, playing: show.playing, base: show.about.rate / v.line.tempo, now: ServerClock.here());
+    final ahead = await tuning.aheadOf(player) ?? 0, clock = ServerClock.here();
+    if (!mounted) return;
+    if (_duration > Duration.zero && show.playing && ahead > 14 && clock > _alignAt) {
+      // Soon again while nothing was found, then every few minutes.
+      _alignAt = clock + 60;
+      unawaited(v.align(_duration.inMilliseconds / 1000, here, ahead, _hearBetween)
+          .whenComplete(() => _alignAt = ServerClock.here() + (v.sure ? 240 : 12)));
+    }
+    final step =
+        _follower.next(ours: here, target: target, playing: show.playing, base: show.about.rate / v.line.tempo, now: clock, ahead: ahead);
+    final runs = show.playing && !step.hold;
+    if (runs != player.state.playing) unawaited(runs ? player.play() : player.pause());
     if (step.seek case final to? when _duration == Duration.zero || to < _duration.inSeconds - 1) {
       _movedAt = DateTime.now();
+      if (step.far) {
+        _since = to;
+        // The parts loaded from there on are compared anew.
+        if ((to - here).abs() > 60) _alignAt = min(_alignAt, clock + 10);
+      }
       unawaited(player.seek(Duration(milliseconds: (to * 1000).round())));
     }
     if ((step.rate - _rate).abs() > .002) {
@@ -348,7 +360,15 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
       // A film opened paused does not say when it is ready. So it starts without a sound, and stops at its first picture.
       final loud = player.state.volume;
       if (waits) await player.setVolume(0);
-      await player.open(Media('$url', start: at, httpHeaders: const {'User-Agent': XtreamClient.userAgent}));
+      _tap?.close();
+      _tap = null;
+      _since = at.inMilliseconds / 1000;
+      // Straight from the source when anything went wrong before.
+      if (_shared && _retries == 0) {
+        _tap = await Tap.open(url, agent: XtreamClient.userAgent, folder: '${(await getTemporaryDirectory()).path}/absolute_cinema_tap');
+        if (_closed || id != _openId) return _tap?.close();
+      }
+      await player.open(Media('${_tap?.film ?? url}', start: at, httpHeaders: const {'User-Agent': XtreamClient.userAgent}));
       if (waits) {
         await widget.curtain!.whenGone;
         if (_closed || id != _openId) return;
@@ -441,7 +461,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
       return;
     }
     final still = DateTime.now().difference(_movedAt);
-    if (still > const Duration(seconds: 30) || (_errorAt != null && still > const Duration(seconds: 6))) _trouble();
+    if (still > Duration(seconds: _guest ? 20 : 30) || (_errorAt != null && still > const Duration(seconds: 6))) _trouble();
   }
 
   void _trouble() {
@@ -496,6 +516,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     _movedAt = DateTime.now();
     // Two jumps in a row count from the first one's place.
     if (_started) setState(() => _position = at);
+    if ((at.inMilliseconds / 1000 - _since).abs() > 1) _since = at.inMilliseconds / 1000;
     unawaited(player.seek(at).then((_) => _hosting?.tell()));
     if (!quiet) wake();
   }
@@ -588,6 +609,16 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
             PositionedDirectional(
                 end: 32, bottom: _above(show), child: Btn('تخطي المقدمة', () => _seek(i.$2), icon: Icons.fast_forward_rounded)),
         if (!_started && !_failed) const IgnorePointer(child: Center(child: Loading(width: 80))),
+        if (_guest && _started && !_failed && !_stopped && player.state.buffering)
+          IgnorePointer(
+            child: Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Loading(width: 80),
+                const SizedBox(height: 14),
+                _Said('دنلحگ ${widget.visit!.host.name}'),
+              ]),
+            ),
+          ),
         if (show || _failed)
           ExcludeFocus(
             child: PlayerChrome(

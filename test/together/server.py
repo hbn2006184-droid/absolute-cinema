@@ -1,4 +1,4 @@
-"""A pretend source with two copies of one film, each with room to listen beside the film, and a pretend street for two viewers."""
+"""A pretend source with two copies of one film, each with one line, slow like a real source, and a pretend street for two viewers."""
 import http.server, json, os, re, sys, threading, time
 
 here = sys.argv[1]
@@ -19,15 +19,15 @@ def answer(what, b):
             return {'now': now, 'seats': [], 'ask': False}
         if show.get('item') != b['show_item']: prints.clear()
         show.update(item=b['show_item'], about=b['show_about'], pos=b['show_pos'], at=b['show_at'] if abs(b['show_at'] - now) < 5 else now, playing=b['show_playing'])
-        return {'now': time.time(), 'seats': sitting(), 'ask': bool(sitting()) and seats['wants'] and not prints}
+        return {'now': time.time(), 'seats': sitting(), 'ask': bool(sitting()) and seats['wants'] and now - prints.get('made', 0) > 12}
     if what == 'show_print':
-        prints.update(start=b['print_start'], codes=b['print_codes'])
+        prints.update(start=b['print_start'], codes=b['print_codes'], made=now)
         return {}
     if what == 'seat_beat':
         if not show: return {'now': now, 'closed': True}
         seats.update(ready=b['seat_ready'], wants=b['seat_wants'], seen=now)
         return {'now': time.time(), 'host': {'id': 'host', 'name': 'علي', 'avatar': 'fox'}, 'show': dict(show), 'seats': sitting(),
-                'print': dict(prints) if prints and b['seat_wants'] else None}
+                'print': {'start': prints['start'], 'codes': prints['codes']} if now - prints.get('made', 0) < 20 and b['seat_wants'] else None}
     if what == 'seat_leave':
         seats.clear()
     return {}
@@ -52,7 +52,7 @@ class Source(http.server.BaseHTTPRequestHandler):
         if self.path == '/most': return self.say(most)
         if 'player_api' in self.path:
             who = 'a' if 'username=a' in self.path else 'c'
-            return self.say({'user_info': {'auth': 1, 'max_connections': '3', 'active_cons': str(open_now[who])}})
+            return self.say({'user_info': {'auth': 1, 'max_connections': '1', 'active_cons': str(open_now[who])}})
         who = 'a' if '/a/' in self.path else 'c'
         path = os.path.join(here, 'host.mkv' if who == 'a' else 'guest.mkv')
         size = os.path.getsize(path)
@@ -67,7 +67,11 @@ class Source(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             with open(path, 'rb') as f:
                 f.seek(first)
-                while data := f.read(1 << 16): self.wfile.write(data)
+                # A second before the first word, then three times as fast as the film runs.
+                time.sleep(1); pace = size / 600 * 3; t = time.time(); sent = 0
+                while data := f.read(1 << 15):
+                    self.wfile.write(data); sent += len(data)
+                    if (wait := sent / pace - (time.time() - t)) > 0: time.sleep(wait)
         except OSError:
             pass
         finally:

@@ -8,8 +8,8 @@ import 'package:media_kit/media_kit.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-import '../data/xtream_client.dart';
 import 'soundprint.dart';
+import 'tap.dart';
 
 /// A stretch of a film's sound, and how long the whole film is.
 class Heard {
@@ -20,9 +20,16 @@ class Heard {
 
 var _count = 0;
 
-/// Listens to [length] seconds of a film from [start], as fast as they arrive, without a picture or a loudspeaker.
-/// Null when it could not be heard. [track] picks another sound of the same film.
-Future<Heard?> hear(Uri film, double start, double length, {int? track, Duration limit = const Duration(seconds: 25)}) async {
+/// Listens to what [tap] kept of a film between two moments, without a picture, a loudspeaker or a word to the source.
+/// Gives where the sound begins, too. Null when it could not be heard.
+Future<(double, Heard)?> hearKept(Tap tap, double from, double to) async {
+  final s = await tap.stretch(from, to);
+  if (s == null) return null;
+  final h = await _hear(s.uri, start: s.begins == null ? from : null, length: to - from, track: s.track);
+  return h == null ? null : (s.begins ?? from, h);
+}
+
+Future<Heard?> _hear(Uri film, {double? start, double? length, int? track, Duration limit = const Duration(seconds: 20)}) async {
   final dir = await Directory(p.join((await getTemporaryDirectory()).path, 'absolute_cinema_sound')).create(recursive: true);
   final out = File(p.join(dir.path, 'heard${pid}_${_count++}.raw'));
   final player = Player();
@@ -44,15 +51,15 @@ Future<Heard?> hear(Uri film, double start, double length, {int? track, Duration
     for (final e in {
       'ao': 'pcm', 'ao-pcm-file': out.path, 'ao-pcm-waveheader': 'no', 'vid': 'no', 'sid': 'no', 'untimed': 'yes', //
       'audio-samplerate': '${Soundprint.rate}', 'audio-channels': 'mono', 'audio-format': 's16', 'gapless-audio': 'no',
-      'start': '${start < 0 ? 0 : start}', 'length': '$length',
+      if (start != null) 'start': '$start',
+      if (length != null) 'length': '$length',
       if (track != null) 'aid': '$track',
     }.entries) {
       await n.setProperty(e.key, e.value);
     }
-    await player.open(Media('$film', httpHeaders: const {'User-Agent': XtreamClient.userAgent}));
-    final whole = player.stream.duration.firstWhere((d) => d > Duration.zero).timeout(limit, onTimeout: () => player.state.duration);
+    await player.open(Media('$film'));
     if (!await done.future.timeout(limit, onTimeout: () => false)) return null;
-    final seconds = (await whole).inMilliseconds / 1000;
+    final seconds = player.state.duration.inMilliseconds / 1000;
     await player.dispose();
     final bytes = await out.readAsBytes();
     // Much less than asked for says nothing.

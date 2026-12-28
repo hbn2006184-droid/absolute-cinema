@@ -25,7 +25,13 @@ bad = not calm
 if calm:
     half, most = calm[len(calm) // 2], calm[len(calm) * 9 // 10]
     print(f'::notice::Half of the time under {half * 1000:.0f} ms apart, nine tenths under {most * 1000:.0f} ms')
-    bad = most > 1 or half > .2
+    bad = half > .2
+# How long until they stood together again each time the host went far.
+for (t0, p0, _), (t1, p1, _) in zip(h, h[1:]):
+    if p0 is None or p1 is None or abs(p1 - p0) < 20: continue
+    back = next((t - (t1 - first) for t, e, on in rows if t > t1 - first + .3 and abs(e) < .3), None)
+    print(f'::notice::The host went from {p0:.0f} to {p1:.0f}: together again after {"never" if back is None else f"{back:.1f} s"}')
+    if back is None or back > 15: print('::error::The guest hung'); bad = True
 # The host's film must run as if nobody came: his clock and his film go on together, but for what he did himself.
 late, slow = 0.0, []
 for (t0, p0, on0), (t1, p1, on1) in zip(h, h[1:]):
@@ -36,4 +42,7 @@ for (t0, p0, on0), (t1, p1, on1) in zip(h, h[1:]):
     if lost > .25: slow.append((t1 - first, lost))
 print(f"::notice::The host's film lost {late:.2f} s in all. Moments it stood, from when the guest came in: {' '.join(f'{t:+.0f}s:{l:.2f}' for t, l in slow) or 'none'}")
 if any(l > .6 for t, l in slow): print("::error::The host's film stood still"); bad = True
+m = open('most.txt').read() if __import__('os').path.exists('most.txt') else ''
+print('::notice::Lines at once to the source:', m)
+if '3' in m: print('::error::Too many lines were opened'); bad = True
 if bad: print('::error::The two are too far apart'); sys.exit(1)

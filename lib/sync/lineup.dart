@@ -73,47 +73,63 @@ Future<Lineup?> lineUp(Int16List sound, double from, String print, double start,
 
 /// What a guest's player should do now to stand where the host stands.
 class Step {
-  const Step({this.seek, required this.rate});
+  const Step({this.seek, required this.rate, this.hold = false, this.far = false});
 
   /// Where to jump to, in this copy's seconds.
   final double? seek;
   final double rate;
+
+  /// Stand still for a moment, until the host has caught up.
+  final bool hold;
+
+  /// A jump to a part that has yet to be loaded.
+  final bool far;
 }
 
-/// Keeps a guest beside the host: small distances are made up by running a little faster or slower, large ones by a jump.
+/// Keeps a guest beside the host. Small distances are made up by running a little faster or slower, and by jumps inside what is
+/// loaded already. A part that has yet to load is asked for once, and then left in peace until it is there.
 class Follower {
-  bool _closing = false, _stood = false, _landing = false;
-  double _jumpedAt = -100, _late = .25;
+  bool _closing = false, _landing = false;
+  double _jumpedAt = -100, _farAt = -100, _late = 2;
+  double? _saw, _sawAt;
 
   /// [ours] is where the player stands, [target] where it should, both in this copy's seconds, at the clock [now].
-  Step next({required double ours, required double target, required bool playing, required double base, required double now}) {
+  /// [ahead] is how much is loaded past [ours].
+  Step next({required double ours, required double target, required bool playing, required double base, required double now, double ahead = 0}) {
     final off = ours - target;
-    // What a jump costs is learned from where the last one landed, unless the host has moved meanwhile.
-    if (_landing && playing) {
-      _landing = false;
-      if (off.abs() < 5) _late = (_late - off * .8).clamp(0, 4);
-    }
+    // The host went somewhere else, or the copies were lined up anew.
+    final went = _saw != null && (target - _saw! - (playing ? (now - _sawAt!) * base : 0)).abs() > 2.5;
+    _saw = target;
+    _sawAt = now;
+    if (went) _landing = false;
     if (!playing) {
-      _stood = true;
-      return Step(seek: off.abs() > .25 && now - _jumpedAt > 1.5 ? _jump(target, now) : null, rate: base);
+      final near = off.abs() < 3 || (off < 0 && ahead > -off);
+      return Step(seek: off.abs() > .25 && (went || now - _jumpedAt > (near ? 1.5 : 15)) ? _jump(target, now) : null, rate: base, far: !near);
     }
-    // Started again: what the news took on its way is made up at once, from what is loaded already.
-    if (_stood) {
-      _stood = false;
-      if (off < -.35 && off > -4) return Step(seek: _jump(target + .15 * base, now), rate: base);
+    if (_landing) {
+      // What a far jump costs is learned from where it landed.
+      _landing = false;
+      if (off.abs() < 30) _late = (_late - off * .8).clamp(0, 20);
     }
-    if (off.abs() > 2) {
-      // A jump makes a slow line load again, so a film that is behind first gets time to run. One that is ahead has it loaded.
-      if (now - _jumpedAt < (off < 0 && off > -15 ? 8 : 2)) return Step(rate: base * (off < 0 ? 1.08 : .92));
-      _landing = true;
-      return Step(seek: _jump(target + _late * base, now), rate: base);
-    }
-    if (off.abs() > (_closing ? .025 : .08)) {
+    if (off.abs() < .6) {
+      if (off.abs() <= (_closing ? .025 : .08)) {
+        _closing = false;
+        return Step(rate: base);
+      }
       _closing = true;
       return Step(rate: base * (1 - (off * .3).clamp(-.08, .08)));
     }
-    _closing = false;
-    return Step(rate: base);
+    // Behind, with the place loaded already: that costs nothing.
+    if (off < 0 && ahead > -off + 1) return Step(seek: _jump(target + .15 * base, now), rate: base);
+    // Ahead: a short wait is quieter than going back. What has just been shown is still here, so further than that costs little too.
+    if (off > 0 && off < 3) return Step(rate: base, hold: true);
+    if (off > 0 && now - _farAt > off * 1.2 + 2 && off < 40) return Step(seek: _jump(target + .15 * base, now), rate: base);
+    // Behind, and the rest is still coming: run a little faster and give it time.
+    if (off < 0 && off > -30 && !went && now - _farAt < 45) return Step(rate: base * 1.08);
+    if (!went && now - _farAt < 15) return Step(rate: base * (off < 0 ? 1.08 : .92));
+    _landing = true;
+    _farAt = now;
+    return Step(seek: _jump(target + _late * base, now), rate: base, far: true);
   }
 
   double _jump(double to, double now) {
