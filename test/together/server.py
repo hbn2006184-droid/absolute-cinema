@@ -1,4 +1,4 @@
-"""A pretend source with two copies of one film, each with a single connection, and a pretend street for two viewers."""
+"""A pretend source with two copies of one film, each with room to listen beside the film, and a pretend street for two viewers."""
 import http.server, json, os, re, sys, threading, time
 
 here = sys.argv[1]
@@ -52,7 +52,7 @@ class Source(http.server.BaseHTTPRequestHandler):
         if self.path == '/most': return self.say(most)
         if 'player_api' in self.path:
             who = 'a' if 'username=a' in self.path else 'c'
-            return self.say({'user_info': {'auth': 1, 'max_connections': '1', 'active_cons': str(open_now[who])}})
+            return self.say({'user_info': {'auth': 1, 'max_connections': '3', 'active_cons': str(open_now[who])}})
         who = 'a' if '/a/' in self.path else 'c'
         path = os.path.join(here, 'host.mkv' if who == 'a' else 'guest.mkv')
         size = os.path.getsize(path)

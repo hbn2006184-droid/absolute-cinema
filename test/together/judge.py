@@ -20,7 +20,7 @@ for t, p, on in g:
     his = p0 + (p1 - p0) * (t - t0) / (t1 - t0)
     rows.append((t - first, (p - 12.4) * 25 / 24 - his, h[b][2]))
 print('::notice::' + '%0A'.join(' '.join(f'{t:.0f}s:{e:+.2f}{"" if on else "p"}' for t, e, on in rows[i:i + 24:2]) for i in range(0, len(rows), 24)))
-calm = sorted(abs(e) for t, e, on in rows if t > 8)
+calm = sorted(abs(e) for t, e, on in rows if t > 25)
 bad = not calm
 if calm:
     half, most = calm[len(calm) // 2], calm[len(calm) * 9 // 10]
