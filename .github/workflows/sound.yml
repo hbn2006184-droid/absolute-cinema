@@ -28,6 +28,7 @@ jobs:
         shell: pwsh
         run: |
           Start-Process python 'test/play/server.py film' -WindowStyle Hidden
+          Start-Sleep 5
           $app = Start-Process (Get-Item build/windows/x64/runner/Release/absolute_cinema.exe) -PassThru
           $app.WaitForExit(200000) | Out-Null
           if (Test-Path sound.txt) { $t = Get-Content sound.txt -Raw; Write-Host "::notice::$($t.Replace('%','%25').Replace("`r",'').Replace("`n",'%0A'))" } else { Write-Host '::error::Nothing was written'; exit 1 }
