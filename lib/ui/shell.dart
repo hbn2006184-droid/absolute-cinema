@@ -329,7 +329,7 @@ class _TopBar extends StatelessWidget {
                   RoundButton(Icons.search_rounded, 'بحث (Ctrl+F)', () => unawaited(openSearch(context)),
                       color: at == Section.home ? C.glass : const Color(0xFF232327)),
                   const SizedBox(width: 12),
-                  if (Platform.isWindows || Art.testPicture != null) ...[
+                  if ((Platform.isWindows || Art.testPicture != null) && box.maxWidth >= 760) ...[
                     ValueListenableBuilder<bool>(
                       valueListenable: AppWindow.full,
                       builder: (_, full, __) => RoundButton(
