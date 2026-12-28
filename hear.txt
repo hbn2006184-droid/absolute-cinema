@@ -1,0 +1,212 @@
+12-28 21:02:57.088  2187  2187 I media_kit: package:media_kit_libs_android_video attached.
+12-28 21:02:57.088  2187  2187 D media_kit: Android
+12-28 21:02:57.088  2187  2187 D media_kit: emu64x
+12-28 21:02:57.088  2187  2187 D media_kit: Android/sdk_phone64_x86_64/emu64x:14/UE1A.230829.036.A1/11228894:userdebug/test-keys
+12-28 21:02:57.088  2187  2187 D media_kit: ranchu
+12-28 21:02:57.088  2187  2187 D media_kit: Android SDK built for x86_64
+12-28 21:02:57.088  2187  2187 D media_kit: unknown
+12-28 21:02:57.088  2187  2187 D media_kit: sdk_phone64_x86_64
+12-28 21:02:57.088  2187  2187 I media_kit: Saved application context.
+all [media_kit] error: property not found _setProperty(osc, 1)
+all [cplayer] Set property: ao-pcm-file="/data/user/0/com.hbn.absolute_cinema/cache/all.raw" -> 1
+all [cplayer] Set property: ao="pcm" -> 1
+all [cplayer] Set property: ao-pcm-waveheader="no" -> 1
+all [cplayer] Set property: vid="no" -> 1
+all [cplayer] Set property: start="20" -> 1
+all [cplayer] Set property: length="20" -> 1
+all [cplayer] Set property: sid="no" -> 1
+all [cplayer] Set property: untimed="yes" -> 1
+all [cplayer] Set property: gapless-audio="no" -> 1
+all [cplayer] Set property: audio-samplerate="8000" -> 1
+all [cplayer] Set property: audio-channels="mono" -> 1
+all [cplayer] Set property: audio-format="s16" -> 1
+all [cplayer] Set property: pause=true -> 1
+all [file] Opening /data/user/0/com.hbn.absolute_cinema/files/902fcea2-698f-44b9-afb8-55b0305680cc
+all [playlist] Reading plaintext playlist.
+all [cplayer] Set property: pause=false -> 1
+all [cplayer] Set property: playlist-pos=0 -> 1
+all [cplayer] Running hook: main/on_load
+all [ffmpeg] tcp: Connection to tcp://10.0.2.2:8099 failed: Network is unreachable
+all error tcp: Connection to tcp://10.0.2.2:8099 failed: Network is unreachable
+all [stream] Failed to open http://10.0.2.2:8099/film.mkv.
+all error Failed to open http://10.0.2.2:8099/film.mkv.
+all [cplayer] Opening failed or was aborted: http://10.0.2.2:8099/film.mkv
+all [cplayer] Running hook: main/on_unload
+all [cplayer] Set property: http-header-fields=null -> -2
+all [cplayer] Set property: start="none" -> 1
+all [cplayer] Set property: end="none" -> 1
+all [cplayer] finished playback, loading failed (reason 4)
+all [cplayer] 
+all RESULT timed out in 25125 ms, ao "", at , file none
+timed [media_kit] error: property not found _setProperty(osc, 1)
+timed [cplayer] Set property: ao-pcm-file="/data/user/0/com.hbn.absolute_cinema/cache/timed.raw" -> 1
+timed [cplayer] Set property: ao="pcm" -> 1
+timed [cplayer] Set property: ao-pcm-waveheader="no" -> 1
+timed [cplayer] Set property: vid="no" -> 1
+timed [cplayer] Set property: start="20" -> 1
+timed [cplayer] Set property: length="20" -> 1
+timed [cplayer] Set property: audio-samplerate="8000" -> 1
+timed [cplayer] Set property: audio-channels="mono" -> 1
+timed [cplayer] Set property: audio-format="s16" -> 1
+timed [cplayer] Set property: pause=true -> 1
+timed [file] Opening /data/user/0/com.hbn.absolute_cinema/files/9980131b-2eb9-4286-b5e2-955b774f71be
+timed [playlist] Reading plaintext playlist.
+timed [cplayer] Set property: pause=false -> 1
+timed [cplayer] Set property: playlist-pos=0 -> 1
+timed [cplayer] Running hook: main/on_load
+timed [mkv] Stream is not seekable or unknown size, not reading mkv metadata at end of file.
+timed [mkv] Failed to create file cache.
+timed [cplayer] Opening done: http://10.0.2.2:8099/film.mkv
+timed [cplayer] Video --vid=1 (h264 640x360 25.000fps)
+timed [cplayer] (+) Audio --aid=1 (aac 1ch 48000Hz)
+timed [ad] Codec list:
+timed [ad] aac - (null)
+timed [ad] aac_fixed (aac) - (null)
+timed [ad] Opening decoder aac
+timed [ad] Requesting 1 threads for decoding.
+timed [ad] Selected codec: aac
+timed [af] User filter list:
+timed [af] (empty)
+timed [cplayer] Starting playback...
+timed [cplayer] Cannot seek in this stream.
+timed error Cannot seek in this stream.
+timed [cplayer] You can force it with '--force-seekable=yes'.
+timed error You can force it with '--force-seekable=yes'.
+timed [af] [in] 48000Hz mono 1ch floatp
+timed [af] [userspeed] 48000Hz mono 1ch floatp
+timed [af] [userspeed] (disabled)
+timed [af] [convert] 48000Hz mono 1ch floatp
+timed [ao] Trying audio driver 'pcm'
+timed [ao/pcm] requested format: 8000 Hz, mono channels, s16
+timed [ao/pcm] Channel layouts:
+timed [ao/pcm] - waveext
+timed [ao/pcm] result: mono
+timed [ao/pcm] File: /data/user/0/com.hbn.absolute_cinema/cache/timed.raw (RAW PCM)
+timed [ao/pcm] PCM: Samplerate: 8000 Hz Channels: 1 Format: s16
+timed [ao/pcm] device buffer: 65536 samples.
+timed [ao/pcm] using soft-buffer of 65536 samples.
+timed [cplayer] AO: [pcm] 8000Hz mono 1ch s16
+timed [cplayer] AO: Description: RAW PCM/WAVE file writer audio output
+timed [autoconvert] inserting resampler
+timed [swresample] format change, reinitializing resampler
+timed [swresample] 48000Hz mono floatp -> 8000Hz mono s16
+timed [af] [out] 8000Hz mono 1ch s16
+timed [cplayer] audio ready
+timed [cplayer] starting audio playback
+timed [ao/pcm] starting AO
+timed [cplayer] playback restart complete @ 8.190792, audio=playing, video=eof
+timed [ao/pcm] audio end or underrun
+timed [cplayer] AO signaled EOF (while in state playing)
+timed RESULT completed in 1279 ms, ao "pcm", at 39.999917, file 638976
+plain [media_kit] error: property not found _setProperty(osc, 1)
+plain [cplayer] Set property: ao-pcm-file="/data/user/0/com.hbn.absolute_cinema/cache/plain.raw" -> 1
+plain [cplayer] Set property: ao="pcm" -> 1
+plain [cplayer] Set property: ao-pcm-waveheader="no" -> 1
+plain [cplayer] Set property: vid="no" -> 1
+plain [cplayer] Set property: start="20" -> 1
+plain [cplayer] Set property: length="20" -> 1
+plain [cplayer] Set property: untimed="yes" -> 1
+plain [cplayer] Set property: pause=true -> 1
+plain [file] Opening /data/user/0/com.hbn.absolute_cinema/files/01efc30c-c784-455a-b4ac-9452be1d76ca
+plain [playlist] Reading plaintext playlist.
+plain [cplayer] Set property: pause=false -> 1
+plain [cplayer] Set property: playlist-pos=0 -> 1
+plain [cplayer] Running hook: main/on_load
+plain [mkv] Stream is not seekable or unknown size, not reading mkv metadata at end of file.
+plain [mkv] Failed to create file cache.
+plain [cplayer] Opening done: http://10.0.2.2:8099/film.mkv
+plain [cplayer] Video --vid=1 (h264 640x360 25.000fps)
+plain [cplayer] (+) Audio --aid=1 (aac 1ch 48000Hz)
+plain [ad] Codec list:
+plain [ad] aac - (null)
+plain [ad] aac_fixed (aac) - (null)
+plain [ad] Opening decoder aac
+plain [ad] Requesting 1 threads for decoding.
+plain [ad] Selected codec: aac
+plain [af] User filter list:
+plain [af] (empty)
+plain [cplayer] Starting playback...
+plain [cplayer] Cannot seek in this stream.
+plain error Cannot seek in this stream.
+plain [cplayer] You can force it with '--force-seekable=yes'.
+plain error You can force it with '--force-seekable=yes'.
+plain [af] [in] 48000Hz mono 1ch floatp
+plain [af] [userspeed] 48000Hz mono 1ch floatp
+plain [af] [userspeed] (disabled)
+plain [af] [convert] 48000Hz mono 1ch floatp
+plain [ao] Trying audio driver 'pcm'
+plain [ao/pcm] requested format: 48000 Hz, mono channels, floatp
+plain [ao/pcm] Channel layouts:
+plain [ao/pcm] - waveext
+plain [ao/pcm] result: mono
+plain [ao/pcm] File: /data/user/0/com.hbn.absolute_cinema/cache/plain.raw (RAW PCM)
+plain [ao/pcm] PCM: Samplerate: 48000 Hz Channels: 1 Format: float
+plain [ao/pcm] device buffer: 65536 samples.
+plain [ao/pcm] using soft-buffer of 65536 samples.
+plain [cplayer] AO: [pcm] 48000Hz mono 1ch float
+plain [cplayer] AO: Description: RAW PCM/WAVE file writer audio output
+plain [autoconvert] inserting resampler
+plain [swresample] format change, reinitializing resampler
+plain [swresample] 48000Hz mono floatp -> 48000Hz mono float
+plain [af] [out] 48000Hz mono 1ch float
+plain [cplayer] audio ready
+plain [cplayer] starting audio playback
+plain [cplayer] playback restart complete @ -0.021333, audio=playing, video=eof
+plain [ao/pcm] starting AO
+plain [ao/pcm] audio end or underrun
+plain [cplayer] AO signaled EOF (while in state playing)
+plain RESULT completed in 770 ms, ao "pcm", at 39.999979, file 7680000
+null [media_kit] error: property not found _setProperty(osc, 1)
+null [cplayer] Set property: ao-pcm-file="/data/user/0/com.hbn.absolute_cinema/cache/null.raw" -> 1
+null [cplayer] Set property: ao="null" -> 1
+null [cplayer] Set property: ao-null-untimed="yes" -> 1
+null [cplayer] Set property: vid="no" -> 1
+null [cplayer] Set property: start="20" -> 1
+null [cplayer] Set property: length="20" -> 1
+null [cplayer] Set property: pause=true -> 1
+null [file] Opening /data/user/0/com.hbn.absolute_cinema/files/0089df3b-0e09-45e2-95f7-fe719d156901
+null [playlist] Reading plaintext playlist.
+null [cplayer] Set property: pause=false -> 1
+null [cplayer] Set property: playlist-pos=0 -> 1
+null [cplayer] Running hook: main/on_load
+null [mkv] Stream is not seekable or unknown size, not reading mkv metadata at end of file.
+null [mkv] Failed to create file cache.
+null [cplayer] Opening done: http://10.0.2.2:8099/film.mkv
+null [cplayer] Video --vid=1 (h264 640x360 25.000fps)
+null [cplayer] (+) Audio --aid=1 (aac 1ch 48000Hz)
+null [ad] Codec list:
+null [ad] aac - (null)
+null [ad] aac_fixed (aac) - (null)
+null [ad] Opening decoder aac
+null [ad] Requesting 1 threads for decoding.
+null [ad] Selected codec: aac
+null [af] User filter list:
+null [af] (empty)
+null [cplayer] Starting playback...
+null [cplayer] Cannot seek in this stream.
+null error Cannot seek in this stream.
+null [cplayer] You can force it with '--force-seekable=yes'.
+null error You can force it with '--force-seekable=yes'.
+null [af] [in] 48000Hz mono 1ch floatp
+null [af] [userspeed] 48000Hz mono 1ch floatp
+null [af] [userspeed] (disabled)
+null [af] [convert] 48000Hz mono 1ch floatp
+null [ao] Trying audio driver 'null'
+null [ao/null] requested format: 48000 Hz, mono channels, floatp
+null [ao/null] Channel layouts:
+null [ao/null] - anything
+null [ao/null] result: mono
+null [ao/null] device buffer: 9472 samples.
+null [ao/null] using soft-buffer of 9600 samples.
+null [cplayer] AO: [null] 48000Hz mono 1ch floatp
+null [cplayer] AO: Description: Null audio output
+null [af] [convert] (disabled)
+null [af] [out] 48000Hz mono 1ch floatp
+null [cplayer] audio ready
+null [cplayer] starting audio playback
+null [cplayer] playback restart complete @ -0.021333, audio=playing, video=eof
+null [ao/null] starting AO
+null [ao/null] audio end or underrun
+null [cplayer] AO signaled EOF (while in state playing)
+null RESULT completed in 862 ms, ao "null", at 39.999979, file none
+END
