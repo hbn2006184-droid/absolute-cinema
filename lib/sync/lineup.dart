@@ -31,6 +31,17 @@ double? tempoOf(double his, double ours) {
   return best;
 }
 
+/// How much the second half of a piece slips against the first: nothing when the speed is right.
+double? _slip(Soundprint piece, Soundprint whole) {
+  final n = piece.codes.length ~/ 2;
+  SoundMatch? at(int from) => findSound(
+      Soundprint(Uint32List.sublistView(piece.codes, from, from + n), Uint8List.sublistView(piece.weights, from, from + n)), whole);
+  final a = at(0), b = at(n);
+  if (a == null || b == null || !a.sure || !b.sure) return null;
+  final apart = n * Soundprint.step, s = (b.at - a.at - apart) / apart;
+  return s.abs() > .01 ? null : s;
+}
+
 /// Finds a piece of this device's copy, heard from [from], in his print that begins at his [start].
 Future<Lineup?> lineUp(Int16List sound, double from, String print, double start, {double? hint}) => Isolate.run(() {
       final his = readPrint(print);
@@ -38,16 +49,26 @@ Future<Lineup?> lineUp(Int16List sound, double from, String print, double start,
         // Higher as well as faster, then faster with its tone put right.
         for (final t in {if (hint != null) hint, ...knownTempos}) ...[(t, t), if (t != 1) (t, 1.0)],
       ];
-      SoundMatch? best;
-      var tempo = 1.0;
+      final fits = <(double, SoundMatch, double?)>[];
       for (final (t, pitch) in speeds) {
-        final m = findSound(Soundprint.of(sound, tempo: t, pitch: pitch), his);
-        if (m == null || !m.sure || (best != null && m.wrong >= best.wrong)) continue;
-        best = m;
-        // Two of the speeds are a thousandth apart, so all are tried and the best fit wins.
-        tempo = t;
+        final piece = Soundprint.of(sound, tempo: t, pitch: pitch);
+        final m = findSound(piece, his);
+        if (m != null && m.sure) fits.add((t, m, _slip(piece, his)));
       }
-      return best == null ? null : Lineup(tempo: tempo, shift: start + best.at - from * tempo, sure: true);
+      if (fits.isEmpty) return null;
+      fits.sort((a, b) => a.$2.wrong.compareTo(b.$2.wrong));
+      var best = fits.first;
+      // Some of the speeds are only a thousandth apart. Both ends of the piece must then agree on the place;
+      // where they can't tell, the plainer speed is the likelier.
+      for (final f in fits.skip(1)) {
+        if ((f.$1 / best.$1 - 1).abs() > .002 || f.$1 == best.$1) continue;
+        final a = best.$3, b = f.$3;
+        final better = a != null && b != null && (a.abs() - b.abs()).abs() > .0002
+            ? b.abs() < a.abs()
+            : knownTempos.indexOf(f.$1) < knownTempos.indexOf(best.$1);
+        if (better) best = f;
+      }
+      return Lineup(tempo: best.$1, shift: start + best.$2.at - from * best.$1, sure: true);
     });
 
 /// What a guest's player should do now to stand where the host stands.
