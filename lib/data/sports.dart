@@ -43,7 +43,7 @@ String _simple(String s) {
 SportsChannel? sportsChannel(String name, {String category = ''}) {
   // Small letters above the line are marks of quality, and come off with the rest.
   var s = ' ${_simple(displayName(name))} ';
-  final bein = RegExp(r'(?<![a-z])be ?in(?![a-z]{3})|بي ?[اإ]?[يا]?ن');
+  final bein = RegExp(r'(?<![a-z])be ?in(?![a-z])|(?<![a-z])bein(?=sports?|max|e?xtra)|بي ?[اإ]?[يا]?ن');
   final thmanyah = RegExp(r'thm?ann?[iy]y?ah?|tham[ai]n[iy]+a?h?|ثمانيه');
   final where = _simple(category);
   final String network;
