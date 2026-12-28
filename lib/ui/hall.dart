@@ -153,7 +153,7 @@ class _HallDoorPageState extends State<HallDoorPage> {
           if (phone)
             Positioned(left: 0, right: 0, bottom: 30, child: Center(child: steps))
           else
-            Positioned(left: max(24, (box.maxWidth - width) / 4 - 150), top: box.maxHeight * .46, child: steps),
+            Positioned(left: max(24, (box.maxWidth - width) / 4 - 150), bottom: 96, child: steps),
           PositionedDirectional(
               top: phone ? topOf(context) + 8 : 24,
               start: phone ? 14 : 32,

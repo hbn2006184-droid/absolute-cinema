@@ -549,7 +549,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
   Widget build(BuildContext context) {
     final e = _episode;
     // On a computer a pause keeps the controls up; on a phone a tap decides.
-    final show = controls || panel != null || (!Phone.of(context) && _started && !player.state.playing);
+    final show = controls || panel != null || (!Phone.of(context) && !_guest && _started && !player.state.playing);
     return stage(
       video: _video,
       onKey: _key,
