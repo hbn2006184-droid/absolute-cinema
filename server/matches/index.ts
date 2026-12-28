@@ -33,23 +33,50 @@ async function kept(k: string, age: (old: J) => number, make: () => Promise<J | 
 
 // ---- the score source: 1000 a day and 7000 a month are free
 
-let spent: { day: string; n: number; month: number } | null = null;
+let spent: { n: number; month: number } | null = null;
 async function ask(path: string): Promise<J | null> {
   if (!KEY) return null;
   const { data } = await db.rpc("sports_spend");
   const n = (data as J | null) ?? { day: 0, month: 0 };
-  spent = { day: "", n: n.day, month: n.month };
+  spent = { n: n.day, month: n.month };
   if (n.day > 950 || n.month > 6900) return null;
   const r = await fetch(API + path, { headers: { "X-Api-Key": KEY }, signal: AbortSignal.timeout(15_000) });
   if (!r.ok) { await r.body?.cancel(); return null; }
   return await r.json();
 }
-/** Live scores every minute, slower once much of the month's share is gone. */
-const livePace = () => {
-  if (!spent) return 55_000;
-  const share = (new Date().getUTCDate() / 30) * 6900 + 500;
-  return spent.n > 700 || spent.month > share ? 3 * MIN : 55_000;
-};
+/** Reads the count once, when this copy of the server has just started. */
+async function count() {
+  if (spent) return;
+  const today = dayOf(Date.now());
+  const { data } = await db.from("sports_spent").select("day,n").gte("day", today.slice(0, 8) + "01");
+  const rows = (data ?? []) as { day: string; n: number }[];
+  spent = { n: rows.find((r) => r.day === today)?.n ?? 0, month: rows.reduce((a, r) => a + r.n, 0) };
+}
+/** How long a live score stays good. What is left of the month is shared by its remaining days, and a busy evening may take more than its share. */
+export function pace(n: number, month: number, now: Date): number {
+  const last = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
+  const share = (6800 - (month - n)) / (last - now.getUTCDate() + 1);
+  const today = Math.min(share * 1.3, 900);
+  if (n < today - 400) return 27_000;
+  if (n < today) return 55_000;
+  return n < today * 1.4 && n < 900 ? 2 * MIN : 10 * MIN;
+}
+const livePace = () => spent ? pace(spent.n, spent.month, new Date()) : 55_000;
+
+/** How long one day's list stays good, by what is being played in it. */
+export function dayAge(list: J[], start: number, now: number, live: number): number {
+  const open = list.filter((m) => m.state !== "done" && m.state !== "off");
+  if (!open.length) return now > start + 30 * HOUR ? 40 * 24 * HOUR : 6 * HOUR;
+  const since = (m: J) => now - Date.parse(m.start);
+  const begun = open.filter((m) => m.state !== "soon" || since(m) >= 0);
+  // A match the source forgot about, never started or never ended there, is no reason to keep asking.
+  const real = begun.filter((m) => since(m) < (m.state === "soon" ? 45 * MIN : 4 * HOUR));
+  const next = Math.min(...open.filter((m) => !begun.includes(m)).map((m) => -since(m)), 6 * HOUR);
+  if (!real.length) return begun.length ? Math.max(Math.min(next, now > start + 48 * HOUR ? 6 * HOUR : 30 * MIN), 20_000) : Math.max(next, 20_000);
+  // Nothing happens in a break.
+  if (real.every((m) => m.state === "half")) return Math.max(Math.min(next, 2 * MIN), live);
+  return live;
+}
 
 // ---- names
 
@@ -233,15 +260,8 @@ function tennis(shows: Show[]): J[] {
 /** One day of the source, by its own clock. Asked again only as often as something can change. */
 async function sourceDay(kind: "s" | "b", day: string): Promise<{ list: J[]; at: number }> {
   const start = Date.parse(`${day}T00:00:00Z`);
-  const got = await kept(`day:${kind}:${day}`, (old) => {
-    const now = Date.now();
-    const open = (old.list as J[]).filter((m) => m.state !== "done" && m.state !== "off");
-    if (!open.length) return now > start + 30 * HOUR ? 40 * 24 * HOUR : 6 * HOUR;
-    // Something is being played, or should have begun.
-    if (open.some((m) => m.state !== "soon" || Date.parse(m.start) <= now)) return now > start + 48 * HOUR ? 6 * HOUR : livePace();
-    const next = Math.min(...open.map((m) => Date.parse(m.start))) - now;
-    return Math.min(Math.max(next, 20_000), 6 * HOUR);
-  }, async () => {
+  await count();
+  const got = await kept(`day:${kind}:${day}`, (old) => dayAge(old.list, start, Date.now(), livePace()), async () => {
     const j = await ask(kind === "s" ? `/fixtures/date/${day}` : `/basketball/games/date/${day}`);
     if (!Array.isArray(j?.data)) return null;
     return { list: j.data.map(kind === "s" ? football : basketball).filter(Boolean) };
@@ -276,16 +296,28 @@ async function day(date: string, offset: number) {
 
 // ---- one match, one table
 
+/** The score and state of a match in the kept lists, as one word. */
+async function scoreOf(id: string): Promise<string | null> {
+  const days = [0, -1].map((d) => `day:s:${dayOf(Date.now() + d * 24 * HOUR)}`);
+  const { data } = await db.from("sports_cache").select("v").in("k", days);
+  const m = (data ?? []).flatMap((r) => r.v.list as J[]).find((x) => x.id === id);
+  return m ? `${m.state === "half" ? "live" : m.state} ${m.hs}-${m.as} ${m.ph ?? ""}-${m.pa ?? ""}` : null;
+}
+
 async function match(id: string) {
   const n = id.slice(1);
   if (id[0] !== "s") return { id, events: [] };
-  const got = await kept(`match:${id}`, (old) => old.done ? 30 * 24 * HOUR : livePace(), async () => {
+  await count();
+  // The day's list already knows the score, so the details are asked for again when it changes, and now and then for the cards.
+  const said = await scoreOf(id);
+  const got = await kept(`match:${id}`, (old) => old.done ? 30 * 24 * HOUR
+    : said && old.score !== said ? 20_000 : said ? Math.max(5 * MIN, livePace()) : livePace(), async () => {
     const f = (await ask(`/fixtures/${n}`))?.fixture;
     if (!f) return null;
     const kinds: Record<string, string> = { goal: "goal", own_goal: "own", penalty: "pen", penalty_goal: "pen", missed_penalty: "miss", yellow_card: "yellow", red_card: "red", second_yellow: "red", yellow_red_card: "red", substitution: "sub" };
     const all = (f.events ?? []) as J[];
     return {
-      id, done: football(f)?.state === "done", stadium: f.home_stadium ?? null,
+      id, score: said, done: football(f)?.state === "done", stadium: f.home_stadium ?? null,
       events: all.filter((e) => kinds[e.event_type]).map((e) => ({
         kind: /own/i.test(e.extra_info ?? "") ? "own" : /penalt/i.test(e.extra_info ?? "") && e.event_type === "goal" ? "pen" : kinds[e.event_type],
         minute: String(e.minute ?? "").replace("'", ""), side: e.team_side, player: e.player_name ?? "", other: e.event_type === "substitution" ? e.extra_info ?? "" : undefined,
