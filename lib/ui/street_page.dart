@@ -9,7 +9,6 @@ import '../core/theme.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import '../state/street.dart';
-import '../sync/pretend.dart';
 import 'account_page.dart';
 import 'cinema_front.dart';
 import 'first_run.dart' show Avatar;
@@ -102,8 +101,6 @@ class _StreetPageState extends State<StreetPage> {
         const Text('ضيف صديقك، وتطلع سينمته هنا. من يشغل فلم تضوي، وتدخل تشوف وياه.', style: TextStyle(color: Color(0xFFC9C5C1), fontSize: 16, height: 1.7)),
         const SizedBox(height: 16),
         Btn('ضيف صديق', () => showFriends(context), icon: Icons.person_add_alt_1_rounded),
-        const SizedBox(height: 8),
-        const TryAlone(),
       ]);
       final fronts = [
         for (final n in lit)
@@ -122,7 +119,7 @@ class _StreetPageState extends State<StreetPage> {
                   inside: [n, ...n.seats]),
               [
                 Btn(n.seats.isEmpty ? 'ادخل وياه' : 'ادخل وياهم', () => unawaited(enterHall(context, n))),
-                note(n.id == Pretend.id ? 'صديق تجريبي، مو حقيقي' : _inside(n)),
+                note(_inside(n)),
               ]),
         lot(
             wide * .72,
@@ -332,42 +329,8 @@ class _FriendsDialogState extends State<FriendsDialog> {
                         icon: const Icon(Icons.person_remove_alt_1_rounded, color: C.muted, size: 21)),
                 ]),
               ),
-            const SizedBox(height: 14),
-            const TryAlone(),
           ]),
         ),
-      ),
-    );
-  }
-}
-
-/// Brings a made-up friend to the street, or sends him away.
-class TryAlone extends StatelessWidget {
-  const TryAlone({super.key});
-  @override
-  Widget build(BuildContext context) {
-    final s = AppScope.of(context).street;
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: TextButton.icon(
-        onPressed: s.pretending
-            ? null
-            : () async {
-                final on = s.pretend == null, ok = await s.tryAlone(on);
-                if (!context.mounted || !on) return;
-                final said = ScaffoldMessenger.of(context);
-                // Out of the way of the street, when this was pressed in the list of friends.
-                if (ModalRoute.of(context) is PopupRoute) Navigator.of(context).pop();
-                said.showSnackBar(SnackBar(duration: const Duration(seconds: 7), content: Text(ok ? 'سالم فتح سينمته بشارعك. ادخل وياه، أو شغّل فلم وهو يدخل عليك' : 'ما كدرنا نشغّل فلم من اشتراكك هسه، جرب بعد شوية')));
-              },
-        icon: s.pretending
-            ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2.4))
-            : Icon(s.pretend == null ? Icons.smart_toy_outlined : Icons.close_rounded, size: 20),
-        label: Text(s.pretending
-            ? 'سالم ديختار فلم من اشتراكك'
-            : s.pretend == null
-                ? 'جرب بوحدك ويا صديق تجريبي'
-                : 'طلّع الصديق التجريبي'),
       ),
     );
   }

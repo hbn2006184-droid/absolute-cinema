@@ -28,8 +28,6 @@ def answer(what, b):
         seats.update(ready=b['seat_ready'], wants=b['seat_wants'], seen=now)
         return {'now': time.time(), 'host': {'id': 'host', 'name': 'علي', 'avatar': 'fox'}, 'show': dict(show), 'seats': sitting(),
                 'print': dict(prints) if prints and b['seat_wants'] else None}
-    if what == 'street_me': return {'code': 'ABCD2345', 'open': True}
-    if what == 'street_look': return {'now': now, 'friends': []}
     if what == 'seat_leave':
         seats.clear()
     return {}

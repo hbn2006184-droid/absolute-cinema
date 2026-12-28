@@ -44,18 +44,6 @@ jobs:
           Start-Sleep 55
           $one, $two | Stop-Process -ErrorAction SilentlyContinue
           Write-Host "::notice::Most connections at once: $(((Invoke-RestMethod http://127.0.0.1:8097/most) | ConvertTo-Json -Compress))"
-      - name: Alone with the made-up friend
-        shell: pwsh
-        run: |
-          Start-Process python 'test/together/server.py film' -WindowStyle Hidden; Start-Sleep 4
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          function Shot($n) { $p = New-Object System.Drawing.Bitmap $b.Width, $b.Height; [System.Drawing.Graphics]::FromImage($p).CopyFromScreen([System.Drawing.Point]::Empty, [System.Drawing.Point]::Empty, $b.Size); $p.Save("$PWD/together/$n.png") }
-          $app = Start-Process (Get-Item build/windows/x64/runner/Release/absolute_cinema.exe) '--alone' -PassThru
-          Start-Sleep 112
-          foreach ($i in 1..14) { Start-Sleep 2; Shot ('alone-{0:00}' -f $i) }
-          $app | Stop-Process -ErrorAction SilentlyContinue
-          if (Test-Path alone.txt) { Write-Host "::notice::$((Get-Content alone.txt) -join '%0A')" } else { Write-Host '::error::Nothing was written'; exit 1 }
       - name: Measure
         shell: bash
         run: python test/together/judge.py
