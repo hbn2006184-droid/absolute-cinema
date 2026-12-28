@@ -39,7 +39,7 @@ class _PickPageState extends State<PickPage> {
   bool _looking = true, _going = false;
   int _asked = 0;
   late int? _open = widget.open;
-  final _pages = PageController(viewportFraction: .66, initialPage: 1);
+  final _pages = PageController(viewportFraction: .56, initialPage: 1);
 
   @override
   void initState() {
@@ -146,13 +146,13 @@ class _PickPageState extends State<PickPage> {
         child: Container(
           width: double.infinity,
           margin: EdgeInsets.all(phone ? 20 : 22),
-          padding: EdgeInsets.symmetric(horizontal: phone ? 10 : 24, vertical: phone ? 16 : 22),
+          padding: EdgeInsets.symmetric(horizontal: phone ? 10 : 24, vertical: phone ? 11 : 22),
           decoration: BoxDecoration(color: paper, borderRadius: BorderRadius.circular(6)),
           child: Column(children: [
             Text('شنو نشوف الليلة؟',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: C.bg, fontSize: phone ? 27 : 38, fontWeight: FontWeight.w800, height: 1.35)),
-            SizedBox(height: phone ? 12 : 16),
+                style: TextStyle(color: C.bg, fontSize: phone ? 25 : 38, fontWeight: FontWeight.w800, height: 1.35)),
+            SizedBox(height: phone ? 8 : 16),
             Wrap(
                 alignment: WrapAlignment.center,
                 crossAxisAlignment: WrapCrossAlignment.center,
@@ -262,6 +262,9 @@ class _PickPageState extends State<PickPage> {
     ]);
   }
 
+  /// Small enough on a phone that the buttons under it need no scrolling.
+  double get _small => (156 + (MediaQuery.sizeOf(context).height - 844) * .6).clamp(120, 230);
+
   static String _count(int n) => n < 1000 ? '$n' : n < 1000000 ? '${n ~/ 1000} ألف' : '${(n / 1000000).toStringAsFixed(1)} مليون';
 
   Widget _nothing() => Padding(
@@ -305,7 +308,7 @@ class _PickPageState extends State<PickPage> {
         final i = at.round();
         return Column(children: [
           SizedBox(
-            height: 352,
+            height: _small * 1.5 + 44,
             child: PageView.builder(
               controller: _pages,
               itemCount: board.length,
@@ -315,7 +318,7 @@ class _PickPageState extends State<PickPage> {
                 return Center(
                   child: Transform.scale(
                     scale: 1 - far * .14,
-                    child: Opacity(opacity: 1 - far * .5, child: _poster(board[n], 208)),
+                    child: Opacity(opacity: 1 - far * .5, child: _poster(board[n], _small)),
                   ),
                 );
               },
@@ -367,7 +370,7 @@ class _PickPageState extends State<PickPage> {
                   child: Column(children: [_sign(), _choices()])),
             ),
           ),
-          SizedBox(height: phone ? 24 : 36),
+          SizedBox(height: phone ? 18 : 36),
           Center(
               child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1160), child: _posters())),
         ],
