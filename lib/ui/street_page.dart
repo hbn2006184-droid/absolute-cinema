@@ -75,7 +75,7 @@ class _StreetPageState extends State<StreetPage> {
     final me = Viewer(id: app.cloud.email, name: app.profileName.isEmpty ? 'مالتك' : app.profileName, avatar: app.avatar);
     return LayoutBuilder(builder: (context, box) {
       final under = phone ? tabsOf(context) + 96 : 150.0;
-      final ground = box.maxHeight - under, room = ground - (phone ? topOf(context) + 118 : 104);
+      final ground = box.maxHeight - under, room = ground - (phone ? topOf(context) + 118 : 150);
       final tall = min(room, phone ? 560.0 : 640.0);
       final wide = phone ? min(box.maxWidth * .8, tall * .72) : min(tall * .68, 420.0);
       Widget lot(double width, double height, Widget front, List<Widget> below) => SizedBox(
@@ -90,10 +90,18 @@ class _StreetPageState extends State<StreetPage> {
                   child: Column(mainAxisSize: MainAxisSize.min, children: below)),
             ]),
           );
+      final mineTall = phone && all.isEmpty ? .5 : .7;
       Widget note(String t) => Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, height: 1.4, color: Color(0xFFD9D5D0))));
 
+      final invite = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('شارعك فارغ', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        const Text('ضيف صديقك، وتطلع سينمته هنا. من يشغل فلم تضوي، وتدخل تشوف وياه.', style: TextStyle(color: Color(0xFFC9C5C1), fontSize: 16, height: 1.7)),
+        const SizedBox(height: 16),
+        Btn('ضيف صديق', () => showFriends(context), icon: Icons.person_add_alt_1_rounded),
+      ]);
       final fronts = [
         for (final n in lit)
           lot(
@@ -115,25 +123,13 @@ class _StreetPageState extends State<StreetPage> {
               ]),
         lot(
             wide * .72,
-            tall * .7,
-            CinemaFront(width: wide * .72, ground: ground, height: tall * .7, of: me, words: _s.open ? 'سينمتك' : 'بابك مسدود'),
+            tall * mineTall,
+            CinemaFront(width: wide * .72, ground: ground, height: tall * mineTall, of: me, words: _s.open ? 'سينمتك' : 'بابك مسدود'),
             [note(_s.open ? 'تضوي من تشغل فلم' : 'محد يشوف شنو تشغل')]),
         for (final n in dark)
           lot(wide * .66, tall * .62, CinemaFront(width: wide * .66, ground: ground, height: tall * .62, of: n, words: 'مسدودة'),
               [note(n.last.isEmpty ? 'بعده ما عرض شي' : 'آخر عرض: ${n.last}')]),
-        if (all.isEmpty)
-          SizedBox(
-            width: phone ? box.maxWidth * .74 : 380,
-            height: ground,
-            child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('شارعك فارغ', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 6),
-              const Text('ضيف صديقك، وتطلع سينمته هنا. من يشغل فلم تضوي، وتدخل تشوف وياه.', style: TextStyle(color: Color(0xFFC9C5C1), fontSize: 16, height: 1.7)),
-              const SizedBox(height: 16),
-              Btn('ضيف صديق', () => showFriends(context), icon: Icons.person_add_alt_1_rounded),
-              const SizedBox(height: 40),
-            ]),
-          ),
+        if (all.isEmpty && !phone) SizedBox(width: 400, height: ground, child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [invite, const SizedBox(height: 40)])),
       ];
       return Stack(children: [
         Positioned.fill(child: NightSky(ground: ground)),
@@ -161,6 +157,7 @@ class _StreetPageState extends State<StreetPage> {
             ),
           ),
         ),
+        if (phone && all.isEmpty) Positioned(top: topOf(context) + 140, left: padOf(context), right: padOf(context), child: invite),
         if (!phone) Positioned(left: 0, right: 0, top: ground + 24, child: Container(height: 4, color: const Color(0xFF24242A))),
         PositionedDirectional(
           top: phone ? topOf(context) + 66 : 96,

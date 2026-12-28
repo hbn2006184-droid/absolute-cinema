@@ -257,7 +257,7 @@ class _TopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        final labels = box.maxWidth >= 1000;
+        final labels = box.maxWidth >= 1130;
         Widget tab(Section x) {
           final on = x == at;
           return Semantics(
@@ -304,7 +304,7 @@ class _TopBar extends StatelessWidget {
                         padding: const EdgeInsets.all(4),
                         child: Row(mainAxisSize: MainAxisSize.min, children: [
                           const Logo(width: 42),
-                          if (box.maxWidth >= 1120) ...const [
+                          if (box.maxWidth >= 1250) ...const [
                             SizedBox(width: 12),
                             Text(appName,
                                 textDirection: TextDirection.ltr,

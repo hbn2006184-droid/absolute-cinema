@@ -76,17 +76,20 @@ class PhoneTabs extends StatelessWidget {
           onTap: () => _go(context, x),
           child: AnimatedContainer(
             duration: motion(context, 180),
-            margin: const EdgeInsets.all(4),
+            margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
             decoration: BoxDecoration(
                 color: on ? const Color(0x33FFFFFF) : const Color(0x00FFFFFF), borderRadius: BorderRadius.circular(28)),
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
               Icon(x.icon, size: 23, color: color),
               const SizedBox(height: 2),
-              Text(x.label,
-                  maxLines: 1,
-                  softWrap: false,
-                  style: TextStyle(
-                      fontSize: 10.5, height: 1.4, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: color)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(x.label,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                        fontSize: 10.5, height: 1.4, fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: color)),
+              ),
             ]),
           ),
         ),

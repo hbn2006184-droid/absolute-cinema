@@ -22,8 +22,28 @@ class Glow {
     Glow(Color(0xFF6BA53C), Color(0xFFC0E68C)),
   ];
 
-  /// Always the same for the same person, on every device.
-  static Glow of(String id) => all[_sum(id) % all.length];
+  static Glow of(String id) => all[Looks.of(id).$1];
+}
+
+/// Which light and which shape each cinema has. Neighbours never look alike while there are enough of both.
+abstract final class Looks {
+  static final _given = <String, (int, int)>{};
+
+  static (int, int) of(String id) => _given[id] ??= () {
+        int free(int from, int all, Iterable<int> taken) {
+          for (var i = 0; i < all; i++) {
+            if (!taken.contains((from + i) % all)) return (from + i) % all;
+          }
+          return from % all;
+        }
+
+        final n = _given.length, sum = _sum(id);
+        final last = _given.values.skip(max(0, n - Glow.all.length + 1));
+        return (
+          free(sum, Glow.all.length, last.map((g) => g.$1)),
+          free(sum ~/ 6, FrontShape.values.length, last.skip(max(0, last.length - FrontShape.values.length + 1)).map((g) => g.$2)),
+        );
+      }();
 }
 
 int _sum(String id) => id.codeUnits.fold(7, (a, b) => (a * 31 + b) & 0xFFFFFF);
@@ -31,7 +51,7 @@ int _sum(String id) => id.codeUnits.fold(7, (a, b) => (a * 31 + b) & 0xFFFFFF);
 enum FrontShape {
   deco, arch, tower, slab, gable;
 
-  static FrontShape of(String id) => values[(_sum(id) ~/ 6) % values.length];
+  static FrontShape of(String id) => values[Looks.of(id).$2];
 
   Path outline(Rect r) {
     Path line(List<(double, double)> l) => Path()

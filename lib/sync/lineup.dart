@@ -44,8 +44,8 @@ Future<Lineup?> lineUp(Int16List sound, double from, String print, double start,
         final m = findSound(Soundprint.of(sound, tempo: t, pitch: pitch), his);
         if (m == null || !m.sure || (best != null && m.wrong >= best.wrong)) continue;
         best = m;
+        // Two of the speeds are a thousandth apart, so all are tried and the best fit wins.
         tempo = t;
-        if (m.wrong < .12) break;
       }
       return best == null ? null : Lineup(tempo: tempo, shift: start + best.at - from * tempo, sure: true);
     });

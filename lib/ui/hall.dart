@@ -122,8 +122,8 @@ class _HallDoorPageState extends State<HallDoorPage> {
     );
     return Scaffold(
       body: LayoutBuilder(builder: (context, box) {
-        final ground = box.maxHeight - (phone ? 110 : 70);
-        final height = phone ? ground * .84 : ground * 1.1, width = phone ? box.maxWidth * 1.1 : min(height * .82, box.maxWidth * .56);
+        final ground = box.maxHeight - (phone ? 262 : 70);
+        final height = phone ? ground * .88 : ground * 1.1, width = phone ? box.maxWidth * 1.1 : min(height * .82, box.maxWidth * .56);
         return Stack(clipBehavior: Clip.hardEdge, children: [
           Positioned.fill(child: NightSky(ground: ground)),
           Positioned(
@@ -151,7 +151,7 @@ class _HallDoorPageState extends State<HallDoorPage> {
             ),
           ),
           if (phone)
-            Positioned(left: 0, right: 0, bottom: 56, child: Center(child: steps))
+            Positioned(left: 0, right: 0, bottom: 30, child: Center(child: steps))
           else
             Positioned(left: max(24, (box.maxWidth - width) / 4 - 150), top: box.maxHeight * .46, child: steps),
           PositionedDirectional(
