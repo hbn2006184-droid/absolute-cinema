@@ -10,6 +10,7 @@ import 'package:absolute_cinema/data/store.dart';
 import 'package:absolute_cinema/data/xtream_client.dart';
 import 'package:absolute_cinema/state/app_state.dart';
 import 'package:absolute_cinema/state/street.dart';
+import 'package:absolute_cinema/sync/pretend.dart';
 import 'package:absolute_cinema/ui/hall.dart';
 import 'package:absolute_cinema/ui/open.dart';
 import 'package:absolute_cinema/ui/vod_player_page.dart';
@@ -89,6 +90,28 @@ Future<void> main(List<String> args) async {
       // Closed meanwhile.
     }
   });
+  if (args.contains('--alone')) {
+    // One viewer with the made-up friend: in his hall first, then as a host he walks in on.
+    Pretend.begin = 60;
+    final lines = <String>[];
+    void write(String l) => File('alone.txt').writeAsStringSync((lines..add(l)).join('\n'));
+    write('opened: ${await s.street.tryAlone(true)}');
+    if (!context.mounted) return;
+    unawaited(enterHall(context, Pretend.viewer));
+    final began = ServerClock.here();
+    for (var i = 0; i < 50; i++) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      final at = _player() == null ? null : double.tryParse(await (_player()!.platform as NativePlayer).getProperty('time-pos'));
+      final show = s.street.pretend!.neighbour(0).show!;
+      write('${(ServerClock.here() - began).toStringAsFixed(0)} s: ${at == null ? 'no film' : (at - show.placeAt(ServerClock.here())).toStringAsFixed(2)} ${show.playing ? '' : 'stopped'}');
+    }
+    if (!context.mounted) return;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    await Future<void>.delayed(const Duration(seconds: 2));
+    if (!context.mounted) return;
+    unawaited(push(context, VodPlayerPage(state: s, title: film, episodes: const [], index: 0)));
+    return;
+  }
   if (!host) return unawaited(enterHall(context, const Viewer(id: 'host', name: 'علي', avatar: 'fox')));
   unawaited(push(context, VodPlayerPage(state: s, title: film, episodes: const [], index: 0)));
   Future<void> after(int seconds, Future<void> Function(Player) what) =>

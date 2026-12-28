@@ -3,6 +3,7 @@ import 'dart:math';
 
 import '../data/account_client.dart';
 import '../data/models.dart';
+import '../sync/pretend.dart';
 import 'app_state.dart';
 
 /// What a film is, said so that another subscription can find its own copy. Never where it comes from.
@@ -122,6 +123,25 @@ class Street {
   AccountProblem? problem;
   Timer? _timer;
 
+  /// A made-up friend, for trying all this alone.
+  Pretend? pretend;
+  bool pretending = false;
+
+  /// Lets him in or sends him away. False when no film of the library could be opened for him.
+  Future<bool> tryAlone(bool on) async {
+    if (!on) {
+      pretend = null;
+      await look();
+      return true;
+    }
+    pretending = true;
+    app.changed();
+    pretend = await Pretend.open(app);
+    pretending = false;
+    await look();
+    return pretend != null;
+  }
+
   bool get can => app.cloud.signedIn;
 
   Future<Map<String, dynamic>> _ask(String what, [Map<String, Object?> about = const {}]) async {
@@ -147,7 +167,10 @@ class Street {
     try {
       if (code.isEmpty) await _settle();
       final r = await _ask('street_look');
-      friends = [for (final f in r['friends'] as List) Neighbour.fromJson(f as Map<String, dynamic>)];
+      friends = [
+        if (pretend case final p?) p.neighbour(clock.ahead),
+        for (final f in r['friends'] as List) Neighbour.fromJson(f as Map<String, dynamic>),
+      ];
       problem = null;
     } on AccountException catch (e) {
       problem = e.problem;
@@ -196,6 +219,7 @@ class Street {
   }
 
   Future<void> drop(String friend) async {
+    if (friend == Pretend.id) return unawaited(tryAlone(false));
     try {
       await _ask('street_drop', {'friend_id': friend});
     } on AccountException catch (e) {
@@ -206,12 +230,27 @@ class Street {
 
   // From the players
 
-  Future<Map<String, dynamic>> show(String item, ShowAbout about, double pos, bool playing) =>
-      _ask('show_beat', {'show_item': item, 'show_about': about.toJson(), 'show_pos': pos, 'show_at': clock.now, 'show_playing': playing});
+  Future<Map<String, dynamic>> show(String item, ShowAbout about, double pos, bool playing) async {
+    final r = await _ask(
+        'show_beat', {'show_item': item, 'show_about': about.toJson(), 'show_pos': pos, 'show_at': clock.now, 'show_playing': playing});
+    return pretend?.join(item, r) ?? r;
+  }
+
   Future<void> close() => _ask('show_beat', {'show_item': '', 'show_about': null, 'show_pos': 0, 'show_at': 0, 'show_playing': false});
-  Future<void> print(String item, double start, String codes) =>
-      _ask('show_print', {'show_item': item, 'print_start': start, 'print_codes': codes});
-  Future<Map<String, dynamic>> sit(String host, {required bool ready, required bool wants}) =>
-      _ask('seat_beat', {'host_id': host, 'seat_ready': ready, 'seat_wants': wants});
-  Future<void> leave(String host) => _ask('seat_leave', {'host_id': host});
+  Future<void> print(String item, double start, String codes) {
+    pretend?.heard();
+    return _ask('show_print', {'show_item': item, 'print_start': start, 'print_codes': codes});
+  }
+
+  Future<Map<String, dynamic>> sit(String host, {required bool ready, required bool wants}) async {
+    if (host == Pretend.id) {
+      final me = Viewer(id: 'me', name: app.profileName.isEmpty ? 'أنت' : app.profileName, avatar: app.avatar);
+      return pretend?.sit(me, clock.ahead, ready: ready, wants: wants) ?? const {'closed': true};
+    }
+    return _ask('seat_beat', {'host_id': host, 'seat_ready': ready, 'seat_wants': wants});
+  }
+
+  Future<void> leave(String host) async {
+    if (host != Pretend.id) await _ask('seat_leave', {'host_id': host});
+  }
 }
