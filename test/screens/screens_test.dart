@@ -323,7 +323,7 @@ void main() {
         s.street.friends = const [];
       }));
   testWidgets('friends', (t) => shoot(t, 'friends', const FriendsDialog(), before: neighbours));
-  testWidgets('the door of a hall', (t) => shoot(t, 'hall_door', const HallDoorPage(host: _ali, posed: (VisitStep.sound, null)), before: neighbours));
+  testWidgets('the door of a hall', (t) => shoot(t, 'hall_door', const HallDoorPage(host: _ali, posed: (VisitStep.place, null)), before: neighbours));
   testWidgets('a hall without the film', (t) => shoot(t, 'hall_missing', const HallDoorPage(host: _zain, posed: (VisitStep.film, '"رمل أحمر" مو موجود باشتراكك')), before: neighbours));
   testWidgets('the first row', (t) => shoot(t, 'hall_row', _hall(false), height: 810));
   testWidgets('the lights', (t) => shoot(t, 'hall_lights', _hall(true), height: 810));
@@ -333,7 +333,7 @@ void main() {
         s.street.friends = const [];
       }));
   testWidgets('phone, friends', (t) => phone(t, 'friends', const FriendsDialog(), before: neighbours));
-  testWidgets('phone, the door of a hall', (t) => phone(t, 'hall_door', const HallDoorPage(host: _ali, posed: (VisitStep.sound, null)), before: neighbours));
+  testWidgets('phone, the door of a hall', (t) => phone(t, 'hall_door', const HallDoorPage(host: _ali, posed: (VisitStep.place, null)), before: neighbours));
   testWidgets('phone, the first row', (t) => phone(t, 'hall_row', _hall(false), lying: true));
   testWidgets('phone, the lights', (t) => phone(t, 'hall_lights', _hall(true), lying: true));
   testWidgets('update notice', (t) => shoot(t, 'update', const Shell(start: Section.series), before: (s) => s.updates

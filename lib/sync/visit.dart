@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart' hide Category;
 
 import '../data/account_client.dart';
+import '../data/grouping.dart' show qualityOf;
 import '../data/models.dart';
 import '../state/app_state.dart';
 import '../state/street.dart';
@@ -12,8 +14,6 @@ import 'lineup.dart';
 /// The way into a friend's hall, step by step.
 enum VisitStep {
   film('الفلم موجود باشتراكك'),
-  copy('اختيار أقرب نسخة'),
-  sound('ضبط الصوت والصورة'),
   place('توصل لنفس اللحظة');
 
   const VisitStep(this.label);
@@ -41,7 +41,18 @@ class Visit extends ChangeNotifier {
   String? _print, _item;
   double _printStart = 0;
   Timer? _timer;
-  bool _busy = false;
+  bool _busy = false, _wants = false, _settled = false;
+
+  /// The host moved on to another film, episode or copy.
+  bool moved = false;
+  String? _word;
+
+  /// Something to tell the viewer, once.
+  String? takeWord() {
+    final w = _word;
+    _word = null;
+    return w;
+  }
 
   /// Where this device's copy should stand now.
   double? get target => show == null ? null : line.ours(show!.placeAt(_street.clock.now));
@@ -50,14 +61,14 @@ class Visit extends ChangeNotifier {
     if (_busy || over) return;
     _busy = true;
     try {
-      final r = await _street.sit(host.id, ready: ready, wants: _print == null);
+      final r = await _street.sit(host.id, ready: ready, wants: _wants && _print == null);
       if (over) return;
       if (r['closed'] == true) {
         closed = true;
       } else {
         final s = Show.fromJson(r['show'] as Map<String, dynamic>);
         // Another film or copy: what was lined up no longer holds.
-        if (_item != null && s.item != _item) _print = null;
+        if (_item != null && s.item != _item) moved = true;
         _item = s.item;
         show = s;
         seats = viewers(r['seats']);
@@ -74,9 +85,13 @@ class Visit extends ChangeNotifier {
     }
   }
 
+  /// While the film stands still, its start must not be missed.
   void _run() {
     _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) => unawaited(_beat()));
+    _timer = Timer(Duration(milliseconds: ready && show?.playing == false ? 500 : 1000), () async {
+      await _beat();
+      if (!over) _run();
+    });
   }
 
   void _fail(String words) {
@@ -118,65 +133,49 @@ class Visit extends ChangeNotifier {
       _fail(about.kind == TitleKind.movie ? '"${about.name}" مو موجود باشتراكك' : 'هاي الحلقة من "${about.name}" مو موجودة باشتراكك');
       return false;
     }
-    _to(VisitStep.copy);
-    ({Title title, List<Episode> episodes, int index})? spare;
-    Lineup? spareLine;
-    var heardAny = false;
-    for (final c in copies.take(4)) {
-      final uri = c.episodes.isEmpty ? app.client!.movieUrl(c.title) : app.client!.episodeUrl(c.episodes[c.index]);
-      final from = show!.placeAt(_street.clock.now);
-      // The first look also says how long this copy is.
-      var heard = await hear(uri, from, 20);
-      if (over) return false;
-      if (heard == null) continue;
-      heardAny = true;
-      _to(VisitStep.sound);
-      final speed = tempoOf(about.seconds, heard.seconds);
-      if (spare == null || (speed == 1 && spareLine!.tempo != 1)) {
-        spare = c;
-        spareLine = Lineup(tempo: speed ?? 1);
-      }
-      if (!await _until(() => _print != null, const Duration(seconds: 40))) break;
-      if (show!.item != item) return enter();
-      // The print is a minute long; a piece from its middle leaves room for half a minute either way, and the others reach further.
-      final middle = (_printStart + 20) / (speed ?? 1);
-      final places = [if ((from - middle).abs() < 12) from, middle, middle - 45, middle + 45, middle - 90, middle + 90];
-      for (final (i, at) in places.indexed) {
-        if (at < 0 && i > 0) continue;
-        if (i > 0 || (from - at).abs() > .01) heard = await hear(uri, at < 0 ? 0 : at, 20);
-        if (over) return false;
-        if (heard == null) break;
-        final l = await lineUp(heard.sound, at < 0 ? 0 : at, _print!, _printStart, hint: speed);
-        if (over) return false;
-        if (l != null) return _sit(c, l);
-      }
-      // A dubbed copy may carry the host's language as its second sound.
-      final second = await hear(uri, middle < 0 ? 0 : middle, 20, track: 2);
-      if (over) return false;
-      if (second != null) {
-        final l = await lineUp(second.sound, middle < 0 ? 0 : middle, _print!, _printStart, hint: speed);
-        if (l != null) return _sit(c, l);
-      }
-      _to(VisitStep.copy);
-    }
-    if (over) return false;
-    if (closed) {
-      _fail('${host.name} طلع من الفلم');
-      return false;
-    }
-    if (!heardAny || spare == null) {
-      _fail('الفلم موجود باشتراكك، بس ما دا يشتغل هسه');
-      return false;
-    }
-    // No proof from the sound: as close as the clock allows, and the viewer can move it.
-    return _sit(spare, spareLine!);
-  }
-
-  bool _sit(({Title title, List<Episode> episodes, int index}) c, Lineup l) {
-    found = c;
-    line = l;
+    _item = item;
+    found = copies.first;
     _to(VisitStep.place);
     return true;
+  }
+
+  /// Once the film is open and says how long it is: copies of one length start together, and nothing more is needed.
+  /// Otherwise their sounds are compared beside the film, when both subscriptions have room, and the film is moved into place.
+  Future<void> settle(double seconds, Future<bool> Function() spare) async {
+    final f = found, about = show?.about;
+    if (_settled || f == null || about == null || seconds <= 0) return;
+    _settled = true;
+    if (about.seconds <= 0 || (about.seconds - seconds).abs() < 1.2) return;
+    final speed = tempoOf(about.seconds, seconds);
+    // The same film at another speed: its beginning is the best guess until the sound says more.
+    if (speed != null && speed != 1) line = Lineup(tempo: speed);
+    if (await spare() && !over) {
+      _wants = true;
+      final heard = await _until(() => _print != null, const Duration(seconds: 45));
+      _wants = false;
+      if (heard && await _compare(f, speed) || over) return;
+    }
+    _word = 'نسختك تختلف شوية عن نسخة ${host.name}. إذا أكو فرق، عدّله من زر الضبط';
+    if (!over) notifyListeners();
+  }
+
+  Future<bool> _compare(({Title title, List<Episode> episodes, int index}) f, double? speed) async {
+    final uri = f.episodes.isEmpty ? app.client!.movieUrl(f.title) : app.client!.episodeUrl(f.episodes[f.index]);
+    // The print is a minute long; a piece from its middle leaves room for half a minute either way, and the others reach further.
+    final middle = (_printStart + 20) / (speed ?? 1);
+    for (final by in const [0, -45, 45]) {
+      final at = max(0, middle + by).toDouble();
+      final h = await hear(uri, at, 20);
+      if (over || moved || h == null) return false;
+      final l = await lineUp(h.sound, at, _print!, _printStart, hint: speed);
+      if (over || moved) return false;
+      if (l != null) {
+        line = l;
+        notifyListeners();
+        return true;
+      }
+    }
+    return false;
   }
 
   /// This subscription's copies of the film or the episode, the preferred one first.
@@ -184,8 +183,10 @@ class Visit extends ChangeNotifier {
     if (app.client == null) return const [];
     final t = app.byKey(a.key) ?? app.inSource(a.wanted);
     if (!t.available) return const [];
-    final best = app.bestVersion(t);
-    final all = [best, ...app.versions(t).where((v) => v.id != best.id)];
+    final best = app.bestVersion(t), quality = qualityOf(a.copy);
+    // The host's very copy first, then one of its quality, then the preferred one.
+    int rank(Title v) => a.copy.isNotEmpty && v.rawName == a.copy ? 0 : v.id == best.id ? 2 : a.copy.isNotEmpty && qualityOf(v.rawName) == quality ? 1 : 3;
+    final all = [...app.versions(t)]..sort((x, y) => rank(x).compareTo(rank(y)));
     if (a.kind == TitleKind.movie) return [for (final v in all) (title: v, episodes: const <Episode>[], index: 0)];
     final out = <({Title title, List<Episode> episodes, int index})>[];
     for (final v in all.take(4)) {
@@ -208,9 +209,6 @@ class Visit extends ChangeNotifier {
     line = Lineup(tempo: line.tempo, shift: line.shift - seconds * line.tempo, sure: line.sure);
     notifyListeners();
   }
-
-  /// Whether the host moved on to something else than what was lined up.
-  bool get moved => found != null && _item != null && _print == null;
 
   @override
   void dispose() {

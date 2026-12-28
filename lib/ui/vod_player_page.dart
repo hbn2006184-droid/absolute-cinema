@@ -108,7 +108,15 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
       player.stream.duration.listen((d) {
         if (d > Duration.zero && mounted) setState(() => _duration = d);
       }),
-      player.stream.buffering.listen((_) => _hosting?.tell()),
+      player.stream.buffering.listen((b) {
+        // A short hiccup is nobody's business; a real wait is told to the guests.
+        _waiting?.cancel();
+        if (!b && !_stuck) return;
+        _waiting = Timer(Duration(milliseconds: b ? 900 : 0), () {
+          _stuck = b && player.state.playing;
+          _hosting?.tell();
+        });
+      }),
       player.stream.position.listen(_moved),
       player.stream.playing.listen((v) {
         _hosting?.tell();
@@ -161,6 +169,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     _save();
     _tick.cancel();
     _pace?.cancel();
+    _waiting?.cancel();
     _rowOff?.cancel();
     unawaited(_hosting?.close());
     widget.visit
@@ -184,6 +193,8 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
   List<Viewer> _seats = const [];
   bool _row = false, _leaving = false;
   double _rate = 1;
+  Timer? _waiting;
+  bool _stuck = false;
 
   /// Said over the film for a moment.
   String _said = '';
@@ -208,9 +219,9 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
 
   /// For the street: what plays here at this moment.
   Future<({String item, ShowAbout about, double pos, bool playing})?> _shown() async {
-    if (!mounted || (!_started && !_hearing) || _duration == Duration.zero) return null;
+    if (!mounted || !_started || _duration == Duration.zero) return null;
     final e = _episode;
-    final pos = (_hearing ? null : await tuning.placeOf(player)) ?? _position.inMilliseconds / 1000;
+    final pos = await tuning.placeOf(player) ?? _position.inMilliseconds / 1000;
     return (
       item: '${_title.key}/${e?.season ?? 0}/${e?.number ?? 0}/${_title.id.hashCode}',
       about: ShowAbout(
@@ -223,9 +234,10 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
           episode: e?.number ?? 0,
           seconds: _duration.inMilliseconds / 1000,
           rate: _speed,
-          waits: _hearing || (player.state.playing && player.state.buffering)),
+          copy: _title.rawName,
+          waits: _stuck),
       pos: pos,
-      playing: player.state.playing && !player.state.buffering && !_hearing,
+      playing: player.state.playing && !_stuck,
     );
   }
 
@@ -241,34 +253,21 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
             : '');
   }
 
-  /// A guest needs a minute of this copy's sound. With one connection to spare the film goes on; otherwise it stops for a moment.
-  bool _hearing = false;
+  /// A guest would like a minute of this copy's sound. Only with a connection to spare, and beside the film: nothing here stops it.
   Future<(double, Heard)?> _hearMine() async {
     final client = widget.state.client;
     if (client == null || !_started || _closed) return null;
     final e = _episode, id = _openId;
-    final url = e == null ? client.movieUrl(_title) : client.episodeUrl(e);
+    if (!await _spare() || _closed || id != _openId) return null;
     final from = max(0, _position.inMilliseconds / 1000 - 25).toDouble();
+    final h = await hear(e == null ? client.movieUrl(_title) : client.episodeUrl(e), from, 60);
+    return h == null || _closed || id != _openId ? null : (from, h);
+  }
+
+  /// Whether the subscription has room for one more connection, for certain.
+  Future<bool> _spare() async {
     final info = await app.checkAccount();
-    if (_closed || id != _openId) return null;
-    final spare = info == null || info.maxConnections == 0 || info.maxConnections - max(1, info.activeConnections) >= 1;
-    if (spare) {
-      final h = await hear(url, from, 60);
-      return h == null || _closed ? null : (from, h);
-    }
-    final playing = player.state.playing, at = _position;
-    setState(() => _hearing = true);
-    _openId++;
-    await player.stop();
-    // The source needs a moment to see that a connection is gone.
-    await Future<void>.delayed(const Duration(milliseconds: 500));
-    final h = await hear(url, from, 60);
-    if (_closed) return null;
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    setState(() => _hearing = false);
-    await _open(at);
-    if (!playing && !_closed) await player.pause();
-    return h == null ? null : (from, h);
+    return info != null && info.maxConnections - max(1, info.activeConnections) >= 1;
   }
 
   /// Where a guest's film should open.
@@ -289,6 +288,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
       unawaited(Navigator.of(context).pushReplacement(stillRoute(HallDoorPage(host: v.host))));
       return;
     }
+    if (v.takeWord() case final w?) _showRow(w);
     if (v.seats.length != _seats.length || v.seats.any((x) => !_seats.contains(x))) {
       _seats = v.seats;
       _showRow();
@@ -305,6 +305,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     final here = await tuning.placeOf(player), target = v.target;
     if (here == null || target == null || !mounted) return;
     v.seated();
+    unawaited(v.settle(_duration.inMilliseconds / 1000, _spare));
     if (show.playing != player.state.playing) unawaited(show.playing ? player.play() : player.pause());
     final step = _follower.next(
         ours: here, target: target, playing: show.playing, base: show.about.rate / v.line.tempo, now: ServerClock.here());
@@ -351,7 +352,6 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
       }
       if (_closed || id != _openId) return;
       await player.setRate(_guest ? _rate : _speed);
-      if (_guest && !widget.visit!.line.sure && mounted) _showRow('ضبطناه تقريبي. إذا أكو فرق، عدّله من زر الضبط');
       await loadDelays();
       if (app.prefs.get(Pick.subLang) == 'off') await player.setSubtitleTrack(SubtitleTrack.no());
     } catch (_) {
@@ -561,7 +561,6 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
       onJump: _guest ? null : (by) => _seek(_position + Duration(seconds: by), quiet: true),
       layers: [
         if (_stopped) IgnorePointer(child: HallLights(who: _hall)),
-        if (_hearing) IgnorePointer(child: Center(child: _Said(Icons.meeting_room_rounded, '${_seats.isEmpty ? 'صديقك' : _seats.last.name} ديدخل، لحظة ونكمل'))),
         if (_seats.isNotEmpty && !_stopped)
           Positioned(
             left: 0,
@@ -576,8 +575,8 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
               ),
             ),
           ),
-        if (_row && _said.isNotEmpty && !_hearing)
-          Positioned(top: Phone.of(context) ? 62 : 96, left: 0, right: 0, child: IgnorePointer(child: Center(child: _Said(null, _said)))),
+        if (_row && _said.isNotEmpty)
+          Positioned(top: Phone.of(context) ? 62 : 96, left: 0, right: 0, child: IgnorePointer(child: Center(child: _Said(_said)))),
         if (!_guest && app.prefs.on(Flag.skipButton) && panel == null && _nextIn == null)
           if (_intro case final i?)
             PositionedDirectional(
@@ -712,7 +711,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
             Icons.tune_rounded,
             'ضبط الفرق وي ${widget.visit!.host.name}',
             () => [
-                  for (final (v, t) in const [(2.0, 'قدّمه ثانيتين'), (.25, 'قدّمه ربع ثانية'), (-.25, 'رجّعه ربع ثانية'), (-2.0, 'رجّعه ثانيتين')])
+                  for (final (v, t) in const [(10.0, 'قدّمه 10 ثواني'), (1.0, 'قدّمه ثانية'), (.25, 'قدّمه ربع ثانية'), (-.25, 'رجّعه ربع ثانية'), (-1.0, 'رجّعه ثانية'), (-10.0, 'رجّعه 10 ثواني')])
                     PopupMenuItem(value: v, child: Text(t)),
                 ],
             (v) => widget.visit!.nudge(v))
@@ -735,17 +734,13 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
 
 /// A few words over the film.
 class _Said extends StatelessWidget {
-  const _Said(this.icon, this.text);
-  final IconData? icon;
+  const _Said(this.text);
   final String text;
   @override
   Widget build(BuildContext context) => Container(
         margin: const EdgeInsets.symmetric(horizontal: 24),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         decoration: BoxDecoration(color: const Color(0xE617171A), borderRadius: BorderRadius.circular(26)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (icon != null) ...[Icon(icon, size: 21), const SizedBox(width: 10)],
-          Flexible(child: Text(text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, height: 1.5))),
-        ]),
+        child: Text(text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.5)),
       );
 }

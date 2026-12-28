@@ -13,13 +13,14 @@ class Hosting {
   final Future<({String item, ShowAbout about, double pos, bool playing})?> Function() now;
   final void Function(List<Viewer>) onSeats;
 
-  /// A guest needs to hear this copy. Gives a stretch of its sound and where it begins.
+  /// A guest needs to hear this copy. Gives a stretch of its sound and where it begins,
+  /// or null when that would disturb the film.
   final Future<(double, Heard)?> Function() onAsked;
 
   List<Viewer> seats = const [];
   Timer? _timer;
   bool _busy = false, _again = false, _over = false, _shown = false, _alone = false;
-  DateTime? _tried;
+  String? _heardFor;
 
   void start() => _plan(const Duration(seconds: 3));
 
@@ -60,8 +61,9 @@ class Hosting {
           : here.isEmpty
               ? const Duration(seconds: 6)
               : const Duration(milliseconds: 1500);
-      if (r['ask'] == true && (_tried == null || DateTime.now().difference(_tried!) > const Duration(seconds: 20))) {
-        _tried = DateTime.now();
+      // Once for each copy: listening takes the line, which the film needs more.
+      if (r['ask'] == true && _heardFor != n.item) {
+        _heardFor = n.item;
         unawaited(_print(n.item));
       }
     } on AccountException {

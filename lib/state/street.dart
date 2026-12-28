@@ -8,7 +8,7 @@ import 'app_state.dart';
 /// What a film is, said so that another subscription can find its own copy. Never where it comes from.
 class ShowAbout {
   const ShowAbout({required this.kind, required this.key, required this.name, this.year, this.tmdbId, this.season = 0, this.episode = 0,
-      this.seconds = 0, this.rate = 1, this.waits = false});
+      this.seconds = 0, this.rate = 1, this.waits = false, this.copy = ''});
   factory ShowAbout.fromJson(Map<String, dynamic> j) => ShowAbout(
       kind: j['kind'] == 'series' ? TitleKind.series : TitleKind.movie,
       key: '${j['key'] ?? ''}',
@@ -19,9 +19,13 @@ class ShowAbout {
       episode: (j['episode'] as num?)?.toInt() ?? 0,
       seconds: (j['seconds'] as num?)?.toDouble() ?? 0,
       rate: ((j['rate'] as num?)?.toDouble() ?? 1).clamp(.25, 4),
-      waits: j['waits'] == true);
+      waits: j['waits'] == true,
+      copy: '${j['copy'] ?? ''}');
   final TitleKind kind;
   final String key, name;
+
+  /// The name of the copy as its list has it, such as one that ends in 4K.
+  final String copy;
   final int? year, tmdbId;
   final int season, episode;
 
@@ -33,7 +37,7 @@ class ShowAbout {
 
   Map<String, Object?> toJson() => {
         'kind': kind.name, 'key': key, 'name': name, 'year': year, 'tmdb': tmdbId, //
-        'season': season, 'episode': episode, 'seconds': seconds, 'rate': rate, 'waits': waits,
+        'season': season, 'episode': episode, 'seconds': seconds, 'rate': rate, 'waits': waits, 'copy': copy,
       };
 
   /// The same words for a search in this device's own library.
