@@ -9,7 +9,6 @@ import 'package:absolute_cinema/data/xtream_client.dart';
 import 'package:absolute_cinema/main.dart' as app;
 import 'package:absolute_cinema/state/account.dart';
 import 'package:absolute_cinema/state/app_state.dart';
-import 'package:absolute_cinema/state/matches.dart';
 import 'package:absolute_cinema/ui/link_page.dart';
 import 'package:absolute_cinema/ui/match_page.dart';
 import 'package:absolute_cinema/ui/pick_page.dart';
