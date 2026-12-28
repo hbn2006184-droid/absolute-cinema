@@ -92,6 +92,7 @@ jobs:
             Expect (-not $app.HasExited) "The app is still open after the $what"
             Stop-Process $app -ErrorAction SilentlyContinue; Start-Sleep 2
           }
+          if (Test-Path frames.txt) { Write-Host "::notice::The ticket: $(Get-Content frames.txt)" }
           # Back and forth while the film plays: the picture must always fit its window, with its black bars in place.
           function Lit($y) { $c = $script:pic.GetPixel(300, [int]$y); return ($c.R + $c.G + $c.B) -gt 90 }
           # A picture taken in the middle of drawing is torn, so a wrong one must stay wrong.

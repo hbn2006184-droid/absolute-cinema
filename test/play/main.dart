@@ -1,6 +1,7 @@
 // Opens the real player on Windows with a film made on the spot, for the pictures in player.yml.
 // flutter build windows -t test/play/main.dart
 import 'dart:async';
+import 'dart:io';
 
 import 'package:absolute_cinema/core/theme.dart';
 import 'package:absolute_cinema/data/grouping.dart';
@@ -16,6 +17,7 @@ import 'package:absolute_cinema/ui/shell.dart';
 import 'package:absolute_cinema/ui/ticket.dart';
 import 'package:absolute_cinema/ui/window.dart';
 import 'package:flutter/material.dart' hide Title;
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:window_manager/window_manager.dart';
@@ -68,6 +70,13 @@ Future<void> main(List<String> args) async {
   if (args.contains('--live')) {
     unawaited(openChannel(context, s.groups, 0));
   } else if (args.contains('--ticket')) {
+    // How long each picture took while the ticket moved, for the notes of the run.
+    final slow = <int>[];
+    SchedulerBinding.instance.addTimingsCallback((all) => slow.addAll([for (final f in all) (f.buildDuration + f.rasterDuration).inMilliseconds]));
+    Timer(const Duration(seconds: 4), () {
+      final list = [...slow]..sort();
+      if (list.isNotEmpty) File('frames.txt').writeAsStringSync('${list.length} pictures, half under ${list[list.length ~/ 2]} ms, nine of ten under ${list[list.length * 9 ~/ 10]} ms, the slowest ${list.last} ms');
+    });
     unawaited(playWithTicket(context, _film, minutes: 112));
   } else if (args.contains('--match')) {
     final g = Game(id: 's1', sport: Sport.football, league: 's24', start: DateTime.now().subtract(const Duration(minutes: 33)), stage: Stage.live, hs: 1, as: 2,
