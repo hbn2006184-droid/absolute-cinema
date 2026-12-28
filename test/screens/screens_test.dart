@@ -301,8 +301,8 @@ void main() {
   testWidgets('phone, what to watch', (t) => phone(t, 'pick', PickPage(posed: board()), before: asked));
   testWidgets('phone, what to watch, a word open', (t) => phone(t, 'pick_open', PickPage(posed: board(), open: 1), height: 1100, before: asked));
   for (final (name, at) in const [('print', .62), ('ready', 1.0), ('tear', 1.5), ('open', 2.55)]) {
-    Widget show() => TicketShow(at: at, curtain: Curtain(), onDone: () {}, picture: const Art('ticket'),
-        ticket: (torn) => FilmTicket(title: Title(kind: TitleKind.movie, id: '1', key: 'k', name: _names[3], poster: 'ticket'), minutes: 112, torn: torn));
+    Widget show() => TicketShow(at: at, curtain: Curtain(), onDone: () {},
+        parts: filmTicket(Title(kind: TitleKind.movie, id: '1', key: 'k', name: _names[3], poster: 'ticket'), 112));
     testWidgets('ticket, $name', (t) => shoot(t, 'ticket_$name', show()));
     testWidgets('phone, ticket, $name', (t) => phone(t, 'ticket_$name', show()));
   }
@@ -342,7 +342,7 @@ void main() {
   testWidgets('phone, match to come', (t) => phone(t, 'match_soon', MatchPage(game: game(5), events: const []), before: stadium));
   testWidgets('phone, league', (t) => phone(t, 'league', const LeaguePage(id: 's24'), before: stadium));
   testWidgets('phone, teams', (t) => phone(t, 'teams', const TeamsPage(), before: stadium));
-  testWidgets('phone, match ticket', (t) => phone(t, 'match_ticket', TicketShow(at: 1.4, curtain: Curtain(), onDone: () {}, picture: const SizedBox(), ticket: (x) => MatchTicket(game(0), 'beIN 1', torn: x, now: night))));
+  testWidgets('phone, match ticket', (t) => phone(t, 'match_ticket', TicketShow(at: 1.4, curtain: Curtain(), onDone: () {}, parts: matchTicket(game(0), 'beIN 1', now: night))));
 
   testWidgets('player', (t) => shoot(t, 'player', _film()));
   for (final p in ['info', 'people', 'similar']) {

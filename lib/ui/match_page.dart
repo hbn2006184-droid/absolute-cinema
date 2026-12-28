@@ -28,8 +28,8 @@ Future<void> enterMatch(BuildContext context, Game g, List<Hall> halls, int at, 
   final curtain = Curtain();
   final hidden = s.matches.hidden;
   final now = Matches.now;
-  showTicket(context, curtain, (torn) => MatchTicket(g, halls[at].label, torn: torn, hidden: hidden, now: now), Arena(g));
-  await Future<void>.delayed(const Duration(milliseconds: 350));
+  showTicket(context, curtain, matchTicket(g, halls[at].label, hidden: hidden, now: now));
+  await curtain.whenPrinted;
   if (!navigator.mounted) return;
   await navigator.push(stillRoute(PlayerPage(state: s, groups: groups, index: at, curtain: curtain)));
 }

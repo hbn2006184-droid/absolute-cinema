@@ -1,7 +1,8 @@
 // Matches, scores and tables for the app, and which channels carry them.
 // Every answer is made once and shared, so ten viewers cost the same as one.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { aliases, leagues, names } from "./names.ts";
+import { initWasm, Resvg } from "npm:@resvg/resvg-wasm@2.6.2";
+import { aliases, flags, leagues, names } from "./names.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const KEY = Deno.env.get("SPORTS_KEY")?.trim() ?? "";
@@ -164,7 +165,7 @@ export function channelsFor(home: string, away: string, start: number, shows: Sh
 
 const side = (name: string, id: string, logo: boolean) => {
   const n = names.get(name);
-  return { id, name: n?.ar ?? name, en: name, color: n?.color, logo };
+  return { id, name: n?.ar ?? name, en: name, color: n?.color, logo: logo || !!flags[name] };
 };
 const iso = (t: number) => new Date(t).toISOString();
 const dayOf = (t: number) => iso(t).slice(0, 10);
@@ -318,6 +319,25 @@ async function table(id: string) {
 
 // ---- crests: fetched once, then served from our own store
 
+/** Many crests are drawings, which the app can't show, so they are turned into pictures here. */
+let pen: Promise<void> | null = null;
+async function drawn(svg: Uint8Array): Promise<Uint8Array | null> {
+  pen ??= fetch("https://cdn.jsdelivr.net/npm/@resvg/resvg-wasm@2.6.2/index_bg.wasm").then((r) => initWasm(r)).catch((e) => { pen = null; throw e; });
+  await pen;
+  const text = new TextDecoder().decode(svg);
+  const wide = Number(text.match(/<svg[^>]*\swidth="([\d.]+)/)?.[1] ?? 1), high = Number(text.match(/<svg[^>]*\sheight="([\d.]+)/)?.[1] ?? 1);
+  const r = new Resvg(text, { fitTo: { mode: high > wide ? "height" : "width", value: 320 }, font: { loadSystemFonts: false } });
+  const png = r.render().asPng();
+  r.free();
+  return png;
+}
+
+/** The name of a team seen in a list or a table. */
+async function nameOf(id: string): Promise<string | null> {
+  const { data } = await db.rpc("sports_name", { team: id });
+  return typeof data === "string" ? data : null;
+}
+
 async function logo(id: string): Promise<Response> {
   if (!/^[sb]\d{1,9}$/.test(id)) return new Response(null, { status: 404 });
   const file = `${id}.img`;
@@ -327,12 +347,19 @@ async function logo(id: string): Promise<Response> {
   if (data) return data.v.ok ? go() : new Response(null, { status: 404, headers: { "Cache-Control": "public, max-age=86400" } });
   if (!KEY) return new Response(null, { status: 404 });
   // Only teams seen in a list or a table may be asked for, so nobody can use up the share with made-up numbers.
-  const { data: known } = await db.rpc("sports_knows", { team: id });
+  const known = await nameOf(id);
   if (!known) return new Response(null, { status: 404 });
-  await db.rpc("sports_spend");
-  const r = await fetch(`${API}${id[0] === "b" ? "/basketball" : ""}/teams/${id.slice(1)}/logo`, { headers: { "X-Api-Key": KEY }, signal: AbortSignal.timeout(15_000) });
-  const type = r.headers.get("content-type") ?? "";
-  const body = r.ok && /^image\/(png|jpe?g|webp)/.test(type) ? new Uint8Array(await r.arrayBuffer()) : null;
+  // Countries have their flags.
+  const flag = flags[known];
+  if (!flag) await db.rpc("sports_spend");
+  const r = await fetch(flag ? `https://flagcdn.com/w320/${flag}.png` : `${API}${id[0] === "b" ? "/basketball" : ""}/teams/${id.slice(1)}/logo`,
+    { headers: flag ? {} : { "X-Api-Key": KEY }, signal: AbortSignal.timeout(15_000) });
+  let type = r.headers.get("content-type") ?? "";
+  let body = r.ok && /^image\/(png|jpe?g|webp|svg)/.test(type) ? new Uint8Array(await r.arrayBuffer()) : null;
+  if (body && type.startsWith("image/svg")) {
+    body = await drawn(body).catch((e) => (console.error("drawing", id, String(e).slice(0, 80)), null));
+    type = "image/png";
+  }
   const ok = !!body && body.length < 600_000 && !(await db.storage.from("crests").upload(file, body, { contentType: type, upsert: true, cacheControl: "604800" })).error;
   if (r.ok || r.status === 404) await db.from("sports_cache").upsert({ k: `logo:${id}`, v: { ok, type } });
   return ok ? go() : new Response(null, { status: 404 });

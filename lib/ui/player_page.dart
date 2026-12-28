@@ -59,7 +59,7 @@ class _PlayerPageState extends State<PlayerPage> with PlayerHost<PlayerPage> {
     _play.addListener(_watch);
     _minute = Timer.periodic(const Duration(minutes: 1), (_) => unawaited(_askGuide()));
     unawaited(_askGuide());
-    enterHost();
+    enterHost(after: widget.curtain?.whenGone);
     wake();
   }
 

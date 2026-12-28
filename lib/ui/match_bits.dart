@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:ui' show PointMode;
 
 import 'package:flutter/material.dart';
 
@@ -241,14 +242,24 @@ class _Arena extends CustomPainter {
     // Right-to-left: the first team's side is the right one.
     final a = _bright(away), b = _bright(home);
     final step = max(9.0, w / 86), rows = 9;
-    final dot = Paint();
     const dim = [Color(0xFF3A3A42), Color(0xFF2C2C33), Color(0xFF4A4A54), Color(0xFF33333A)];
+    // The whole crowd in six strokes, one for each colour.
+    final crowd = <Color, List<Offset>>{};
     for (var y = 0; y < rows; y++) {
       for (var x = 0.0; x < w + step; x += step) {
         final mine = x < w / 2 ? a : b;
-        dot.color = r.nextDouble() < .34 ? Color.lerp(mine, Colors.black, .28)! : dim[r.nextInt(4)];
-        c.drawCircle(Offset(x + r.nextDouble() * step * .5, line - (rows - y) * step + r.nextDouble() * 4), step * .33, dot);
+        final color = r.nextDouble() < .34 ? Color.lerp(mine, Colors.black, .28)! : dim[r.nextInt(4)];
+        (crowd[color] ??= []).add(Offset(x + r.nextDouble() * step * .5, line - (rows - y) * step + r.nextDouble() * 4));
       }
+    }
+    for (final e in crowd.entries) {
+      c.drawPoints(
+          PointMode.points,
+          e.value,
+          Paint()
+            ..color = e.key
+            ..strokeCap = StrokeCap.round
+            ..strokeWidth = step * .66);
     }
     final (near, far) = switch (sport) {
       Sport.football => (const Color(0xFF0A2413), const Color(0xFF1E5A34)),
@@ -324,46 +335,36 @@ class _Arena extends CustomPainter {
 }
 
 /// The ticket that is printed and torn on the way into a match.
-class MatchTicket extends StatelessWidget {
-  const MatchTicket(this.game, this.hall, {super.key, required this.torn, this.hidden = false, required this.now});
-  final Game game;
-  final String hall;
-  final double torn;
-  final bool hidden;
-  final DateTime now;
-  @override
-  Widget build(BuildContext context) => TornTicket(
-        torn: torn,
-        top: (u) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Expanded(
-              child: ClipRRect(
-            borderRadius: BorderRadius.circular(6 * u),
-            child: Stack(fit: StackFit.expand, children: [
-              Arena(game),
-              Padding(
-                padding: EdgeInsets.all(16 * u),
-                child: Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  if (game.scored && game.at(now) != Stage.soon)
-                    Score(game, size: 92 * u, hidden: hidden)
-                  else
-                    Text(clockOf(game.start), textDirection: TextDirection.ltr, style: TextStyle(fontSize: 62 * u, fontWeight: FontWeight.w800, height: 1.2)),
-                  Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [Crest(game.home, size: 84 * u), Crest(game.away, size: 84 * u)]),
-                ]),
-              ),
-            ]),
-          )),
-          SizedBox(height: 10 * u),
-          Row(children: [
-            for (final (i, t) in [game.home, game.away].indexed)
-              Expanded(
-                  child: Text(t.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: i == 0 ? TextAlign.start : TextAlign.end,
-                      style: TextStyle(color: C.bg, fontSize: 20 * u, fontWeight: FontWeight.w800, height: 1.5))),
+TicketParts matchTicket(Game game, String hall, {bool hidden = false, required DateTime now}) => TicketParts(
+      head: 'القاعة',
+      line: hall,
+      top: (u) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Expanded(
+            child: ClipRRect(
+          borderRadius: BorderRadius.circular(6 * u),
+          child: Stack(fit: StackFit.expand, children: [
+            Arena(game),
+            Padding(
+              padding: EdgeInsets.all(16 * u),
+              child: Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                if (game.scored && game.at(now) != Stage.soon)
+                  Score(game, size: 92 * u, hidden: hidden)
+                else
+                  Text(clockOf(game.start),
+                      textDirection: TextDirection.ltr, style: TextStyle(fontSize: 62 * u, fontWeight: FontWeight.w800, height: 1.2)),
+                Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [Crest(game.home, size: 84 * u), Crest(game.away, size: 84 * u)]),
+              ]),
+            ),
           ]),
+        )),
+        SizedBox(height: 10 * u),
+        Row(children: [
+          for (final (i, t) in [game.home, game.away].indexed)
+            Expanded(
+                child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: i == 0 ? AlignmentDirectional.centerStart : AlignmentDirectional.centerEnd,
+                    child: Text(t.name, maxLines: 1, style: TextStyle(color: C.bg, fontSize: 20 * u, fontWeight: FontWeight.w800, height: 1.5)))),
         ]),
-        head: 'القاعة',
-        line: hall,
-      );
-}
+      ]),
+    );

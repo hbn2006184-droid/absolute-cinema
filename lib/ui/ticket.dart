@@ -1,9 +1,14 @@
 import 'dart:async';
+import 'dart:ffi' hide Size;
+import 'dart:io';
 import 'dart:math';
+
+import 'package:cinema_phone/cinema_phone.dart';
+import 'package:ffi/ffi.dart';
 
 import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
-import 'package:media_kit/media_kit.dart';
+import 'package:path/path.dart' as p;
 
 import '../core/theme.dart';
 import '../data/models.dart';
@@ -16,7 +21,14 @@ const paper = C.text;
 
 /// Stands between the ticket and the film behind it.
 class Curtain {
-  final _ready = Completer<void>(), _gone = Completer<void>();
+  final _printed = Completer<void>(), _ready = Completer<void>(), _gone = Completer<void>();
+
+  /// The ticket is out and stands still: the moment for heavy work behind it.
+  Future<void> get whenPrinted => _printed.future;
+  void printed() {
+    if (!_printed.isCompleted) _printed.complete();
+  }
+
   bool get gone => _gone.isCompleted;
   Future<void> get whenGone => _gone.future;
   Future<void> get whenReady => _ready.future;
@@ -25,27 +37,33 @@ class Curtain {
   }
 
   void lift() {
+    printed();
     if (!_gone.isCompleted) _gone.complete();
   }
 }
 
-/// Small sounds of the ticket. A device that can't play them stays quiet.
+/// Small sounds of the ticket, played by the system itself so they cost nothing while the picture moves.
+/// A device that can't play them stays quiet.
 abstract final class TicketSound {
   static bool silent = false;
+  static final _playSound = DynamicLibrary.open('winmm.dll')
+      .lookupFunction<Int32 Function(Pointer<Utf16>, IntPtr, Uint32), int Function(Pointer<Utf16>, int, int)>('PlaySoundW');
+
   static void play(String name) {
     if (silent) return;
-    unawaited(() async {
-      Player? p;
-      try {
-        p = Player();
-        await p.setVolume(70);
-        await p.open(Media('asset:///assets/sounds/$name.wav'));
-        await Future<void>.delayed(const Duration(seconds: 2));
-      } catch (_) {
-        // Nothing to say about a missing sound.
+    try {
+      if (Platform.isAndroid) {
+        unawaited(CinemaPhone.sound('assets/sounds/$name.wav'));
+      } else if (Platform.isWindows) {
+        final file = p.join(p.dirname(Platform.resolvedExecutable), 'data', 'flutter_assets', 'assets', 'sounds', '$name.wav').toNativeUtf16();
+        // From a file, without waiting for its end, and without Windows' own bell when it is missing.
+        _playSound(file, 0, 0x20000 | 0x1 | 0x2);
+        // The name must stay until the system has read it.
+        Timer(const Duration(seconds: 3), () => calloc.free(file));
       }
-      await p?.dispose();
-    }());
+    } catch (_) {
+      // Nothing to say about a missing sound.
+    }
   }
 }
 
@@ -58,10 +76,10 @@ Future<void> playWithTicket(BuildContext context, Title t, {int minutes = 0}) as
   if (v == null || !context.mounted) return;
 
   final curtain = Curtain();
-  showTicket(context, curtain, (torn) => FilmTicket(title: t, minutes: minutes, torn: torn), Art(t.poster, label: t.name, cacheWidth: 800));
+  showTicket(context, curtain, filmTicket(t, minutes));
 
-  // The page under the ticket opens once the ticket hides the way.
-  await Future<void>.delayed(const Duration(milliseconds: 350));
+  // Starting a player takes the machine a moment, so it waits until nothing moves.
+  await curtain.whenPrinted;
   if (!navigator.mounted) return;
   if (t.kind == TitleKind.movie) {
     unawaited(navigator.push(_still(VodPlayerPage(state: s, title: v, episodes: const [], index: 0, curtain: curtain))));
@@ -83,16 +101,22 @@ PageRoute<void> _still(Widget page) => PageRouteBuilder<void>(
     pageBuilder: (_, __, ___) => page,
     transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child));
 
-/// The whole show: the ticket comes out in small steps, waits for the film, tears, and its picture fills the screen.
+/// What stands on a ticket. Each part is drawn once and only moved afterwards.
+class TicketParts {
+  const TicketParts({required this.top, required this.line, this.head, this.foot});
+
+  /// Drawn at the given scale.
+  final Widget Function(double u) top;
+  final String line;
+  final String? head, foot;
+}
+
+/// The whole show: the ticket slides out, waits for the film, tears, and its picture grows into the film.
 class TicketShow extends StatefulWidget {
-  const TicketShow(
-      {super.key, required this.curtain, required this.onDone, required this.ticket, required this.picture, this.at});
+  const TicketShow({super.key, required this.curtain, required this.onDone, required this.parts, this.at});
   final Curtain curtain;
   final VoidCallback onDone;
-
-  /// The ticket itself; the number goes from 0 to 1 while it tears.
-  final Widget Function(double torn) ticket;
-  final Widget picture;
+  final TicketParts parts;
 
   /// Holds the show at one moment, for pictures of it: 0–1 printing, 1–2 tearing, 2–3 opening.
   final double? at;
@@ -101,9 +125,12 @@ class TicketShow extends StatefulWidget {
 }
 
 class _TicketShowState extends State<TicketShow> with TickerProviderStateMixin {
-  late final _print = AnimationController(vsync: this, duration: const Duration(milliseconds: 1000));
-  late final _tear = AnimationController(vsync: this, duration: const Duration(milliseconds: 620));
-  late final _open = AnimationController(vsync: this, duration: const Duration(milliseconds: 620));
+  late final _print = AnimationController(vsync: this, duration: const Duration(milliseconds: 560));
+  late final _tear = AnimationController(vsync: this, duration: const Duration(milliseconds: 340));
+  late final _open = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
+  late final _slide = CurvedAnimation(parent: _print, curve: Curves.easeOutCubic);
+  late final _dark = CurvedAnimation(parent: _print, curve: const Interval(0, .4));
+  late final _light = ReverseAnimation(CurvedAnimation(parent: _open, curve: const Interval(.3, .95)));
   final _hurry = Completer<void>();
   bool _over = false;
 
@@ -115,16 +142,18 @@ class _TicketShowState extends State<TicketShow> with TickerProviderStateMixin {
       _tear.value = (at - 1).clamp(0, 1);
       _open.value = (at - 2).clamp(0, 1);
     } else {
-      unawaited(_run());
+      // After the first frame, which has the most to do.
+      WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_run()));
     }
   }
 
   Future<void> _run() async {
     TicketSound.play('ticket_print');
     await _go(_print);
+    widget.curtain.printed();
     // Long enough to read it; then as long as the film needs, within reason.
     await Future.any([
-      Future.wait([Future<void>.delayed(const Duration(milliseconds: 450)), widget.curtain.whenReady]),
+      Future.wait([Future<void>.delayed(const Duration(milliseconds: 220)), widget.curtain.whenReady]),
       Future<void>.delayed(const Duration(seconds: 9)),
       _hurry.future,
     ]);
@@ -159,6 +188,8 @@ class _TicketShowState extends State<TicketShow> with TickerProviderStateMixin {
   @override
   void dispose() {
     if (!_hurry.isCompleted) _hurry.complete();
+    _slide.dispose();
+    _dark.dispose();
     _print.dispose();
     _tear.dispose();
     _open.dispose();
@@ -171,173 +202,182 @@ class _TicketShowState extends State<TicketShow> with TickerProviderStateMixin {
         onTap: widget.at == null ? _skip : null,
         child: Material(
           type: MaterialType.transparency,
-          child: AnimatedBuilder(
-            animation: Listenable.merge([_print, _tear, _open]),
-            builder: (context, _) => LayoutBuilder(builder: (context, box) {
-              final size = box.biggest;
-              final w = min(380.0, size.width * .8), h = min(w * 1.52, size.height * .82);
-              final wide = h / 1.52;
-              final left = (size.width - wide) / 2, top = (size.height - h) / 2;
-              // Nine steps, as a small printer does it.
-              final out = (_print.value * 9).ceil() / 9;
-              final grow = Curves.easeInOutCubic.transform(_open.value);
-              final from = Rect.fromLTWH(left + wide * .05, top + wide * .05, wide * .9, h * .54);
-              final rect = Rect.lerp(from, Offset.zero & size, grow)!;
-              return Stack(children: [
-                Positioned.fill(
-                    child: ColoredBox(color: C.bg.withValues(alpha: (_print.value * 6).clamp(0, 1).toDouble()))),
-                if (grow < 1)
-                  Positioned(
-                    left: 0,
-                    top: top - 12,
-                    width: size.width,
-                    height: size.height - top + 12,
-                    child: ClipRect(
-                      child: Stack(clipBehavior: Clip.none, children: [
-                        Positioned(
-                            left: left,
-                            top: 12 - (h + 12) * (1 - out),
-                            width: wide,
-                            height: h,
-                            child: widget.ticket(_tear.value)),
-                      ]),
-                    ),
+          child: LayoutBuilder(builder: (context, box) {
+            final size = box.biggest;
+            final w = min(min(380.0, size.width * .8), size.height * .82 / 1.52), h = w * 1.52;
+            final left = (size.width - w) / 2, top = (size.height - h) / 2;
+            final u = w / 380, upper = h * .7;
+            // Where the picture is on the ticket, and how much it has to grow to cover the screen.
+            final picture = Rect.fromLTWH(w * .05, w * .05, w * .9, upper - w * .05 - 56 * u);
+            final grown = max(size.width / picture.width, size.height / picture.height) * 1.04;
+            final move = Offset(0, size.height / 2 - (top + picture.center.dy));
+
+            final whole = RepaintBoundary(child: TicketTop(widget.parts, u: u));
+            final rough = RepaintBoundary(child: TicketTop(widget.parts, u: u, torn: true));
+            final stub = RepaintBoundary(child: TicketStub(widget.parts, u: u));
+            return Stack(children: [
+              Positioned.fill(child: FadeTransition(opacity: _dark, child: FadeTransition(opacity: _light, child: const ColoredBox(color: C.bg)))),
+              Positioned.fill(
+                child: ClipRect(
+                  clipper: _Slot(top - 2, _print),
+                  child: AnimatedBuilder(
+                    animation: _slide,
+                    builder: (_, child) => Transform.translate(offset: Offset(0, -(h + 6) * (1 - _slide.value)), child: child),
+                    child: Stack(children: [
+                      Positioned(
+                        left: left,
+                        top: top + upper,
+                        width: w,
+                        height: h - upper,
+                        child: AnimatedBuilder(
+                          animation: _tear,
+                          builder: (_, child) {
+                            final t = _tear.value;
+                            if (t == 1) return const SizedBox.shrink();
+                            return Transform.translate(
+                                offset: Offset(-46 * u * t, size.height * .62 * t * t),
+                                child: Transform.rotate(angle: -.55 * t, alignment: Alignment.topRight, child: child));
+                          },
+                          child: stub,
+                        ),
+                      ),
+                      Positioned(
+                        left: left,
+                        top: top,
+                        width: w,
+                        height: upper,
+                        child: FadeTransition(
+                          opacity: _light,
+                          child: AnimatedBuilder(
+                            animation: Listenable.merge([_tear, _open]),
+                            builder: (_, child) {
+                              final jump = sin((_tear.value * 2.4).clamp(0, 1) * pi) * -10 * u;
+                              final g = Curves.easeInCubic.transform(_open.value);
+                              return Transform.translate(
+                                offset: move * g + Offset(0, jump),
+                                child: Transform.scale(
+                                    scale: 1 + (grown - 1) * g,
+                                    alignment: Alignment((picture.center.dx / w) * 2 - 1, (picture.center.dy / upper) * 2 - 1),
+                                    child: child),
+                              );
+                            },
+                            child: AnimatedBuilder(
+                              animation: _tear,
+                              // Both stand ready, so tearing only changes which one is seen.
+                              builder: (_, __) => Stack(fit: StackFit.expand, children: [
+                                Offstage(offstage: _tear.value > 0, child: whole),
+                                Offstage(offstage: _tear.value == 0, child: rough),
+                              ]),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ]),
                   ),
-                if (_open.value == 0)
-                  Positioned(
-                    left: left - 14,
-                    top: top - 14,
-                    width: wide + 28,
-                    height: 12,
-                    child: Opacity(
-                      opacity: 1 - _tear.value,
-                      child: const DecoratedBox(
-                          decoration: BoxDecoration(
-                              color: Color(0xFF5F0A11), borderRadius: BorderRadius.all(Radius.circular(6)))),
-                    ),
-                  ),
-                if (_open.value > 0)
-                  Positioned.fromRect(
-                    rect: rect,
-                    // The film is behind the picture, so it shows through at the end.
-                    child: Opacity(
-                      opacity: 1 - const Interval(.72, 1).transform(_open.value),
-                      child: ClipRRect(borderRadius: BorderRadius.circular(6 * (1 - grow)), child: widget.picture),
-                    ),
-                  ),
-              ]);
-            }),
-          ),
+                ),
+              ),
+              Positioned(
+                left: left - 14,
+                top: top - 14,
+                width: w + 28,
+                height: 12,
+                child: FadeTransition(
+                  opacity: ReverseAnimation(_tear),
+                  child: const DecoratedBox(
+                      decoration: BoxDecoration(color: Color(0xFF5F0A11), borderRadius: BorderRadius.all(Radius.circular(6)))),
+                ),
+              ),
+            ]);
+          }),
         ),
       );
 }
 
-/// A cinema ticket with the poster on it. [torn] moves the stub away.
-class FilmTicket extends StatelessWidget {
-  const FilmTicket({super.key, required this.title, this.minutes = 0, this.torn = 0});
-  final Title title;
-  final int minutes;
-  final double torn;
+/// Hides what has not come out of the slot yet. Once the ticket is out nothing is hidden.
+class _Slot extends CustomClipper<Rect> {
+  const _Slot(this.y, this.print) : super(reclip: print);
+  final double y;
+  final Animation<double> print;
+  @override
+  Rect getClip(Size s) =>
+      print.isCompleted || print.value == 1 ? Rect.fromLTRB(-s.width, -s.height, s.width * 2, s.height * 2) : Rect.fromLTRB(0, y, s.width, s.height);
+  @override
+  bool shouldReclip(_Slot old) => old.y != y;
+}
+
+/// The paper above the fold.
+class TicketTop extends StatelessWidget {
+  const TicketTop(this.parts, {super.key, required this.u, this.torn = false});
+  final TicketParts parts;
+  final double u;
+  final bool torn;
+  @override
+  Widget build(BuildContext context) => ClipPath(
+        clipper: TicketEdge(notch: 11 * u, torn: torn),
+        child: ColoredBox(color: paper, child: Padding(padding: EdgeInsets.fromLTRB(19 * u, 19 * u, 19 * u, 12 * u), child: parts.top(u))),
+      );
+}
+
+/// The part that is torn off, with the barcode.
+class TicketStub extends StatelessWidget {
+  const TicketStub(this.parts, {super.key, required this.u});
+  final TicketParts parts;
+  final double u;
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
-    return TornTicket(
-      torn: torn,
-      line: 'دخول واحد',
-      foot: '${now.day}/${now.month}/${now.year}',
-      top: (u) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Expanded(
-            child: ClipRRect(
-                borderRadius: BorderRadius.circular(6 * u),
-                child: Art(title.poster, label: title.name, cacheWidth: 800))),
-        SizedBox(height: 10 * u),
-        Row(children: [
-          Expanded(
-              child: Text(title.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: C.bg, fontSize: 24 * u, fontWeight: FontWeight.w700, height: 1.4))),
-          if (minutes > 0) ...[
-            SizedBox(width: 12 * u),
-            Text(lengthInWords(minutes), style: TextStyle(color: const Color(0xFF55524E), fontSize: 14 * u, height: 1.4)),
-          ],
-        ]),
-      ]),
+    final faint = TextStyle(color: const Color(0xFF55524E), fontSize: 14 * u, fontWeight: FontWeight.w500, height: 1.4);
+    return ClipPath(
+      clipper: TicketEdge(notch: 11 * u, bottom: false),
+      child: ColoredBox(
+        color: paper,
+        child: CustomPaint(
+          painter: DashLine(C.bg, 2 * u),
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 24 * u, vertical: 14 * u),
+            child: Row(children: [
+              Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                if (parts.head case final t?) Text(t, style: faint),
+                Text(parts.line,
+                    style: TextStyle(color: C.bg, fontSize: (parts.head == null ? 20 : 25) * u, fontWeight: FontWeight.w700, height: 1.4)),
+                if (parts.foot case final t?) Text(t, style: faint),
+              ]),
+              const Spacer(),
+              CustomPaint(size: Size(150 * u, 58 * u), painter: const Bars(C.bg)),
+            ]),
+          ),
+        ),
+      ),
     );
   }
 }
 
-/// The paper itself: a picture above the fold, and the stub with its barcode under it.
-class TornTicket extends StatelessWidget {
-  const TornTicket({super.key, required this.torn, required this.top, required this.line, this.head, this.foot});
-  final double torn;
-
-  /// Drawn at the given scale.
-  final Widget Function(double u) top;
-  final String line;
-  final String? head, foot;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        final u = box.maxWidth / 380;
-        final faint = TextStyle(color: const Color(0xFF55524E), fontSize: 14 * u, fontWeight: FontWeight.w500, height: 1.4);
-        final jump = sin((torn * 3).clamp(0, 1) * pi) * -9 * u;
-        return Column(children: [
-          Expanded(
-            flex: 70,
-            child: Transform.translate(
-              offset: Offset(0, jump),
-              child: ClipPath(
-                clipper: TicketEdge(notch: 11 * u, torn: torn > 0),
-                child: ColoredBox(
-                  color: paper,
-                  child: Padding(padding: EdgeInsets.fromLTRB(19 * u, 19 * u, 19 * u, 12 * u), child: top(u)),
-                ),
-              ),
-            ),
-          ),
-          Expanded(
-            flex: 30,
-            child: Transform.translate(
-              offset: Offset(-40 * u * torn, 620 * u * torn * torn),
-              child: Transform.rotate(
-                angle: -.5 * torn,
-                alignment: Alignment.topRight,
-                child: ClipPath(
-                  clipper: TicketEdge(notch: 11 * u, bottom: false),
-                  child: ColoredBox(
-                    color: paper,
-                    child: CustomPaint(
-                      painter: torn == 0 ? DashLine(C.bg, 2 * u) : null,
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 24 * u, vertical: 14 * u),
-                        child: Row(children: [
-                          Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                if (head case final t?) Text(t, style: faint),
-                                Text(line,
-                                    style: TextStyle(
-                                        color: C.bg, fontSize: (head == null ? 20 : 25) * u, fontWeight: FontWeight.w700, height: 1.4)),
-                                if (foot case final t?) Text(t, style: faint),
-                              ]),
-                          const Spacer(),
-                          CustomPaint(size: Size(150 * u, 58 * u), painter: const Bars(C.bg)),
-                        ]),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ]);
-      });
+/// A cinema ticket with the poster on it.
+TicketParts filmTicket(Title t, int minutes) {
+  final now = DateTime.now();
+  return TicketParts(
+    line: 'دخول واحد',
+    foot: '${now.day}/${now.month}/${now.year}',
+    top: (u) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Expanded(
+          child: ClipRRect(borderRadius: BorderRadius.circular(6 * u), child: Art(t.poster, label: t.name, cacheWidth: 600))),
+      SizedBox(height: 10 * u),
+      Row(children: [
+        Expanded(
+            child: Text(t.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: C.bg, fontSize: 24 * u, fontWeight: FontWeight.w700, height: 1.4))),
+        if (minutes > 0) ...[
+          SizedBox(width: 12 * u),
+          Text(lengthInWords(minutes), style: TextStyle(color: const Color(0xFF55524E), fontSize: 14 * u, height: 1.4)),
+        ],
+      ]),
+    ]),
+  );
 }
 
-/// Shows [ticket] over everything and opens [page] behind it. The page gets the curtain to wait for.
-OverlayEntry showTicket(BuildContext context, Curtain curtain, Widget Function(double torn) ticket, Widget picture) {
+/// Shows a ticket over everything, while the page to open gets ready behind it.
+void showTicket(BuildContext context, Curtain curtain, TicketParts parts) {
   final s = AppScope.read(context);
   late final OverlayEntry entry;
   entry = OverlayEntry(
@@ -350,10 +390,8 @@ OverlayEntry showTicket(BuildContext context, Curtain curtain, Widget Function(d
                 entry.remove();
                 entry.dispose();
               },
-              ticket: ticket,
-              picture: picture)));
+              parts: parts)));
   Navigator.of(context).overlay!.insert(entry);
-  return entry;
 }
 
 /// Opens at once, since the ticket hides the change.

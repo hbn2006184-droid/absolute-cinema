@@ -88,8 +88,8 @@ class _PickPageState extends State<PickPage> {
     _time(one.first);
   }
 
-  void _ask({TitleKind? kind, Taste? taste, Span? span}) {
-    _suggest.ask(kind: kind, taste: taste, span: span);
+  void _ask({TitleKind? kind, Taste? taste, Span? span, Tongue? tongue}) {
+    _suggest.ask(kind: kind, taste: taste, span: span, tongue: tongue);
     setState(() => _open = null);
     unawaited(_fill());
   }
@@ -163,6 +163,7 @@ class _PickPageState extends State<PickPage> {
                       style: TextStyle(color: C.bg, fontSize: phone ? 19 : 27, fontWeight: FontWeight.w800)),
                   _word(0, _suggest.kind.label),
                   _word(1, _suggest.taste.name),
+                  _word(3, _suggest.tongue.name),
                   _word(2, _suggest.span.name),
                 ]),
           ]),
@@ -182,6 +183,7 @@ class _PickPageState extends State<PickPage> {
       0 => [for (final k in TitleKind.values) (k.label, k == _suggest.kind, () => _ask(kind: k))],
       1 => [for (final t in tastes) (t.name, identical(t, _suggest.taste), () => _ask(taste: t))],
       2 => [for (final s in spansOf(_suggest.kind)) (s.name, s.name == _suggest.span.name, () => _ask(span: s))],
+      3 => [for (final t in tongues) (t.name, identical(t, _suggest.tongue), () => _ask(tongue: t))],
       _ => const <(String, bool, VoidCallback)>[],
     };
     return AnimatedSize(
@@ -272,7 +274,7 @@ class _PickPageState extends State<PickPage> {
         child: Column(children: [
           const Text('ما لقينا شي زين بهذا الطلب', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
-          const Text('غيّر كلمة باللوحة، أو جرب "أي وقت"', textAlign: TextAlign.center, style: TextStyle(color: C.muted, fontSize: 16)),
+          const Text('غيّر كلمة باللوحة، أو جرب "أي لغة" و"أي وقت"', textAlign: TextAlign.center, style: TextStyle(color: C.muted, fontSize: 16)),
           const SizedBox(height: 20),
           Btn('جرب مرة ثانية', () => unawaited(_fill()), tone: Tone.quiet),
         ]),

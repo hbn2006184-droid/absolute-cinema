@@ -13,6 +13,8 @@ import androidx.core.content.FileProvider
 import com.google.zxing.client.android.Intents
 import com.journeyapps.barcodescanner.CaptureActivity
 import com.journeyapps.barcodescanner.ScanOptions
+import android.media.AudioAttributes
+import android.media.SoundPool
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -40,7 +42,31 @@ class CinemaPhonePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCall
     /** The title a pressed notification is about, until the app takes it. */
     private var opened: String? = null
 
+    private var pool: SoundPool? = null
+    private val sounds = mutableMapOf<String, Int>()
+    private lateinit var assets: FlutterPlugin.FlutterAssets
+
+    /** The first time a sound is asked for it is read and then played; afterwards it plays at once. */
+    private fun sound(name: String) {
+        val p = pool ?: SoundPool.Builder().setMaxStreams(2).setAudioAttributes(AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build().also {
+            pool = it
+            it.setOnLoadCompleteListener { from, id, status -> if (status == 0) from.play(id, 1f, 1f, 1, 0, 1f) }
+        }
+        val known = sounds[name]
+        if (known != null) {
+            p.play(known, 1f, 1f, 1, 0, 1f)
+            return
+        }
+        try {
+            context.assets.openFd(assets.getAssetFilePathByName(name)).use { sounds[name] = p.load(it, 1) }
+        } catch (e: java.io.IOException) {
+            // Without the sound, then.
+        }
+    }
+
     override fun onAttachedToEngine(b: FlutterPlugin.FlutterPluginBinding) {
+        assets = b.flutterAssets
         context = b.applicationContext
         phone = MethodChannel(b.binaryMessenger, "absolute_cinema/phone").also { it.setMethodCallHandler(this) }
         screen = MethodChannel(b.binaryMessenger, "absolute_cinema/screen").also { it.setMethodCallHandler(::onScreen) }
@@ -48,6 +74,9 @@ class CinemaPhonePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCall
 
     override fun onDetachedFromEngine(b: FlutterPlugin.FlutterPluginBinding) {
         phone.setMethodCallHandler(null)
+        pool?.release()
+        pool = null
+        sounds.clear()
         screen.setMethodCallHandler(null)
     }
 
@@ -65,6 +94,10 @@ class CinemaPhonePlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCall
             }
             "clear" -> {
                 NotificationManagerCompat.from(context).cancel(call.arguments as String, News.ID)
+                result.success(null)
+            }
+            "sound" -> {
+                sound(call.arguments as String)
                 result.success(null)
             }
             "remind" -> {

@@ -71,14 +71,19 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
   }
 
   /// A phone lies down for the picture and hides its own bars.
-  void enterHost() {
+  /// [after] keeps the phone as it stands until then.
+  void enterHost({Future<void>? after}) {
     _size = player.stream.width.listen((_) => unawaited(measure()));
     AppWindow.full.addListener(_drawn);
     unawaited(measure());
     if (!Phone.device) return;
-    unawaited(SystemChrome.setPreferredOrientations(
-        const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]));
-    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky));
+    unawaited(() async {
+      if (after != null) await after;
+      if (!mounted) return;
+      await SystemChrome.setPreferredOrientations(
+          const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+      if (mounted) await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    }());
   }
 
   void disposeHost() {
@@ -260,7 +265,8 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
                     fit: fit,
                     fill: Colors.black,
                     subtitleViewConfiguration: _subtitleLook),
-                if (Phone.of(context))
+                // Any screen for fingers, tablets too: a tap there only shows or hides the controls.
+                if (Phone.device || Phone.of(context))
                   PhoneGestures(
                     onTap: () {
                       if (!controls) return wake();

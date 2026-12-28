@@ -59,6 +59,29 @@ const _spans = {
 };
 List<Span> spansOf(TitleKind k) => _spans[k]!;
 
+/// The language a title was made in, and how many ratings its good ones usually have: few people outside rate them.
+class Tongue {
+  const Tongue(this.name, this.code, {this.votes = 0});
+  final String name, code;
+  final int votes;
+}
+
+const tongues = [
+  Tongue('أي لغة', ''),
+  Tongue('عربي', 'ar', votes: 12),
+  Tongue('إنجليزي', 'en'),
+  Tongue('تركي', 'tr', votes: 30),
+  Tongue('كوري', 'ko', votes: 120),
+  Tongue('هندي', 'hi', votes: 80),
+  Tongue('ياباني', 'ja', votes: 200),
+  Tongue('فارسي', 'fa', votes: 40),
+  Tongue('فرنسي', 'fr', votes: 250),
+  Tongue('إسباني', 'es', votes: 250),
+  Tongue('إيطالي', 'it', votes: 200),
+  Tongue('ألماني', 'de', votes: 150),
+  Tongue('صيني', 'zh', votes: 120),
+];
+
 /// One title on the board, and why it was chosen.
 class Suggestion {
   const Suggestion(this.title, {this.rating = 0, this.votes = 0, required this.why});
@@ -72,10 +95,11 @@ class Suggestion {
 class Suggest {
   Suggest(this.app, {Random? random}) : _random = random ?? Random() {
     final saved = (app.store.setting('suggest') ?? '').split('|');
-    if (saved.length != 3) return;
+    if (saved.length < 3) return;
     kind = TitleKind.values.asNameMap()[saved[0]] ?? kind;
     taste = tastes.where((t) => t.name == saved[1]).firstOrNull ?? taste;
     span = spansOf(kind).where((s) => s.name == saved[2]).firstOrNull ?? spansOf(kind).first;
+    if (saved.length > 3) tongue = tongues.where((t) => t.code == saved[3]).firstOrNull ?? tongue;
   }
   final AppState app;
   final Random _random;
@@ -83,6 +107,7 @@ class Suggest {
   TitleKind kind = TitleKind.movie;
   Taste taste = tastes.first;
   Span span = _spans[TitleKind.movie]!.first;
+  Tongue tongue = tongues.first;
 
   /// Titles close to something the viewer watched, with its name.
   Map<String, String> alike = const {};
@@ -93,7 +118,7 @@ class Suggest {
   /// A rating means little when only a few people gave it.
   static bool worthy(Title t, {double least = 7, int votes = 1000}) => t.rating >= least && t.votes >= votes;
 
-  void ask({TitleKind? kind, Taste? taste, Span? span}) {
+  void ask({TitleKind? kind, Taste? taste, Span? span, Tongue? tongue}) {
     if (kind != null && kind != this.kind) {
       // The same place in the other list: short stays short.
       final at = spansOf(this.kind).indexOf(this.span);
@@ -102,17 +127,24 @@ class Suggest {
     }
     this.taste = taste ?? this.taste;
     this.span = span ?? this.span;
-    app.store.setSetting('suggest', '${this.kind.name}|${this.taste.name}|${this.span.name}');
+    this.tongue = tongue ?? this.tongue;
+    app.store.setSetting('suggest', '${this.kind.name}|${this.taste.name}|${this.span.name}|${this.tongue.code}');
   }
 
   /// Ratings and votes the pool asks for, strict first.
-  List<(double, int)> get _bars => [
+  List<(double, int)> get _bars => tongue.votes > 0
+      ? [
+          (7, taste.pattern.isEmpty ? tongue.votes : (tongue.votes * .6).ceil()),
+          (6.5, (tongue.votes * .35).ceil()),
+          if (tongue.votes < 100) (6, (tongue.votes * .25).ceil()),
+        ]
+      : [
         (7, taste.few ? 300 : (kind == TitleKind.movie ? 1000 : 400)),
         (6.5, taste.few ? 100 : (kind == TitleKind.movie ? 500 : 200)),
       ];
 
   Future<List<Suggestion>> _pool() async {
-    final key = '${app.source}|${kind.name}|${taste.name}|${span.name}|${app.tmdb == null}';
+    final key = '${app.source}|${kind.name}|${taste.name}|${span.name}|${tongue.code}|${app.tmdb == null}';
     final list = await (_pools[key] ??= _find());
     // Nothing found may only mean no connection, so the next try asks again.
     if (list.length < 3) _pools.remove(key);
@@ -124,6 +156,8 @@ class Suggest {
     final k = kind;
     final g = taste;
     final time = span;
+    final said = tongue;
+    final bars = _bars;
     final words = g.pattern.isEmpty ? null : RegExp(g.pattern, caseSensitive: false);
     if (db == null) {
       // Without TMDB there is only the source's own rating, and no way to ask for a length.
@@ -135,12 +169,12 @@ class Suggest {
     }
     final found = <String, Suggestion>{};
     final id = g.id(k);
-    for (final (least, votes) in _bars) {
+    for (final (least, votes) in bars) {
       final filters = {
         'vote_average.gte': '$least',
         'vote_count.gte': '$votes',
         if (id != null) 'with_genres': '$id',
-        if (g.japanese) 'with_original_language': 'ja',
+        if (said.code.isNotEmpty) 'with_original_language': said.code else if (g.japanese) 'with_original_language': 'ja',
         if (time.from > 0) 'with_runtime.gte': '${time.from}',
         if (time.to != null) 'with_runtime.lte': '${time.to}',
       };

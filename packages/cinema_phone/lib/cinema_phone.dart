@@ -55,6 +55,9 @@ abstract final class CinemaPhone {
     });
   }
 
+  /// Plays a short sound that comes with the app.
+  static Future<void> sound(String asset) => _ask<void>('sound', asset);
+
   /// Reads a square code with the camera. Null when the viewer turned back.
   static Future<String?> scan(String hint) => _ask<String>('scan', hint);
 

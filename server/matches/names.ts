@@ -250,6 +250,7 @@ India|الهند|1F6FB5
 Indonesia|إندونيسيا|CE1126
 Iran|إيران|DA0000
 Iraq|العراق|007A3D
+Israel|إسرائيل|0038B8
 Italy|إيطاليا|0066B2
 Ivory Coast|ساحل العاج|F77F00
 Japan|اليابان|000555
@@ -400,3 +401,9 @@ export const leagues: Record<string, { ar: string; order: number; table?: boolea
   "s43643": { ar: "كأس الأبطال الفرنسي", order: 12 },
   "bnba": { ar: "NBA", order: 20, table: true },
 };
+
+/** Countries by the code of their flag. */
+export const flags: Record<string, string> = Object.fromEntries(`Albania al,Algeria dz,Andorra ad,Argentina ar,Armenia am,Australia au,Austria at,Azerbaijan az,Bahrain bh,Belarus by,Belgium be,Bosnia-Herzegovina ba,Brazil br,Bulgaria bg,Cameroon cm,Canada ca,Chile cl,China cn,Colombia co,Costa Rica cr,Croatia hr,Cyprus cy,Czech Republic cz,Denmark dk,Ecuador ec,Egypt eg,England gb-eng,Estonia ee,Faroe Islands fo,Finland fi,France fr,Georgia ge,Germany de,Ghana gh,Gibraltar gi,Greece gr,Hungary hu,Iceland is,India in,Indonesia id,Iran ir,Iraq iq,Israel il,Italy it,Ivory Coast ci,Japan jp,Jordan jo,Kazakhstan kz,Kosovo xk,Kuwait kw,Kyrgyzstan kg,Latvia lv,Lebanon lb,Liechtenstein li,Lithuania lt,Luxembourg lu,Mali ml,Malta mt,Mexico mx,Moldova md,Montenegro me,Morocco ma,Netherlands nl,New Zealand nz,Nigeria ng,North Korea kp,North Macedonia mk,Northern Ireland gb-nir,Norway no,Oman om,Palestine ps,Panama pa,Paraguay py,Peru pe,Poland pl,Portugal pt,Qatar qa,Republic of Ireland ie,Romania ro,San Marino sm,Saudi Arabia sa,Scotland gb-sct,Senegal sn,Serbia rs,Slovakia sk,Slovenia si,South Africa za,South Korea kr,Spain es,Sudan sd,Sweden se,Switzerland ch,Syria sy,Tajikistan tj,Thailand th,Tunisia tn,Turkey tr,Ukraine ua,United Arab Emirates ae,United States us,USA us,Uruguay uy,Uzbekistan uz,Vietnam vn,Wales gb-wls,Yemen ye`.split(",").map((x) => {
+  const at = x.lastIndexOf(" ");
+  return [x.slice(0, at), x.slice(at + 1)];
+}));

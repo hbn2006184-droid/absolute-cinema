@@ -72,6 +72,15 @@ void main() {
     expect(g.span.name, 'حلقته أقل من 45 د');
   });
 
+  test('a language with few ratings asks for fewer of them', () async {
+    final (s, g) = ready();
+    g.ask(kind: TitleKind.movie, taste: tastes.first, tongue: tongues.firstWhere((t) => t.name == 'عربي'));
+    await g.next(3);
+    final q = asked.first.queryParameters;
+    expect((q['with_original_language'], q['vote_count.gte'], q['vote_average.gte']), ('ar', '12', '7.0'));
+    expect(Suggest(s).tongue.code, 'ar');
+  });
+
   test('a kind TMDB has no number for is found in the words of the source', () async {
     final (_, g) = ready();
     g.ask(kind: TitleKind.series, taste: tastes.firstWhere((t) => t.name == 'رعب'));

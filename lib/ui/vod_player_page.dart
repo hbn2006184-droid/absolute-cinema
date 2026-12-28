@@ -105,7 +105,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     _tick = Timer.periodic(const Duration(seconds: 1), (_) => _check());
     unawaited(_open(widget.fromStart ? Duration.zero : _savedPlace()));
     unawaited(_learn());
-    enterHost();
+    enterHost(after: widget.curtain?.whenGone);
     wake();
   }
 
