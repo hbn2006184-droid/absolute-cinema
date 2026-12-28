@@ -2,7 +2,7 @@
 name: Player
 on:
   push:
-    branches: [phone]
+    branches: [phone, matches]
     paths: ['lib/ui/player*', 'lib/ui/vod*', 'lib/state/playback.dart', 'windows/runner/**', 'test/play/**', '.github/workflows/player.yml']
   workflow_dispatch:
 concurrency: { group: player, cancel-in-progress: true }
@@ -85,6 +85,13 @@ jobs:
           [Win]::Key(0x1B, 0x01); [Win]::Arrow(0x28, 0x50); Start-Sleep 5; [Win]::Move(520, 300); Shot '11-next-channel'
           Expect (-not $app.HasExited) 'The channel player is still open'
           Stop-Process $app -ErrorAction SilentlyContinue; Start-Sleep 2
+          # A film and a channel behind their tickets, a picture every second.
+          foreach ($what in 'ticket', 'match') {
+            $app = Start-Process $exe "--$what" -PassThru; Start-Sleep 2
+            foreach ($i in 10..23) { Start-Sleep -Milliseconds 800; Shot "$what-$i" }
+            Expect (-not $app.HasExited) "The app is still open after the $what"
+            Stop-Process $app -ErrorAction SilentlyContinue; Start-Sleep 2
+          }
           # Back and forth while the film plays: the picture must always fit its window, with its black bars in place.
           function Lit($y) { $c = $script:pic.GetPixel(300, [int]$y); return ($c.R + $c.G + $c.B) -gt 90 }
           # A picture taken in the middle of drawing is torn, so a wrong one must stay wrong.

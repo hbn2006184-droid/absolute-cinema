@@ -8,8 +8,12 @@ import 'package:absolute_cinema/data/models.dart';
 import 'package:absolute_cinema/data/store.dart';
 import 'package:absolute_cinema/data/xtream_client.dart';
 import 'package:absolute_cinema/state/app_state.dart';
+import 'package:absolute_cinema/data/matches_client.dart';
+import 'package:absolute_cinema/state/matches.dart';
+import 'package:absolute_cinema/ui/match_page.dart';
 import 'package:absolute_cinema/ui/open.dart';
 import 'package:absolute_cinema/ui/shell.dart';
+import 'package:absolute_cinema/ui/ticket.dart';
 import 'package:absolute_cinema/ui/window.dart';
 import 'package:flutter/material.dart' hide Title;
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -17,6 +21,8 @@ import 'package:media_kit/media_kit.dart';
 import 'package:window_manager/window_manager.dart';
 
 const _show = Title(kind: TitleKind.series, id: '1', key: 'series/sample/2026', name: 'مسلسل تجريبي', year: 2026, categoryId: '1');
+
+const _film = Title(kind: TitleKind.movie, id: '7', key: 'movie/sample/2026', name: 'فلم تجريبي', year: 2026, categoryId: '1', ext: 'mkv');
 
 class _State extends AppState {
   _State(super.store);
@@ -44,7 +50,7 @@ Future<void> main(List<String> args) async {
     ..categories = cats
     ..ready = true
     ..apply(groupChannels([for (var i = 1; i < 6; i++) Channel(id: '$i', name: 'قناة $i HD', categoryId: '1')], cats), const {
-      TitleKind.movie: [],
+      TitleKind.movie: [_film],
       TitleKind.series: [_show],
     }, const {TitleKind.movie: cats, TitleKind.series: cats});
   final page = GlobalKey();
@@ -61,6 +67,12 @@ Future<void> main(List<String> args) async {
   if (!context.mounted) return;
   if (args.contains('--live')) {
     unawaited(openChannel(context, s.groups, 0));
+  } else if (args.contains('--ticket')) {
+    unawaited(playWithTicket(context, _film, minutes: 112));
+  } else if (args.contains('--match')) {
+    final g = Game(id: 's1', sport: Sport.football, league: 's24', start: DateTime.now().subtract(const Duration(minutes: 33)), stage: Stage.live, hs: 1, as: 2,
+        home: const Team(id: 's2', name: 'فولهام', color: 0xFFE9E5DF), away: const Team(id: 's3', name: 'أرسنال', color: 0xFFDB0007));
+    unawaited(enterMatch(context, g, [Hall('bein:1', s.groups.first)], 0));
   } else {
     playEpisode(context, _show, (await s.details(_show)).episodes, 1);
   }
