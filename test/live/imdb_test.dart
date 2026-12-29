@@ -1,4 +1,4 @@
-// Brings IMDb's real file, and the numbers of two real films when there is a key for TMDB.
+// Brings the real file of IMDb, and the numbers of two real films when there is a key for TMDB.
 import 'dart:io';
 import 'dart:typed_data';
 
