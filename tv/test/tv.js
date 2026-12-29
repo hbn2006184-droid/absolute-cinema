@@ -8,9 +8,10 @@ const [app, film] = process.argv.slice(2);
   const p = await b.newPage({ viewport: { width: 1920, height: 1080 } }), faults = [];
   p.on('pageerror', (e) => faults.push(e.message + (e.stack || '').split('\n')[1]));
   await p.addInitScript({ path: path.join(__dirname, 'fake-tv.js') });
+  await p.route('https://image.tmdb.org/**', (r) => r.fulfill({ status: 302, headers: { location: r.request().url().replace('https://image.tmdb.org', `http://127.0.0.1:${S.port}`) } }).catch(() => {}));
   await p.addInitScript((base) => {
     const open = XMLHttpRequest.prototype.open;
-    XMLHttpRequest.prototype.open = function (m, u, ...r) { return open.call(this, m, u.replace(/^https:\/\/\w+\.supabase\.co\/(?!storage)/, base + '/cloud/').replace(/^https:\/\/\w+\.supabase\.co\/storage/, base + '/none'), ...r); };
+    XMLHttpRequest.prototype.open = function (m, u, ...r) { return open.call(this, m, u.replace(/^https:\/\/\w+\.supabase\.co\/(?!storage)/, base + '/cloud/').replace(/^https:\/\/\w+\.supabase\.co\/storage/, base + '/none').replace('https://api.themoviedb.org/3', base + '/tmdb').replace(/^https:\/\/datasets.*/, base + '/imdb'), ...r); };
     window.LONG = [];
     new PerformanceObserver((l) => { for (const e of l.getEntries()) window.LONG.push(Math.round(e.duration)); }).observe({ entryTypes: ['longtask'] });
   }, `http://127.0.0.1:${S.port}`);
@@ -42,12 +43,12 @@ const [app, film] = process.argv.slice(2);
     };
     await moves('first page across', 'left', 1); await moves('first page down', 'down', 3);
     ok((await moves('films across', 'left', 30))[1] < 120, 'moving stays quick on a processor six times slower');
-    await ev(() => Pages.top.toNav()); await press('ArrowLeft'); await press('Enter'); await wait(600);
-    await moves('categories down', 'down', 7);
+    await ev(() => Pages.top.toNav()); await press('ArrowLeft'); await press('Enter'); await wait(900);
+    await moves('film rows down', 'down', 3); await press('ArrowRight'); await moves('categories down', 'down', 7); await wait(900); await press('ArrowLeft'); await moves('a big category down', 'down', 12);
     await slow.send('Emulation.setCPUThrottlingRate', { rate: 1 });
 
     // The player
-    await ev(() => { while (Pages.top.tab !== 0) Pages.top.go(0); Pages.top.page.shelves.r = 0; Pages.top.page.shelves.draw(); });
+    await ev(() => { while (Pages.top.tab !== 0) Pages.top.go(0); Pages.top.page.shelves.r = 0; Pages.top.page.moved(Pages.top.page.shelves.item, Pages.top.page.shelves.row); Pages.top.page.shelves.draw(); });
     await press('Enter'); await wait(3500);
     ok(await ev(() => webapis.avplay.state === 'PLAYING' && webapis.avplay.pos > 197000), 'starts from the place');
     ok(await ev(() => AVPICK.includes('AUDIO2') && AVPICK.includes('TEXT3') && AVSILENT === false), 'sound without DTS, Arabic words: ' + (await ev(() => AVPICK.join())));
@@ -65,11 +66,11 @@ const [app, film] = process.argv.slice(2);
     ok(await ev(() => /صيغة/.test(Pages.top.note.textContent)), 'an unknown format is said in words: ' + (await ev(() => Pages.top.note.textContent)));
     await press('Escape'); await ev(() => { window.AVBAD = null; });
     await ev(() => Pages.top.go(3)); await wait(1700);
-    ok(await ev(() => AVRECT === '96,176,1040,585' && Tuner.playing), 'channel in the small picture');
+    ok(await ev(() => AVRECT === '96,160,684,385' && Tuner.playing), 'channel in the small picture');
     await press('ArrowDown'); await wait(1700); await press('Enter'); await wait(500);
     ok(await ev(() => AVRECT === '0,0,1920,1080'), 'and over the whole screen: ' + (await ev(() => AVRECT)));
     await press('Escape'); await wait(400);
-    ok(await ev(() => Pages.top.constructor.name === 'Shell' && AVRECT === '96,176,1040,585'), 'and small again');
+    ok(await ev(() => Pages.top.constructor.name === 'Shell' && AVRECT === '96,160,684,385'), 'and small again');
     ok(await ev(() => AVWRONG.length === 0), 'no call the television would refuse: ' + (await ev(() => [...new Set(AVWRONG)].join(', '))));
     ok(await ev(() => KEYS.includes('ChannelUp') && KEYS.includes('MediaPlayPause')), 'remote keys asked for');
   } catch (e) { console.log('BAD  stopped:', e.message.split('\n')[0]); process.exitCode = 1; await p.screenshot({ path: '/tmp/tv-stopped.png' }); }

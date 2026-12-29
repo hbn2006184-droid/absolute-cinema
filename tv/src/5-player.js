@@ -101,6 +101,14 @@ const Engine = {
       return { id: +t.index, kind: t.type === 'AUDIO' ? 'sound' : 'text', lang: String(x.language || x.track_lang || '').trim().toLowerCase(), code: String(x.fourCC || x.codec || x.codec_type || '').trim(), now: now.includes(`${t.type}/${t.index}`) };
     });
   },
+  /** Lines of the picture, such as 1080, or 0. */
+  lines() {
+    if (!this.av) return this.video ? this.video.videoHeight : 0;
+    try {
+      const v = (this.av.getTotalTrackInfo() || []).find((t) => t.type === 'VIDEO'), x = JSON.parse(v.extra_info), w = +(x.Width || x.width) || 0, h2 = +(x.Height || x.height) || 0;
+      return w >= 3000 ? 2160 : w >= 1700 ? 1080 : w >= 1200 ? 720 : h2;
+    } catch (_) { return 0; }
+  },
   pick(kind, id) {
     if (!this.av) { if (this.video) { this.video.picked = [kind, id]; } return true; }
     try { this.av.setSelectTrack(kind === 'sound' ? 'AUDIO' : 'TEXT', id); return true; } catch (_) { return false; }
@@ -144,31 +152,43 @@ const langName = (t, i) => LANGS[t.lang.split(/[-_]/)[0]] || (t.lang && t.lang !
 /** What went wrong, for the viewer. The player's own word is added small, since it helps in finding the reason and holds no address. */
 const whyBad = (code) => (/NOT_SUPPORTED|FORMAT|CODEC/i.test(code) ? 'الشاشة ما تكدر تشغل صيغة هاي النسخة' : /CONNECTION|NETWORK|TIMEOUT|NO_SUCH|INVALID_URI|web/i.test(code) ? 'السيرفر ما رد على هذا الملف' : 'ما اشتغل');
 
-/** The page a film or an episode plays on. */
+const ahead10 = (name) => { const e = el('span', '', [icon(name), el('em', '', '10')]); return e; };
+
+/** The page a film or an episode plays on, laid out like the computer's: tools above the line, tabs below it, and what a tab holds under that. */
 class FilmPage {
   constructor(kind, t, { e = null, all = [], from = null } = {}) {
     Object.assign(this, { kind, t, e, all });
     this.el = el('div', 'page clear');
     this.sub = el('div', 'sub');
-    this.spin = el('div', 'mid', el('div', 'spin'));
-    this.note = el('div', 'mid gone');
-    this.big = el('div', 'big gone');
+    this.spin = el('div', 'mid2', el('div', 'spin'));
+    this.note = el('div', 'mid2 gone');
     this.jump = el('div', 'jump gone');
     this.ctl = el('div', 'ctl off');
-    this.name = el('b', 'cut'); this.left = el('span', 'soft');
+    this.low = el('div', 'low');
+    this.name = el('b', 'cut'); this.about = el('div', 'soft cut');
     this.line = el('div', 'line'); this.fill = el('i'); this.dot = el('u');
     this.line.append(this.fill, this.dot);
-    this.row = new Buttons({ left: '0', width: '1920px', bottom: '74px', justifyContent: 'center' });
-    this.ctl.append(el('div', 'top', [this.name, this.left]), this.line, this.row.el);
-    this.el.append(this.spin, this.note, this.sub, this.big, this.jump, this.ctl);
-    this.zone = 'line'; this.up = false; this.aim = null; this.start(from);
+    this.past = at(el('div', 'when'), { left: '72px' }); this.left = at(el('div', 'when'), { right: '72px', textAlign: 'right' });
+    this.tools = new Buttons({ left: '72px', bottom: '186px' }, 'tools');
+    this.tabs = new Buttons({ right: '56px', bottom: '48px' }, 'tabs2');
+    this.tabs.moved = (b) => this.open(b.id);
+    this.under = el('div', 'under');
+    this.mid = el('div', 'mid3'); this.tag = el('div', 'tag gone');
+    this.big = el('span', 'big');
+    this.mid.append(ahead10('back'), this.big, ahead10('ahead'));
+    this.low.append(el('div', 'who', [this.name, this.about]), this.tools.el, this.line, this.past, this.left, this.tabs.el, this.under);
+    this.ctl.append(el('div', 'deep'), this.mid, this.tag, this.low);
+    this.el.append(this.ctl, this.sub, this.spin, this.note, this.jump);
+    this.zone = 'line'; this.up = false; this.aim = null;
+    this.start(from);
+    Info.of(kind, t).then((d) => { this.d = d; if (this.shown2) this.open(this.shown2, true); }).catch(() => {});
   }
-  get title() { return this.e ? `${this.t.n}، م${this.e.s} ح${this.e.n}` : this.t.n; }
 
   start(from) {
     const p = from == null ? Marks.place(this.kind, this.t, this.e) : null;
     const place = from != null ? from : p && Marks.resumable(p.v) ? Math.max(0, p.v.pos - 3) : 0;
-    this.name.textContent = this.title;
+    this.name.textContent = this.t.n;
+    this.about.textContent = this.e ? `الموسم ${this.e.s}، الحلقة ${this.e.n}${episodeName(this.t, this.e) ? '  |  ' + episodeName(this.t, this.e) : ''}` : '';
     this.tries = 0; this.saved = Date.now(); this.over = false; this.chosen = false;
     this.play(place);
     this.show();
@@ -187,7 +207,11 @@ class FilmPage {
       this.ready = true;
       clearTimeout(this.slow);
       this.spin.classList.add('gone');
+      this.layTabs();
       this.buttons();
+      const n = Engine.lines();
+      this.tag.textContent = n >= 2160 ? '4K' : n ? n + 'p' : '';
+      this.tag.classList.toggle('gone', !n);
       // The tracks are known a moment after the first picture.
       this.settle(); setTimeout(() => this.settle(), 1500);
       this.rest();
@@ -260,18 +284,73 @@ class FilmPage {
     if (!n) return;
     if (!this.over) this.save();
     this.e = n; this.text = this.sound = undefined;
-    this.zone = 'line'; this.row.focus(false);
+    this.close2(); this.to('line');
     this.start(null);
   }
 
   buttons() {
-    const all = Engine.tracks(), text = all.filter((t) => t.kind === 'text'), sound = all.filter((t) => t.kind === 'sound'), b = [];
-    if (this.next) b.push({ id: 'next', text: 'الحلقة الجاية', icon: 'next', ok: () => this.goNext() });
-    b.push({ id: 'text', text: 'الترجمة', ok: () => this.askText(text) });
-    if (sound.length > 1) b.push({ id: 'sound', text: 'الصوت', ok: () => this.askSound(sound) });
+    const all = Engine.tracks(), text = all.filter((t) => t.kind === 'text'), sound = all.filter((t) => t.kind === 'sound');
+    const b = [{ id: 'text', icon: 'words', text: 'الترجمة', ok: () => this.askText(text) }];
+    if (sound.length > 1) b.push({ id: 'sound', icon: 'sound', text: 'الصوت', ok: () => this.askSound(sound) });
+    b.push({ id: 'fit', icon: 'shape', text: 'حجم الصورة', ok: () => this.askFit() }, { id: 'start', icon: 'back', text: 'من البداية', ok: () => { this.to('line'); Engine.seek(0); this.show(); } });
+    for (const x of b) x.round = true;
+    if (b.map((x) => x.id).join() !== this.tools.all.map((x) => x.id).join()) this.tools.set(b); else this.tools.all.forEach((x, i) => { x.ok = b[i].ok; });
+  }
+  layTabs() {
+    const b = [{ id: 'info', text: 'معلومات', ok: () => this.dive() }];
+    if (this.e) b.push({ id: 'eps', text: 'الحلقات', ok: () => this.dive() });
+    if (this.next) b.push({ id: 'next', icon: 'next', text: 'الحلقة التالية', ok: () => this.goNext() });
+    b.push({ id: 'people', text: 'الممثلين', ok: () => this.dive() }, { id: 'like', text: 'مشابه', ok: () => this.dive() });
     if (!this.e && Library.versions(this.t).length > 1) b.push({ id: 'copy', text: 'النسخة', ok: () => this.askCopy() });
-    b.push({ id: 'fit', text: 'حجم الصورة', ok: () => this.askFit() }, { id: 'start', text: 'من البداية', icon: 'back', ok: () => { this.zone = 'line'; this.row.focus(false); Engine.seek(0); this.show(); } });
-    if (b.map((x) => x.id).join() !== this.row.all.map((x) => x.id).join()) this.row.set(b);
+    this.tabs.set(b);
+  }
+  /** Fills the space under the tabs. */
+  open(id, again) {
+    if (this.shown2 === id && !again) return;
+    this.shown2 = id;
+    for (const b of this.tabs.all) b.now = b.id === id;
+    this.tabs.draw();
+    this.under.textContent = '';
+    this.shelf = null;
+    const d = this.d, page = { top: 0, height: 352, right: 72 };
+    if (id === 'info') {
+      const box = at(el('div'), { position: 'absolute', right: '88px', top: '6px', width: '1300px' });
+      if (d) box.append(metaLine(d), at(el('div', 'plot', (this.e && this.e.o) || d.plot), { webkitLineClamp: 3 }), el('div', 'facts cut', factsOf(d)));
+      this.under.append(box);
+    } else if (id === 'eps') {
+      const s = this.e.s, items = this.all.filter((e) => e.s === s).map((e) => { e.k = e.i; return e; });
+      this.shelf = new Shelves({ ...page, show: (e) => episodeCell(this.t, e, d, e.i === this.e.i), ok: (e) => { if (e.i === this.e.i) return this.hide(); this.save(); this.e = e; this.text = this.sound = undefined; this.close2(); this.to('line'); this.start(null); } });
+      this.shelf.set([{ id: 'e', title: '', type: 'epiS', items }]);
+      this.shelf.rows[0].at = Math.max(0, items.findIndex((e) => e.i === this.e.i));
+    } else if (id === 'people' && d) {
+      const items = peopleOf(d);
+      if (items.length) { this.shelf = new Shelves({ ...page, show: faceCell, ok: (p) => { if (p.id) { Pages.pop(this); Pages.push(new PersonPage(p)); } } }); this.shelf.set([{ id: 'p', title: '', type: 'faceS', items }]); }
+    } else if (id === 'like' && d) {
+      const items = Library.similar(this.kind, this.t, d);
+      if (items.length) { this.shelf = new Shelves({ ...page, show: posterOf, ok: (x) => { Pages.pop(this); openTitle(x); }, hold: heart }); this.shelf.set([{ id: 'l', title: '', type: 'posterS', items }]); }
+    } else if (id === 'copy') {
+      const i = Library.versions(this.t).findIndex((v) => v.i === this.t.i);
+      this.under.append(at(el('div', 'soft', `هسة شغالة: ${Library.versions(this.t)[Math.max(0, i)].w || this.t.n}. دوس OK حتى تبدّل`), { position: 'absolute', right: '88px', top: '20px' }));
+    } else if (id !== 'next') this.under.append(at(el('div', 'mute', d ? 'ماكو معلومات' : 'لحظة...'), { position: 'absolute', right: '88px', top: '20px' }));
+    if (this.shelf) { this.under.append(this.shelf.el); this.shelf.draw(true); }
+    this.ctl.classList.toggle('open', id !== 'next');
+    this.sub.classList.toggle('away', id !== 'next');
+    this.mid.classList.toggle('gone', id !== 'next');
+  }
+  close2() {
+    this.shown2 = null; this.shelf = null;
+    for (const b of this.tabs.all) b.now = false;
+    this.under.textContent = '';
+    this.ctl.classList.remove('open'); this.sub.classList.remove('away'); this.mid.classList.remove('gone');
+  }
+  dive() { if (this.shelf) this.to('shelf'); }
+  /** Moves the light: tools, line, tabs, or what a tab holds. */
+  to(zone) {
+    this.zone = zone;
+    this.tools.focus(zone === 'tools');
+    this.tabs.focus(zone === 'tabs');
+    if (this.shelf) this.shelf.focus(zone === 'shelf');
+    if (zone === 'tabs') { const b = this.tabs.all[this.tabs.i]; if (b) this.open(b.id); } else if (zone !== 'shelf' && this.shown2) this.close2();
   }
   async askText(list) {
     const size = small.get('size', 'm'), opts = [{ t: 'بدون ترجمة', on: Engine.silent, act: () => { Engine.hush(true); this.sub.textContent = ''; small.set('words', 'off'); } }];
@@ -299,13 +378,17 @@ class FilmPage {
   }
 
   show() { this.up = true; this.ctl.classList.remove('off'); this.sub.classList.add('up'); this.draw(); this.rest(); }
-  hide() { this.up = false; this.ctl.classList.add('off'); this.sub.classList.remove('up'); this.zone = 'line'; this.row.focus(false); clearTimeout(this.timer); }
-  rest() { clearTimeout(this.timer); this.timer = setTimeout(() => { if (!Engine.paused && this.ready && this.aim == null) this.hide(); }, this.zone === 'line' ? 3500 : 7000); }
+  hide() { this.to('line'); this.up = false; this.ctl.classList.add('off'); this.sub.classList.remove('up'); clearTimeout(this.timer); }
+  rest() { clearTimeout(this.timer); this.timer = setTimeout(() => { if (!Engine.paused && this.ready && this.aim == null && Pages.top === this) this.hide(); }, this.zone === 'line' ? 3500 : this.zone === 'tools' ? 7000 : 20000); }
   draw() {
     const len = Engine.length, now = this.aim != null ? this.aim : Engine.place, part = len ? Math.min(1, now / len) : 0;
     this.fill.style.width = this.dot.style.left = part * 100 + '%';
     this.line.classList.toggle('on', this.zone === 'line');
-    this.left.textContent = len ? `باقي ${span(Math.max(1, Math.round((len - now) / 60)))}، يخلص ${hour(new Date(Date.now() + (len - now) * 1000))}` : '';
+    this.past.textContent = clock(now);
+    this.left.textContent = len ? '-' + clock(len - now) : '';
+    const paused = Engine.paused ? 'play' : 'pause';
+    if (this.face !== paused) { this.face = paused; this.big.textContent = ''; this.big.append(icon(paused)); }
+    this.mid.style.visibility = this.ready && this.aim == null ? '' : 'hidden';
   }
   toggle(want) {
     if (!this.ready) return;
@@ -313,11 +396,6 @@ class FilmPage {
     if (stop === Engine.paused) return;
     stop ? Engine.pause() : Engine.play();
     if (stop) this.save();
-    this.big.textContent = '';
-    this.big.append(icon(stop ? 'pause' : 'play'));
-    this.big.classList.remove('gone');
-    clearTimeout(this.bigOver);
-    if (!stop) this.bigOver = setTimeout(() => this.big.classList.add('gone'), 600);
     this.show();
   }
   /** One press is ten seconds. Held, it goes faster and faster, and the film moves once when the key is let go. */
@@ -327,17 +405,15 @@ class FilmPage {
     const from = this.aim != null ? this.aim : Engine.place;
     if (this.aim == null) this.was = from;
     this.aim = Math.max(0, Math.min(Engine.length - 5, from + dir * by));
-    this.jump.classList.remove('gone');
+    this.jump.classList.remove('gone'); this.sub.classList.add('away');
     this.jump.textContent = '';
     const d = Math.round(this.aim - this.was);
     this.jump.append(el('span', 'num', clock(this.aim)), el('small', '', `${d < 0 ? 'رجوع' : 'تقديم'} ${Math.abs(d) < 60 ? Math.abs(d) + ' ثانية' : clock(Math.abs(d))}`));
-    this.big.classList.add('gone');
     this.show();
     clearTimeout(this.land);
     this.land = setTimeout(() => {
       Engine.seek(this.aim); this.aim = null; this.sub.textContent = '';
-      this.jump.classList.add('gone');
-      if (Engine.paused) this.big.classList.remove('gone');
+      this.jump.classList.add('gone'); if (!this.shown2) this.sub.classList.remove('away');
       this.show();
     }, 550);
   }
@@ -347,23 +423,23 @@ class FilmPage {
       if (k === 'ok' && !this.note.classList.contains('gone')) { if (Library.versions(this.t).length > 1 && !this.e) return this.askCopy(); this.tries = 0; this.play(Engine.place); }
       return;
     }
-    if (k === 'back') { if (this.up && this.ready && !Engine.paused) return this.hide(); return Pages.pop(this); }
+    if (k === 'back') { if (this.zone === 'shelf') { this.to('tabs'); return this.show(); } if (this.zone !== 'line') { this.to('line'); return this.show(); } if (this.up && this.ready && !Engine.paused) return this.hide(); return Pages.pop(this); }
     if (k === 'stop') return Pages.pop(this);
     if (k === 'toggle') return this.toggle();
     if (k === 'pause') return this.toggle(true);
     if (k === 'play') return this.toggle(Engine.paused ? false : null);
     if (k === 'fast' || k === 'slow') return this.step(k === 'fast' ? 1 : -1, Math.max(run, 6));
-    if (this.zone === 'row') {
-      if (k === 'up' || k === 'down') { this.zone = 'line'; this.row.focus(false); } else this.row.key(k, run);
-      return this.show();
-    }
+    if (this.zone === 'shelf') { if (!this.shelf.key(k, run) && k === 'up') this.to('tabs'); return this.up && this.show(); }
+    if (this.zone === 'tabs') { if (k === 'up') this.to('line'); else if (k === 'down') this.dive(); else this.tabs.key(k, run); return Pages.top === this && this.up && this.show(); }
+    if (this.zone === 'tools') { if (k === 'down') this.to('line'); else if (k !== 'up') this.tools.key(k, run); return this.show(); }
     if (k === 'ok') return this.toggle();
     if (k === 'left' || k === 'right') return this.step(k === 'right' ? 1 : -1, run);
-    if ((k === 'up' || k === 'down') && this.ready) { this.zone = 'row'; this.buttons(); this.row.i = 0; this.row.focus(true); this.show(); }
+    if ((k === 'up' || k === 'down') && this.ready) { this.buttons(); this.show(); this.to(k === 'up' ? 'tools' : 'tabs'); this.show(); }
   }
+  holds() { return this.zone === 'shelf' && this.shown2 === 'like'; }
   closed() {
     if (!this.over) this.save();
-    for (const t of ['slow', 'retry', 'timer', 'land', 'wordsOver', 'bigOver']) clearTimeout(this[t]);
+    for (const t of ['slow', 'retry', 'timer', 'land', 'wordsOver']) clearTimeout(this[t]);
     Engine.close();
     Marks.changed();
     Cloud.sync();
@@ -421,7 +497,7 @@ class ChannelPage {
   constructor(list, i, name) {
     Object.assign(this, { list, i, name });
     this.el = el('div', 'page clear');
-    this.spin = el('div', 'mid', el('div', 'spin'));
+    this.spin = el('div', 'mid2', el('div', 'spin'));
     this.bar = el('div', 'chan gone');
     this.el.append(this.spin, this.bar);
     this.tune(false);
@@ -442,12 +518,13 @@ class ChannelPage {
     delay ? (this.wait = setTimeout(go, 350)) : go();
   }
   async info() {
-    const ch = this.ch, img = el('div', 'lg'), now = el('div', 'soft cut'), next = el('div', 'mute cut');
+    const ch = this.ch, img = el('div', 'lg'), now = el('div', 'soft cut'), v = ch.v[Tuner.channel === ch ? Tuner.at : 0], side = at(el('div', 'soft'), { fontSize: '27px' });
+    const bar = at(el('div', 'bar gone', el('i')), { position: 'absolute', left: '216px', right: '216px', bottom: '116px' }), from = at(el('div', 'when gone'), { left: '72px', bottom: '100px' }), to = at(el('div', 'when gone'), { right: '72px', bottom: '100px', textAlign: 'right' });
     this.bar.textContent = '';
-    if (ch.l) { paint(img, ch.l, null, () => img.remove()); this.bar.append(img); }
-    const v = ch.v[Tuner.channel === ch ? Tuner.at : 0], side = at(el('div', 'mute'), { textAlign: 'left', fontSize: '28px', lineHeight: '1.8' });
-    side.append(el('div', '', `${this.i + 1} من ${this.list.length}`), el('div', '', ['SD', '', 'HD', 'FHD', '4K'][v.q] + (ch.v.length > 1 ? '، يمين ويسار تبدل النوعية' : '')));
-    this.bar.append(at(el('div', '', [el('b', 'cut', ch.n), now, next]), { flex: '1', minWidth: '0' }), side);
+    if (ch.l) paint(img, ch.l, null, () => img.remove()); else img.remove();
+    side.textContent = `${this.i + 1} من ${this.list.length}`;
+    this.bar.append(el('div', 'row', [ch.l ? img : null, at(el('div', '', [el('b', 'cut', ch.n), now]), { flex: '1', minWidth: '0' }), side]), bar, from, to,
+      el('div', 'keys', ['OK القنوات', 'فوق وجوه تبدّل القناة', ch.v.length > 1 ? `يمين ويسار الجودة: ${['SD', 'عادي', 'HD', 'FHD', '4K'][v.q]}` : ''].filter(Boolean).map((x) => el('span', '', x))));
     this.bar.classList.remove('gone');
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.bar.classList.add('gone'), 5000);
@@ -455,8 +532,11 @@ class ChannelPage {
     if (ch !== this.ch) return;
     const g = (await Source.guide(ch.v[0].i)).filter((p) => p.to * 1000 > Date.now());
     if (ch !== this.ch || !g.length) return;
-    now.textContent = `هسة: ${g[0].n}، لحد ${hour(new Date(g[0].to * 1000))}`;
-    if (g[1]) next.textContent = `بعدها: ${g[1].n}`;
+    now.textContent = g[0].n + (g[1] ? `   |   بعدها: ${g[1].n}` : '');
+    bar.firstChild.style.width = Math.min(100, Math.max(0, (Date.now() / 1000 - g[0].from) / (g[0].to - g[0].from) * 100)) + '%';
+    at(bar.firstChild, { right: 'auto', left: '0' });
+    from.textContent = hour(new Date(g[0].from * 1000)).slice(0, -2); to.textContent = hour(new Date(g[0].to * 1000)).slice(0, -2);
+    for (const x of [bar, from, to]) x.classList.remove('gone');
   }
   move(d) { const n = this.list.length; this.i = (this.i + d + n) % n; this.spin.textContent = ''; this.tune(true); }
   holds() { return false; }

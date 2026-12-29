@@ -10,7 +10,7 @@ const at = (e, css) => { Object.assign(e.style, css); return e; };
 const ICON = {
   search: '<circle cx="11" cy="11" r="7"/><path d="M20.5 20.5L16 16"/>', user: '<circle cx="12" cy="8" r="4.5"/><path d="M3.5 21c.5-5 4-7.500 8.500-7.500s8 2.500 8.500 7.500"/>',
   list: '<path d="M4 6h16M4 12h16M4 18h10"/>', check: '<path d="M4 12.500l5.500 5.500L20 7"/>', plus: '<path d="M12 5v14M5 12h14"/>', sort: '<path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/>',
-  back: '<path d="M4 12a8 8 0 1 0 2.500-5.800M4 3v5h5"/>', go: '<path d="M15 5l-7 7 7 7"/>', next: '<path d="M9 5l-6 7 6 7M20 12H4"/>', heart: '<path d="M12 20.500C5 15.500 3 12 3 8.700A4.700 4.700 0 0 1 12 7a4.700 4.700 0 0 1 9 1.700c0 3.300-2 6.800-9 11.800z"/>',
+  back: '<path d="M4 12a8 8 0 1 0 2.500-5.800M4 3v5h5"/>', ahead: '<path d="M20 12a8 8 0 1 1-2.500-5.800M20 3v5h-5"/>', words: '<rect x="2.500" y="5" width="19" height="14" rx="2.500"/><path d="M6 11h4M13 11h5M6 15h7M16 15h2"/>', sound: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>', shape: '<rect x="2.500" y="5" width="19" height="14" rx="2.500"/><path d="M6.500 12V9h3M17.500 12v3h-3"/>', go: '<path d="M15 5l-7 7 7 7"/>', next: '<path d="M9 5l-6 7 6 7M20 12H4"/>', heart: '<path d="M12 20.500C5 15.500 3 12 3 8.700A4.700 4.700 0 0 1 12 7a4.700 4.700 0 0 1 9 1.700c0 3.300-2 6.800-9 11.800z"/>',
 };
 const SOLID = { play: '<path d="M6 3.500v17L20 12z"/>', pause: '<path d="M6 4h4.500v16H6zM13.500 4H18v16h-4.500z"/>', star: '<path d="M12 2.500l3 6.300 6.800.9-5 4.700 1.300 6.800L12 17.900l-6.100 3.300 1.300-6.800-5-4.700 6.800-.9z"/>', full: ICON.heart };
 const icon = (name) => {
@@ -117,27 +117,39 @@ const Keys = {
 // Rows of posters, cards or channels, under one another. Only what is near the light exists.
 
 const SIZES = {
-  poster: { w: 250, h: 375, step: 296, tall: 585, cap: 34 },
-  card: { w: 440, h: 248, step: 490, tall: 470, cap: 26 },
-  tile: { w: 300, h: 190, step: 346, tall: 390, cap: 24 },
+  poster: { w: 250, h: 375, step: 284, tall: 575, cap: 30 },
+  thumb: { w: 240, h: 360, step: 270, tall: 560, cap: 28 },
+  rank: { w: 250, h: 375, step: 396, tall: 575, cap: 30 },
+  card: { w: 440, h: 248, step: 466, tall: 400, cap: 26 },
+  tile: { w: 300, h: 176, step: 326, tall: 360, cap: 20 },
+  epi: { w: 410, h: 231, step: 438, tall: 430, cap: 22 },
+  face: { w: 190, h: 190, step: 236, tall: 410, cap: 22 },
+  // Smaller ones, for under the player.
+  posterS: { w: 172, h: 258, step: 198, tall: 352, cap: 16 },
+  epiS: { w: 330, h: 186, step: 354, tall: 352, cap: 16 },
+  faceS: { w: 146, h: 146, step: 200, tall: 352, cap: 16 },
 };
-/** One cell. [x] says what to show: img, name, cap, small, part, seen. */
+const starry = (n, cls = 'rate') => el('div', cls, [icon('star'), n.toFixed(1)]);
+/** One cell. [x] says what to show: img, other, name, cap, small, stay, rate, seen, part, foot (words on the picture), nth. */
 const makeCell = (type, x) => {
-  const z = SIZES[type], c = el('div', 'cell'), box = el('div', 'box'), pic = el('div', 'pic' + (type === 'tile' ? ' logo' : '')), name = el('div', 'name', x.name);
+  const z = SIZES[type], round = type.startsWith('face'), c = el('div', 'cell' + (round ? ' face' : '')), box = el('div', 'box'), pic = el('div', 'pic' + (type === 'tile' ? ' logo' : '') + (round ? ' round' : '')), name = el('div', 'name', x.name);
   at(c, { width: z.w + 'px', height: z.h + 'px' }); at(pic, { width: z.w + 'px', height: z.h + 'px' });
   pic.append(name);
   // The name only stands in until the picture comes.
   const there = () => name.remove();
   paint(pic, x.img, there, () => { if (x.other && x.other !== x.img) paint(pic, x.other, there); });
-  c.img = pic;
-  if (x.part != null) { const b = el('div', 'bar', el('i')); b.firstChild.style.width = Math.round(x.part * 100) + '%'; pic.append(b); }
+  c.pic = pic;
+  if (x.rate) pic.append(starry(x.rate));
   if (x.seen) pic.append(el('div', 'seen', icon('check')));
-  pic.append(el('div', 'dim'));
+  const bar = () => { const b = el('div', 'bar', el('i')); b.firstChild.style.width = Math.round(x.part * 100) + '%'; return b; };
+  if (x.foot) pic.append(el('div', 'foot', [el('div', 'row', [el('span', 'cut', x.foot[0]), el('small', '', x.foot[1])]), x.part != null ? bar() : null]));
+  else if (x.part != null) { const f = el('div', 'foot thin', [x.partText || '', bar()]); pic.append(f); }
+  if (x.nth) { const n = el('div', 'nth', String(x.nth)); at(box, { right: '134px' }); c.append(n); }
   box.append(pic, el('div', 'ring'));
   c.append(box);
   if (x.cap) {
-    const cap = at(el('div', 'cap' + (x.stay ? ' stay' : '')), { top: z.h + z.cap + 'px' }), t = el('div', 'cut', x.cap);
-    cap.append(t);
+    const cap = at(el('div', 'cap' + (x.stay ? ' stay' : '') + (round ? ' mid' : '')), { top: z.h + z.cap + 'px', right: x.nth ? '134px' : '0', left: x.nth ? '-134px' : '0' });
+    cap.append(el('div', 'cut', x.cap));
     if (x.small) cap.append(typeof x.small === 'string' ? el('small', 'cut', x.small) : x.small);
     c.append(cap);
   }
@@ -145,10 +157,10 @@ const makeCell = (type, x) => {
 };
 
 class Shelves {
-  constructor({ top, height, show, ok, hold, moved, first = 0 }) {
-    Object.assign(this, { show, ok, hold, moved, first });
+  constructor({ top, height, show, ok, hold, moved, first = 0, right = 96 }) {
+    Object.assign(this, { show, ok, hold, moved, first, right });
     this.el = at(el('div', 'shelves'), { top: top + 'px', height: height + 'px' });
-    this.el.append(this.in = el('div', 'in'));
+    this.el.append(this.in = el('div', 'roll'));
     this.rows = []; this.live = new Map(); this.r = 0; this.lit = false;
   }
   /** rows: {id, title, sub, type, items}. The place is kept when the rows change. */
@@ -176,7 +188,8 @@ class Shelves {
     if (!r) return false;
     if (k === 'left' || k === 'right') {
       const to = r.at + (k === 'left' ? 1 : -1);
-      if (to < 0 || to >= r.items.length) return true;
+      if (to < 0) return false;
+      if (to >= r.items.length) return true;
       r.at = to;
     } else if (k === 'down' || k === 'up') {
       const to = this.r + (k === 'down' ? 1 : -1);
@@ -207,10 +220,10 @@ class Shelves {
     const r = this.rows[i], z = SIZES[r.type];
     let s = this.live.get(i);
     if (!s) {
-      const e = at(el('div', 'shelf'), { transform: `translateY(${r.y}px)`, height: z.tall + 'px' });
-      const head = el('div', 'head', r.title);
+      const e = at(el('div', 'shelf' + (r.title ? '' : ' bare')), { transform: `translateY(${r.y}px)`, height: z.tall + 'px' });
+      const head = at(el('div', 'head', r.title), { right: this.right + 'px' });
       if (r.sub) head.append(el('span', '', r.sub));
-      const track = el('div', 'track');
+      const track = at(el('div', 'track'), { right: this.right + 'px' });
       e.append(head, track);
       this.in.append(e);
       this.live.set(i, s = { el: e, track, cells: new Map() });
@@ -218,10 +231,10 @@ class Shelves {
       track.style.transform = `translate3d(${r.at * z.step}px,0,0)`;
       requestAnimationFrame(() => { track.style.transition = ''; });
     }
-    const on = this.lit && i === this.r, many = Math.ceil(1824 / z.step) + 1;
+    const on = this.lit && i === this.r, many = Math.ceil((1920 - this.right) / z.step) + 1;
     s.el.classList.toggle('on', i === this.r);
     s.track.style.transform = `translate3d(${r.at * z.step}px,0,0)`;
-    for (const [n, c] of s.cells) if (n < r.at - 2 || n > r.at + many) { clearTimeout(c.img.later); c.remove(); s.cells.delete(n); }
+    for (const [n, c] of s.cells) if (n < r.at - 2 || n > r.at + many) { clearTimeout(c.pic.later); c.remove(); s.cells.delete(n); }
     for (let n = Math.max(0, r.at - 2); n <= r.at + many && n < r.items.length; n++) {
       let c = s.cells.get(n);
       if (!c) {
@@ -230,7 +243,7 @@ class Shelves {
         s.track.append(c);
         s.cells.set(n, c);
       }
-      c.className = 'cell' + (n === r.at && on ? ' on lit' : '');
+      c.classList.toggle('lit', n === r.at && on);
     }
   }
   /** Draws one kind of thing again where it is shown, after a mark on it changed. */
@@ -239,10 +252,10 @@ class Shelves {
 
 /** One long list in columns. */
 class Grid {
-  constructor({ top, height, cols = 6, right = 96, type = 'poster', show, ok, hold, gap = 485 }) {
+  constructor({ top, height, cols = 6, right = 96, type = 'poster', show, ok, hold, gap = 480 }) {
     Object.assign(this, { cols, right, type, show, ok, hold, gap });
     this.el = at(el('div', 'shelves grid'), { top: top + 'px', height: height + 'px' });
-    this.el.append(this.in = el('div', 'in'));
+    this.el.append(this.in = el('div', 'roll'));
     this.items = []; this.cells = new Map(); this.i = 0; this.lit = false;
   }
   set(items) { this.items = items; this.i = 0; for (const c of this.cells.values()) c.remove(); this.cells.clear(); this.draw(true); }
@@ -259,18 +272,21 @@ class Grid {
     return true;
   }
   toStart() { if (this.i === 0) return false; this.i = 0; this.draw(); return true; }
+  /** Draws the same titles again, after marks changed. */
+  again() { for (const c of this.cells.values()) c.remove(); this.cells.clear(); this.draw(true); }
+  set2() { this.again(); }
   draw(jump) {
     const z = SIZES[this.type], row = Math.floor(this.i / this.cols), from = Math.max(0, row - 1) * this.cols, to = Math.min(this.items.length, (row + 3) * this.cols);
-    for (const [n, c] of this.cells) if (n < from || n >= to) { clearTimeout(c.img.later); c.remove(); this.cells.delete(n); }
+    for (const [n, c] of this.cells) if (n < from || n >= to) { clearTimeout(c.pic.later); c.remove(); this.cells.delete(n); }
     for (let n = from; n < to; n++) {
       let c = this.cells.get(n);
       if (!c) {
         c = makeCell(this.type, this.show(this.items[n]));
-        at(c, { transform: `translate(${-(n % this.cols) * z.step}px,${Math.floor(n / this.cols) * this.gap}px)`, right: this.right + 'px', top: '40px' });
+        at(c, { transform: `translate(${-(n % this.cols) * z.step}px,${Math.floor(n / this.cols) * this.gap}px)`, right: this.right + 'px', top: '28px' });
         this.in.append(c);
         this.cells.set(n, c);
       }
-      c.className = 'cell' + (n === this.i && this.lit ? ' on lit' : '');
+      c.classList.toggle('lit', n === this.i && this.lit);
     }
     if (jump) this.in.style.transition = 'none';
     this.in.style.transform = `translate3d(0,${-row * this.gap}px,0)`;
@@ -280,10 +296,10 @@ class Grid {
 
 /** Lines under one another; the lit one stays near the middle. */
 class Lines {
-  constructor({ x, top, width, rows, step = 100, make, ok, hold, moved, edge }) {
-    Object.assign(this, { n: rows, step, make, ok, hold, moved, edge });
+  constructor({ x, top, width, rows, step = 100, make, ok, hold, moved, mark }) {
+    Object.assign(this, { n: rows, step, make, ok, hold, moved, mark });
     this.el = at(el('div', 'list'), { left: x + 'px', top: top + 'px', width: width + 'px', height: rows * step + 'px' });
-    this.el.append(this.in = el('div', 'in'));
+    this.el.append(this.in = el('div', 'roll'));
     this.items = []; this.cells = new Map(); this.i = 0; this.lit = false;
   }
   set(items, i = 0) { this.items = items; this.i = Math.max(0, Math.min(i, items.length - 1)); for (const c of this.cells.values()) c.remove(); this.cells.clear(); this.draw(true); }
@@ -293,7 +309,7 @@ class Lines {
   key(k, run) {
     if (k === 'down' || k === 'up') {
       const to = this.i + (k === 'down' ? 1 : -1);
-      if (to < 0) return run > 0 && !!this.edge;
+      if (to < 0) return run > 0;
       if (to >= this.items.length) return true;
       this.i = to;
       this.draw();
@@ -311,6 +327,7 @@ class Lines {
       let c = this.cells.get(n);
       if (!c) { c = at(this.make(this.items[n], n), { top: n * this.step + 'px' }); this.in.append(c); this.cells.set(n, c); }
       c.classList.toggle('on', n === this.i && this.lit);
+      if (this.mark) c.classList.toggle('pick', n === this.i);
     }
     if (jump) this.in.style.transition = 'none';
     this.in.style.transform = `translate3d(0,${-top * this.step}px,0)`;
@@ -321,7 +338,7 @@ class Lines {
 
 /** Buttons side by side, the first on the right. */
 class Buttons {
-  constructor(css) { this.el = at(el('div', 'btns'), css); this.all = []; this.i = 0; this.lit = false; }
+  constructor(css, cls = '') { this.el = at(el('div', 'btns ' + cls), css); this.all = []; this.i = 0; this.lit = false; }
   /** all: {id, text, icon, ok}. */
   set(all) {
     const id = this.all[this.i] && this.all[this.i].id;
@@ -329,7 +346,7 @@ class Buttons {
     const k = all.findIndex((b) => b.id === id);
     this.i = k >= 0 ? k : 0;
     this.el.textContent = '';
-    for (const b of all) this.el.append(b.el = el('div', 'btn', [b.icon ? icon(b.icon) : null, b.text]));
+    for (const b of all) this.el.append(b.el = el('div', 'btn' + (b.main ? ' main' : '') + (b.round ? ' round' : ''), [b.icon ? icon(b.icon) : null, b.round ? el('span', 'tip', b.text) : b.text]));
     this.draw();
   }
   can() { return this.all.length > 0; }
@@ -338,7 +355,8 @@ class Buttons {
   key(k) {
     if (k === 'left' || k === 'right') {
       const to = this.i + (k === 'left' ? 1 : -1);
-      if (to < 0 || to >= this.all.length) return this.closed !== false;
+      if (to < 0) return false;
+      if (to >= this.all.length) return !this.open;
       this.i = to; this.draw();
       if (this.moved) this.moved(this.all[to]);
       return true;
@@ -365,6 +383,20 @@ class Column {
       if (this.parts[i].can()) { this.i = i; this.focus(true); return true; }
     }
     return k === 'down';
+  }
+}
+
+/** Two parts beside one another: a list on the right and what it opens on the left. */
+class Split {
+  constructor(side, main) { this.side = side; this.main = main; this.on = main; }
+  can() { return true; }
+  focus(on) { this.side.focus(on && this.on === this.side); this.main.focus(on && this.on === this.main); }
+  to(p) { if (!p.can()) return; this.on = p; this.focus(true); }
+  key(k, run) {
+    if (this.on.key(k, run)) return true;
+    if (k === 'right' && this.on === this.main) { if (!run) this.to(this.side); return true; }
+    if ((k === 'left' || k === 'ok') && this.on === this.side) { if (this.enter) this.enter(); this.to(this.main); return true; }
+    return false;
   }
 }
 

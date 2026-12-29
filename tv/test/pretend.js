@@ -59,6 +59,19 @@ module.exports = function pretend({ app, film, many = 400 }) {
       });
       return;
     }
+    if (u.pathname.startsWith('/tmdb/')) {
+      const p = u.pathname.slice(5), id = (+p.split('/')[2] || 0) - (p.startsWith('/person') ? 0 : 1000), kind = p.startsWith('/tv') ? 'series' : 'movie';
+      const film = (i) => ({ id: i + 1000, title: `${name(i)}`, name: `${B[i % 12]} ${A[(i + 3) % 12]}`, original_title: name(i), release_date: `${1990 + (i % 36)}-05-05`, first_air_date: '2024-01-01', vote_average: 7.8, vote_count: 900 - i, media_type: 'movie' });
+      if (p.startsWith('/search/')) { const q = u.searchParams.get('query'); for (let i = 0; i < 400; i++) if ((p.includes('tv') ? film(i).name : name(i)) === q) return say({ results: [film(i)] }); return say({ results: [] }); }
+      if (p.startsWith('/trending/')) return say({ results: u.searchParams.get('page') ? [] : Array.from({ length: 12 }, (_, i) => film(i * 3 + 1)) });
+      if (p.startsWith('/person/')) return say({ id, name: `ممثل ${id}`, biography: 'بدأ بأفلام قصيرة، وبعدها صار يمثل أفلام طويلة ومسلسلات. معروف بالمشاهد الليلية والقصص اللي تصير بمكان واحد.', profile_path: `/${id}.jpg`, birthday: '1970-02-02', place_of_birth: 'بغداد، العراق', combined_credits: { cast: Array.from({ length: 14 }, (_, i) => film(i * 5 + id)), crew: [] } });
+      const face = (i, x) => ({ id: 100 + i, name: `ممثل ${i}`, character: `شخصية ${i}`, profile_path: i % 4 === 3 ? null : `/${i}.jpg`, ...x });
+      return say({ ...film(id), overview: 'سائق قطار برحلته الأخيرة، وراكب ما موجود اسمه بالقائمة. كل محطة تكشف جزء من الحقيقة، والطريق يصير أطول كل ما قربوا من النهاية.', genres: [{ name: 'دراما' }, { name: 'إثارة' }], runtime: 108, backdrop_path: `/${id}b.jpg`, original_language: 'ar', status: 'Released', external_ids: { imdb_id: 'tt0000' + (100 + id) },
+        credits: { cast: Array.from({ length: 12 }, (_, i) => face(i + 1)), crew: [face(50, { name: 'مخرج تجريبي', job: 'Director' })] }, created_by: [face(51, { name: 'صانع تجريبي' })], recommendations: { results: Array.from({ length: 14 }, (_, i) => film(id + i * 2 + 1)) }, images: { logos: [] }, translations: { translations: [] },
+        release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ certification: 'PG-13' }] }] }, content_ratings: { results: [{ iso_3166_1: 'US', rating: 'TV-14' }] } });
+    }
+    if (u.pathname.startsWith('/t/p/')) { const f2 = u.pathname.split('/').pop(); return say(svg(f2.includes('b.') ? 'b' : 'p', parseInt(f2)), 200, 'image/svg+xml'); }
+    if (u.pathname === '/imdb') { const rows = ['tconst\taverageRating\tnumVotes']; for (let i = 0; i < 1500; i++) rows.push(`tt${String(100 + i).padStart(7, '0')}\t${(5 + (i % 45) / 10).toFixed(1)}\t${1000 + i}`); return say(require('zlib').gzipSync(rows.join('\n') + '\n'), 200, 'application/gzip'); }
     const f = path.join(app, u.pathname === '/' ? 'index.html' : u.pathname);
     fs.existsSync(f) ? say(fs.readFileSync(f), 200, { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.ttf': 'font/ttf' }[path.extname(f)]) : say('', 404);
   });

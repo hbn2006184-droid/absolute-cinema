@@ -98,7 +98,7 @@ class WaitPage {
     this.el = el('div', 'page');
     this.t = at(el('div', '', title), { fontSize: '54px', fontWeight: '700', color: '#EFEAE3', marginBottom: '20px' });
     this.s = el('div', '', text);
-    this.el.append(el('div', 'mid', at(el('div', '', [at(el('div', 'spin'), { margin: '0 auto 50px' }), this.t, this.s]), { fontSize: '34px', lineHeight: '1.8' })));
+    this.el.append(el('div', 'mid2', at(el('div', '', [at(el('div', 'spin'), { margin: '0 auto 50px' }), this.t, this.s]), { fontSize: '34px', lineHeight: '1.8' })));
   }
   key(k) { if (k === 'back') App.ask(); }
 }
@@ -110,22 +110,23 @@ class Shell {
   constructor() {
     this.el = el('div', 'page');
     this.nav = el('nav');
-    this.nav.innerHTML = LOGO;
-    const mid = el('div', 'tabs');
-    this.names = TABS.map(([id, t], i) => { const e = el('div', 't', i < 5 ? t : icon(t)); (i < 5 ? mid : this.nav).append(e); return e; });
-    this.nav.insertBefore(mid, this.names[5]);
+    const brand = el('div', 'brand'), mid = el('div', 'tabs'), side = el('div', 'side');
+    brand.innerHTML = '<span>Absolute Cinema</span>' + LOGO;
+    this.names = TABS.map(([, t], i) => { const e = el('div', 't', i < 5 ? t : icon(t)); (i < 5 ? mid : side).append(e); return e; });
+    this.nav.append(brand, mid, side);
     this.el.append(this.nav);
     this.made = {}; this.tab = 0; this.light = 0; this.up = false;
     this.go(0, true);
     if (!this.page.can()) { this.up = true; this.draw(); }
   }
   get page() { return this.made[TABS[this.tab][0]]; }
-  go(i, first) {
+  /** Shows a page. [stay] leaves the light on the names, for passing over them. */
+  go(i, first, stay) {
     const id = TABS[i][0];
     if (!first) { if (this.page.leave) this.page.leave(); this.page.focus(false); this.page.el.classList.add('gone'); }
     this.tab = this.light = i;
     if (!this.made[id]) {
-      this.made[id] = { home: () => new Home(), movie: () => new Shelf('movie'), series: () => new Shelf('series'), live: () => new LivePage(), fav: () => new Favourites(), search: () => new SearchPage(), account: () => new AccountTab() }[id]();
+      this.made[id] = { home: () => new Home(), movie: () => new Browse('movie'), series: () => new Browse('series'), live: () => new LivePage(), fav: () => new Favourites(), search: () => new SearchPage(), account: () => new AccountTab() }[id]();
       this.el.insertBefore(this.page.el, this.nav);
     }
     this.page.el.classList.remove('gone');
@@ -133,8 +134,8 @@ class Shell {
     this.el.classList.toggle('clear', id === 'live');
     if (this.page.enter) this.page.enter();
     this.page.update();
-    this.up = false;
-    this.page.focus(true);
+    this.up = !!stay;
+    if (!stay) this.page.focus(true);
     this.draw();
   }
   draw() { this.names.forEach((e, i) => { e.classList.toggle('now', i === this.tab); e.classList.toggle('on', this.up && i === this.light); }); }
@@ -142,16 +143,17 @@ class Shell {
   /** Marks or lists changed underneath. */
   update() { if (Pages.top === this) this.page.update(); else this.stale = true; }
   back() { if (this.page.returned) this.page.returned(); else this.page.update(); this.stale = false; }
-  holds() { return !this.up && !(TABS[this.tab][0] === 'account' || (this.page.now && this.page.now === this.page.keys) || (this.page.col && this.page.col.i === 0)); }
+  holds() { return !this.up && (this.page.holds ? this.page.holds() : !(TABS[this.tab][0] === 'account' || (this.page.now && this.page.now === this.page.keys) || (this.page.col && this.page.col.i === 0))); }
   key(k, run) {
     if (this.up) {
-      if (k === 'left' || k === 'right') { this.light = Math.max(0, Math.min(TABS.length - 1, this.light + (k === 'left' ? 1 : -1))); return this.draw(); }
+      if (k === 'left' || k === 'right') { this.light = Math.max(0, Math.min(TABS.length - 1, this.light + (k === 'left' ? 1 : -1))); this.draw(); clearTimeout(this.pass); this.pass = setTimeout(() => { if (this.up && this.light !== this.tab && Pages.top === this) this.go(this.light, false, true); }, 350); return; }
       if (k === 'ok' || k === 'down') {
+        clearTimeout(this.pass);
         if (this.light !== this.tab) { this.go(this.light); if (!this.page.can()) this.toNav(); return; }
         if (this.page.can()) { this.up = false; this.page.focus(true); this.draw(); }
         return;
       }
-      if (k === 'back') return this.tab === 0 ? App.ask() : (this.go(0), undefined);
+      if (k === 'back') { clearTimeout(this.pass); return this.tab === 0 ? App.ask() : this.go(0, false, true); }
       return;
     }
     if (k === 'back') { if (this.page.toStart && this.page.toStart()) return; return this.toNav(); }
@@ -183,6 +185,9 @@ const App = {
       if (Library.any) this.open();
     }
     this.signedIn();
+    Imdb.load();
+    // Once a week, a while after opening and never beside a film.
+    setInterval(() => { if (App.shell && Pages.top === App.shell && Engine.state === 'none') Imdb.refresh(); }, 45000);
   },
   /** Everything after there is an account: its marks, its subscription, the lists. */
   async signedIn() {

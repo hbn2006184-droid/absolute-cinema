@@ -120,7 +120,7 @@ const Source = {
     episodes.sort((a, b) => a.s - b.s || a.n - b.n);
     const date = [info.releasedate, info.releaseDate, info.release_date].map(str).find((d) => d.length >= 4) || '';
     return { plot: str(info.plot) || str(info.description), genres: names(info.genre), director: str(info.director),
-      cast: names(info.cast || info.actors).slice(0, 6), backdrop: url(back), minutes: Math.floor((int(info.duration_secs) || 0) / 60),
+      cast: names(info.cast || info.actors).slice(0, 12).map((n) => ({ n, role: '', p: '' })), backdrop: url(back), minutes: Math.floor((int(info.duration_secs) || 0) / 60),
       year: date ? int(date.slice(0, 4)) : null, rating: num(info.rating), tmdb: int(info.tmdb_id) || int(info.tmdb) || null, episodes, similar: [] };
   },
 };
@@ -375,6 +375,9 @@ const Cloud = {
 
 // TMDB: names, plots and pictures
 
+const LANGUAGES = { ar: 'العربية', en: 'الإنكليزية', tr: 'التركية', ko: 'الكورية', ja: 'اليابانية', hi: 'الهندية', fr: 'الفرنسية', es: 'الإسبانية', de: 'الألمانية', it: 'الإيطالية', fa: 'الفارسية', zh: 'الصينية', ru: 'الروسية', ku: 'الكردية', pt: 'البرتغالية' };
+const STATUSES = { 'Returning Series': 'مستمر', Ended: 'منتهي', Canceled: 'ملغي', 'In Production': 'قيد الإنتاج' };
+
 const Tmdb = {
   key: typeof AC_TMDB === 'string' ? AC_TMDB : '',
   img: (p, size) => (p ? `https://image.tmdb.org/t/p/${size}${p}` : ''),
@@ -398,17 +401,46 @@ const Tmdb = {
     return null;
   },
   async details(kind, id) {
-    const j = await this.get(`/${kind === 'movie' ? 'movie' : 'tv'}/${id}`, { language: 'ar', append_to_response: 'credits,translations,recommendations' });
+    const j = await this.get(`/${kind === 'movie' ? 'movie' : 'tv'}/${id}`, { language: 'ar', append_to_response: `credits,translations,recommendations,external_ids,images,${kind === 'movie' ? 'release_dates' : 'content_ratings'}`, include_image_language: 'ar,en,null' });
     if (!j) return null;
     let plot = j.overview || '';
     if (!plot) {
       const en = ((j.translations || {}).translations || []).find((t) => t.iso_639_1 === 'en');
       plot = en && en.data ? en.data.overview || '' : '';
     }
+    const logos = ((j.images || {}).logos || []).filter((l) => /\.png$/.test(l.file_path)), logo = logos.find((l) => l.iso_639_1 === 'ar') || logos[0];
+    const ages = kind === 'movie' ? ((j.release_dates || {}).results || []).filter((r) => r.iso_3166_1 === 'US').flatMap((r) => r.release_dates.map((x) => x.certification)) : ((j.content_ratings || {}).results || []).filter((r) => r.iso_3166_1 === 'US').map((r) => r.rating);
     const made = kind === 'movie' ? ((j.credits || {}).crew || []).filter((c) => c.job === 'Director') : j.created_by || [];
     return { plot, genres: (j.genres || []).map((g) => g.name), director: made.slice(0, 2).map((c) => c.name).join('، '),
-      cast: ((j.credits || {}).cast || []).slice(0, 5).map((c) => c.name), backdrop: this.img(j.backdrop_path, 'w1280'), minutes: j.runtime || 0,
-      year: this.yearOf(j), rating: j.vote_average || 0, tmdb: j.id, similar: ((j.recommendations || {}).results || []).map((r) => r.id) };
+      crew: made.slice(0, 2).map((c) => ({ id: c.id, n: c.name, role: kind === 'movie' ? 'المخرج' : 'صانع المسلسل', p: this.img(c.profile_path, 'w185') })),
+      cast: ((j.credits || {}).cast || []).slice(0, 16).map((c) => ({ id: c.id, n: c.name, role: c.character || '', p: this.img(c.profile_path, 'w185') })),
+      logo: this.img(logo && logo.file_path, 'w500'), age: ages.find(Boolean) || '', imdb: Work.int(String((j.external_ids || {}).imdb_id || '').replace('tt', '')) || 0,
+      language: LANGUAGES[j.original_language] || '', released: String(j.release_date || j.first_air_date || '').split('-').map(Number).reverse().join('/'), status: STATUSES[j.status] || '', original: j.original_title || j.original_name || '', backdrop: this.img(j.backdrop_path, 'w1280'), minutes: j.runtime || 0,
+      year: this.yearOf(j), rating: j.vote_average || 0, tmdb: j.id, similar: ((j.recommendations || {}).results || []).map((r) => ({ id: r.id, names: [r.title || r.name, r.original_title || r.original_name], year: this.yearOf(r) })) };
+  },
+  /** What many are watching this week, of what the source has. */
+  async trending(kind) {
+    const id = 'trend:' + kind, old = await Db.get('web', id);
+    let all = old && Date.now() - old.at < 12 * 36e5 ? old.v : null;
+    if (!all && this.key) {
+      const j = await this.get(`/trending/${kind === 'movie' ? 'movie' : 'tv'}/week`, { language: 'en' });
+      const k = await this.get(`/trending/${kind === 'movie' ? 'movie' : 'tv'}/week`, { language: 'en', page: '2' });
+      all = [j, k].flatMap((x) => (x && x.results) || []).map((r) => ({ id: r.id, names: [r.title || r.name, r.original_title || r.original_name], year: this.yearOf(r) }));
+      if (all.length) Db.put('web', [[id, { at: Date.now(), v: all }]]);
+    }
+    return (all || (old && old.v) || []).map((r) => Library.match(kind, r)).filter(Boolean);
+  },
+  async person(id) {
+    const j = await this.get('/person/' + id, { language: 'ar', append_to_response: 'combined_credits,translations' });
+    if (!j) return null;
+    let about = j.biography || '';
+    if (!about) { const en = ((j.translations || {}).translations || []).find((t) => t.iso_639_1 === 'en'); about = en && en.data ? en.data.biography || '' : ''; }
+    const works = new Map(), c = j.combined_credits || {};
+    for (const r of [...(c.cast || []).filter((r) => !(r.genre_ids || []).some((g) => g === 10767 || g === 10763)), ...(c.crew || []).filter((r) => r.job === 'Director' || r.job === 'Creator')]) {
+      const kind = r.media_type === 'tv' ? 'series' : 'movie';
+      if (!works.has(kind + r.id)) works.set(kind + r.id, { kind, id: r.id, names: [r.title || r.name, r.original_title || r.original_name], year: this.yearOf(r), votes: r.vote_count || 0 });
+    }
+    return { id: j.id, name: j.name, photo: this.img(j.profile_path, 'h632'), about, born: j.birthday, died: j.deathday, place: j.place_of_birth || '', works: [...works.values()].sort((a, b) => b.votes - a.votes) };
   },
 };
 
@@ -426,7 +458,7 @@ const Info = {
   },
   async fetch(kind, t, whole) {
     let base = { plot: '', genres: [], director: '', cast: [], backdrop: '', minutes: 0, year: t.y, rating: t.r, tmdb: null, episodes: [], similar: [] };
-    const match = Marks.get('match', t.k), id = 'info:' + t.k;
+    const match = Marks.get('match', t.k), id = 'info2:' + t.k;
     let more = null, known = (match && match.v.tmdb) || t.t || null;
     const old = await Db.get('web', id);
     if (old && Date.now() - old.at < 14 * 864e5 && (!known || old.v.tmdb === known)) more = old.v;
@@ -441,7 +473,7 @@ const Info = {
     }
     if (!more) return base;
     const out = { ...base };
-    for (const k of ['plot', 'genres', 'director', 'cast', 'backdrop', 'minutes', 'year', 'rating', 'similar', 'tmdb']) {
+    for (const k of ['plot', 'genres', 'director', 'cast', 'backdrop', 'minutes', 'year', 'rating', 'similar', 'tmdb', 'crew', 'logo', 'age', 'imdb', 'language', 'released', 'status', 'original']) {
       const v = more[k];
       if (Array.isArray(v) ? v.length : v) out[k] = v;
     }
@@ -449,11 +481,48 @@ const Info = {
   },
 };
 
+// IMDb's own numbers, from the file it gives for personal use. Fetched once a week, read away from the page, kept small.
+
+const Imdb = {
+  all: null,
+  async load() { const k = await Db.get('web', 'imdb'); if (k) { this.all = k.v; this.at = k.at; } },
+  of(n) {
+    const a = this.all;
+    if (!a || !n) return 0;
+    let lo = 0, hi = a.length - 1;
+    while (lo <= hi) { const m = (lo + hi) >> 1, id = Math.floor(a[m] / 256); if (id === n) return (a[m] % 256) / 10; id < n ? (lo = m + 1) : (hi = m - 1); }
+    return 0;
+  },
+  async refresh() {
+    if (this.busy || (this.at && Date.now() - this.at < 7 * 864e5) || typeof DecompressionStream === 'undefined') return;
+    this.busy = true;
+    try {
+      const r = await ask('GET', 'https://datasets.imdbws.com/title.ratings.tsv.gz', { kind: 'arraybuffer', wait: 180000 });
+      if (r.code !== 200) return;
+      const work = async (e) => {
+        const reader = new Blob([e.data]).stream().pipeThrough(new DecompressionStream('gzip')).getReader(), text = new TextDecoder(), out = [];
+        for (let rest = '', first = true; ;) {
+          const { done, value } = await reader.read(), lines = (rest + (value ? text.decode(value, { stream: true }) : '')).split('\n');
+          rest = done ? '' : lines.pop();
+          for (const l of lines) { if (first) { first = false; continue; } const [id, rate, votes] = l.split('\t'); if (+votes >= 100) out.push(+id.slice(2) * 256 + Math.round(+rate * 10)); }
+          if (done) break;
+        }
+        const all = Float64Array.from(out).sort();
+        postMessage(all, [all.buffer]);
+      };
+      const w = new Worker(URL.createObjectURL(new Blob([`onmessage=${work}`], { type: 'text/javascript' })));
+      const all = await new Promise((done) => { w.onmessage = (e) => done(e.data); w.onerror = () => done(null); w.postMessage(r.body, [r.body]); });
+      w.terminate();
+      if (all && all.length > 1000) { this.all = all; this.at = Date.now(); Db.put('web', [['imdb', { at: this.at, v: all }]]); }
+    } catch (_) {} finally { this.busy = false; }
+  },
+};
+
 // The lists of films, series and channels
 
 const Library = {
   kinds: { live: null, movie: null, series: null }, loading: false, problem: '', listeners: [],
-  empty() { return { list: [], cats: [], byCat: new Map(), byKey: new Map(), byTmdb: new Map(), newest: [], at: 0 }; },
+  empty() { return { list: [], cats: [], byCat: new Map(), byKey: new Map(), byTmdb: new Map(), newest: [], top: [], at: 0 }; },
   reset() { for (const k in this.kinds) this.kinds[k] = this.empty(); },
   tell() { for (const f of this.listeners) f(); },
   get any() { return Object.values(this.kinds).some((k) => k && k.list.length); },
@@ -481,7 +550,9 @@ const Library = {
       if (x.t && !s.byTmdb.has(x.t)) s.byTmdb.set(x.t, x);
     }
     if (kind !== 'live') {
-      s.newest = [...s.byKey.values()].map((v) => v[0]).sort((a, b) => b.a - a.a).slice(0, 60);
+      const firsts = [...s.byKey.values()].map((v) => v[0]);
+      s.newest = [...firsts].sort((a, b) => b.a - a.a).slice(0, 60);
+      s.top = firsts.filter((t) => t.r >= 5 && t.r < 9.9 && t.p).sort((a, b) => b.r - a.r).slice(0, 60);
       s.cats = s.cats.filter((c) => s.byCat.has(c.id));
     } else s.cats = s.cats.filter((c) => s.byCat.has(c.id));
     this.kinds[kind] = s;
@@ -524,6 +595,24 @@ const Library = {
     this.tell();
   },
 
+  /** The source's copy of a TMDB title, or null. */
+  match(kind, r) {
+    const s = this.kinds[kind], hit = s.byTmdb.get(r.id);
+    if (hit) return hit;
+    for (const n of new Set(r.names)) {
+      if (!n) continue;
+      for (const y of r.year == null ? [null] : [r.year, r.year - 1, r.year + 1]) { const v = s.byKey.get(Work.titleKey(kind, n, y)); if (v) return v[0]; }
+    }
+    return null;
+  },
+  /** Titles of a category that pass the filters. */
+  filtered(kind, cat, f) {
+    let l = this.sorted(kind, cat, f.sort);
+    if (f.year) l = l.filter((t) => t.y >= f.year[0] && t.y <= f.year[1]);
+    if (f.rate) l = l.filter((t) => t.r >= f.rate && t.r <= 10);
+    if (f.fresh) l = l.filter((t) => !Marks.watched(kind, t.k));
+    return l;
+  },
   kindOf: (key) => (key.startsWith('series/') ? 'series' : 'movie'),
   byKey(key) { const v = this.kinds[this.kindOf(key)].byKey.get(key); return v ? v[0] : null; },
   versions(t) { return this.kinds[this.kindOf(t.k)].byKey.get(t.k) || [t]; },
@@ -547,8 +636,8 @@ const Library = {
     return s.sorts.get(id);
   },
   similar(kind, t, d) {
-    const s = this.kinds[kind], out = new Map();
-    for (const id of d.similar || []) { const x = s.byTmdb.get(id); if (x && x.k !== t.k) out.set(x.k, x); }
+    const out = new Map();
+    for (const r of d.similar || []) { const x = this.match(kind, r); if (x && x.k !== t.k) out.set(x.k, x); }
     if (out.size < 6) for (const x of this.sorted(kind, t.c, 'rate').slice(0, 24)) if (x.k !== t.k && x.p) out.set(x.k, x);
     return [...out.values()].slice(0, 20);
   },
