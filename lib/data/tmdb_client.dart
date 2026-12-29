@@ -144,6 +144,20 @@ class TmdbClient {
     return null;
   }
 
+  /// Every name a title goes by: its own, the English and the Arabic one, and the others people use.
+  Future<List<String>> names(TitleKind kind, int id) async {
+    final j = await _get('/${_type(kind)}/$id', const {'language': 'en', 'append_to_response': 'alternative_titles,translations'}, const Duration(days: 7));
+    if (j == null) return const [];
+    Map<String, dynamic> sub(Object? v) => v is Map<String, dynamic> ? v : const {};
+    final others = sub(j['alternative_titles']);
+    return {
+      for (final n in [j['title'], j['name'], j['original_title'], j['original_name']]) '${n ?? ''}'.trim(),
+      for (final t in _maps(sub(j['translations'])['translations']))
+        if (const {'ar', 'en', 'tr'}.contains(t['iso_639_1'])) '${sub(t['data'])['title'] ?? sub(t['data'])['name'] ?? ''}'.trim(),
+      for (final t in _maps(others['titles'] ?? others['results'])) '${t['title'] ?? ''}'.trim(),
+    }.where((n) => n.isNotEmpty).take(60).toList();
+  }
+
   Future<Details?> details(TitleKind kind, int id) async {
     final movie = kind == TitleKind.movie;
     final j = await _get('/${_type(kind)}/$id', {

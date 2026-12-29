@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' hide Category;
 
 import '../data/account_client.dart';
+import '../data/finder.dart';
 import '../data/grouping.dart' show qualityOf;
 import '../data/models.dart';
 import '../state/app_state.dart';
@@ -24,8 +25,11 @@ enum VisitStep {
 
 /// A guest's side: finds the film in this subscription, lines the two copies up, then keeps saying what the host does.
 class Visit extends ChangeNotifier {
-  Visit(this.app, this.host);
+  Visit(this.app, this.host, {this.choose = false});
   final AppState app;
+
+  /// The viewer said the film found last was the wrong one, so he is asked at once.
+  final bool choose;
   final Viewer host;
   Street get _street => app.street;
 
@@ -33,6 +37,9 @@ class Visit extends ChangeNotifier {
 
   /// Why it can't go on, in words for the viewer.
   String? problem;
+
+  /// Titles of this subscription that may be the film, when it can't be told which. Null when there is nothing to choose.
+  List<Title>? maybe;
 
   /// Set once everything fits: what to play, and how it lies against the host's copy.
   ({Title title, List<Episode> episodes, int index})? found;
@@ -120,6 +127,7 @@ class Visit extends ChangeNotifier {
   /// Does everything there is to do before the film opens. True when it can.
   Future<bool> enter() async {
     problem = null;
+    maybe = null;
     ready = false;
     found = null;
     _to(VisitStep.film);
@@ -133,7 +141,13 @@ class Visit extends ChangeNotifier {
     final copies = await _copies(about);
     if (over) return false;
     if (copies.isEmpty) {
-      _fail(about.kind == TitleKind.movie ? '"${about.name}" مو موجود باشتراكك' : 'هاي الحلقة من "${about.name}" مو موجودة باشتراكك');
+      _fail(choose
+          ? 'اختار "${about.name}" مثل ما مكتوب باشتراكك'
+          : maybe == null
+              ? 'لكينا "${about.name}" باشتراكك، بس ${about.season > 0 ? 'الموسم ${about.season} الحلقة ${about.episode}' : 'هاي الحلقة'} ما موجودة بيه'
+              : maybe!.isEmpty
+                  ? 'ما لكينا "${about.name}" باشتراكك. إذا موجود عندك باسم ثاني، دوّر عليه هنا'
+                  : 'ما تأكدنا يا واحد هو "${about.name}" عندك، اختاره');
       return false;
     }
     _item = item;
@@ -207,11 +221,78 @@ class Visit extends ChangeNotifier {
 
   bool get sure => line.sure;
 
+  /// What a choice is remembered under: the film's number, which every host gives, or its name.
+  String _choice(ShowAbout a) => 'street_same:${app.source}:${a.kind.name}/${a.tmdbId ?? a.key}';
+
+  /// The viewer chose which of his titles the host's film is. It is not asked again.
+  void remember(Title t) => app.store.setSetting(_choice(show!.about), t.key);
+
+  /// The host's film among this subscription's titles, whatever it is called there. Null when it can't be told, with [maybe] filled.
+  Future<Title?> find(ShowAbout a) async {
+    final src = app.source;
+    if (!choose) {
+      if (app.store.setting(_choice(a)) case final key?) {
+        if (app.byKey(key) case final t?) return t;
+      }
+      final t = app.byKey(a.key) ?? app.inSource(a.wanted);
+      if (t.available) return t;
+    }
+    maybe = const [];
+    final db = app.tmdb;
+    final id = a.tmdbId ?? await db?.find(a.wanted);
+    final names = [a.name, a.copy, if (db != null && id != null) ...await db.names(a.kind, id)];
+    if (over || app.client == null || app.source != src) return null;
+    // Hidden categories too: the friend's film may well stand in one.
+    final seen = <String>{};
+    final all = [for (final t in app.store.titles(src, a.kind)) if (seen.add(t.key)) t];
+    if (id != null && !choose) {
+      if (all.where((t) => t.tmdbId == id).firstOrNull case final t?) return t;
+    }
+    final hits = await lookUpAway([for (final t in all) (t.rawName.isEmpty ? t.name : t.rawName, t.year)], names, a.year, a.kind);
+    if (over || app.client == null || app.source != src) return null;
+    final top = hits.take(12).toList();
+    maybe = [for (final h in top) all[h.at]];
+    if (choose) return null;
+    // The very name, and no year against it.
+    final same = top.where((h) => h.like == Likeness.same && h.year != false).toList();
+    final sure = same.where((h) => h.year == true).toList();
+    if (sure.length == 1) return all[sure.first.at];
+    if (same.length == 1) return all[same.first.at];
+
+    // Otherwise something else has to agree: the film's number, or its length.
+    final look = top.take(8).toList();
+    final about = await Future.wait([for (final h in look) app.details(all[h.at]).then<Details?>((d) => d, onError: (_) => null)]);
+    if (over) return null;
+    final open = <int>[];
+    for (var i = 0; i < look.length; i++) {
+      final theirs = about[i]?.tmdbId;
+      if (id != null && theirs == id) return all[look[i].at];
+      if (id == null || theirs == null) open.add(i);
+    }
+    bool fits(int i) {
+      final h = look[i], minutes = about[i]?.minutes ?? 0;
+      if (h.year == false) return false;
+      if (a.kind == TitleKind.series) return h.like == Likeness.maybe ? _sameYear(all[h.at], a) : h.year != false;
+      final close = minutes > 0 && a.seconds > 0 && (minutes * 60 - a.seconds).abs() < max(180, a.seconds * .06);
+      return h.like == Likeness.maybe ? close && h.year == true : close || (h.year == true && minutes == 0);
+    }
+
+    for (final like in const [Likeness.same, Likeness.likely, Likeness.maybe]) {
+      final good = open.where((i) => look[i].like == like && fits(i)).toList();
+      if (good.length == 1) return all[look[good.first].at];
+      if (good.isNotEmpty) return null;
+    }
+    return null;
+  }
+
+  static bool _sameYear(Title t, ShowAbout a) => t.year != null && t.year == a.year;
+
   /// This subscription's copies of the film or the episode, the preferred one first.
   Future<List<({Title title, List<Episode> episodes, int index})>> _copies(ShowAbout a) async {
     if (app.client == null) return const [];
-    final t = app.byKey(a.key) ?? app.inSource(a.wanted);
-    if (!t.available) return const [];
+    final t = await find(a);
+    if (t == null || app.client == null) return const [];
+    maybe = null;
     final best = app.bestVersion(t), quality = qualityOf(a.copy);
     // The host's very copy first, then one of its quality, then the preferred one.
     int rank(Title v) => a.copy.isNotEmpty && v.rawName == a.copy ? 0 : v.id == best.id ? 2 : a.copy.isNotEmpty && qualityOf(v.rawName) == quality ? 1 : 3;
@@ -220,7 +301,7 @@ class Visit extends ChangeNotifier {
     final out = <({Title title, List<Episode> episodes, int index})>[];
     for (final v in all.take(4)) {
       final list = (await app.details(v)).episodes;
-      final i = list.indexWhere((e) => e.season == a.season && e.number == a.episode);
+      final i = episodeAt(list, a.season, a.episode, a.nth);
       if (i >= 0) out.add((title: v, episodes: list, index: i));
     }
     return out;

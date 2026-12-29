@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart' hide Title;
 
 import '../core/theme.dart';
+import '../data/models.dart';
 import '../state/app_state.dart';
 import '../state/street.dart';
 import '../sync/visit.dart';
@@ -22,18 +23,22 @@ Future<void> enterHall(BuildContext context, Viewer host) => push(context, HallD
 
 /// At the open door: the film is found and set to the friend's moment, step by step, then the ticket tears.
 class HallDoorPage extends StatefulWidget {
-  const HallDoorPage({super.key, required this.host, this.posed});
+  const HallDoorPage({super.key, required this.host, this.choose = false, this.posed, this.maybe});
   final Viewer host;
+
+  /// The film opened last was the wrong one: asks which it is.
+  final bool choose;
 
   /// What a drawn picture shows, without a server.
   final (VisitStep, String?)? posed;
+  final List<Title>? maybe;
   @override
   State<HallDoorPage> createState() => _HallDoorPageState();
 }
 
 class _HallDoorPageState extends State<HallDoorPage> {
   Visit? _visit;
-  bool _handed = false;
+  bool _handed = false, _chosen = false;
 
   @override
   void initState() {
@@ -55,7 +60,7 @@ class _HallDoorPageState extends State<HallDoorPage> {
   Future<void> _enter() async {
     final s = AppScope.read(context);
     final old = _visit;
-    final v = _visit = Visit(s, widget.host)..addListener(_drawn);
+    final v = _visit = Visit(s, widget.host, choose: widget.choose && !_chosen)..addListener(_drawn);
     old
       ?..removeListener(_drawn)
       ..dispose();
@@ -70,6 +75,12 @@ class _HallDoorPageState extends State<HallDoorPage> {
     v.removeListener(_drawn);
     unawaited(navigator.pushReplacement(
         stillRoute(VodPlayerPage(state: s, title: f.title, episodes: f.episodes, index: f.index, visit: v, curtain: curtain))));
+  }
+
+  void _choose(Title t) {
+    _visit?.remember(t);
+    _chosen = true;
+    unawaited(_enter());
   }
 
   Widget _line(VisitStep s, VisitStep now, bool stuck) {
@@ -101,16 +112,21 @@ class _HallDoorPageState extends State<HallDoorPage> {
     final app = AppScope.of(context), phone = Phone.of(context), v = _visit;
     final step = widget.posed?.$1 ?? v?.step ?? VisitStep.film, problem = widget.posed == null ? v?.problem : widget.posed!.$2;
     final show = v?.show, name = app.profileName;
+    final maybe = problem == null ? null : widget.maybe ?? v?.maybe;
     final steps = Container(
-      width: phone ? 290 : 300,
+      width: maybe != null ? (phone ? 350 : 410) : phone ? 290 : 300,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
       decoration: BoxDecoration(color: C.panel, borderRadius: BorderRadius.circular(16)),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        for (final s in VisitStep.values) _line(s, step, problem != null),
+        if (maybe == null || !phone) for (final s in VisitStep.values) _line(s, step, problem != null),
         if (problem != null) ...[
-          const Divider(color: C.line, height: 20),
+          if (maybe == null || !phone) const Divider(color: C.line, height: 20),
           Text(problem, style: const TextStyle(fontSize: 15, height: 1.6)),
           const SizedBox(height: 12),
+          if (maybe != null) ...[
+            ChooseTitle(maybe: maybe, kind: show?.about.kind ?? TitleKind.movie, height: phone ? 230 : 330, onPick: _choose),
+            const SizedBox(height: 12),
+          ],
           Row(children: [
             Expanded(child: Btn('جرب مرة ثانية', () => unawaited(_enter()), height: 44)),
             const SizedBox(width: 8),
@@ -161,6 +177,80 @@ class _HallDoorPageState extends State<HallDoorPage> {
         ]);
       }),
     );
+  }
+}
+
+/// The viewer's own titles that may be the friend's film, and a search for when none of them is.
+class ChooseTitle extends StatefulWidget {
+  const ChooseTitle({super.key, required this.maybe, required this.kind, required this.height, required this.onPick});
+  final List<Title> maybe;
+  final TitleKind kind;
+  final double height;
+  final ValueChanged<Title> onPick;
+  @override
+  State<ChooseTitle> createState() => _ChooseTitleState();
+}
+
+class _ChooseTitleState extends State<ChooseTitle> {
+  final _text = TextEditingController();
+  Timer? _typing;
+  List<Title>? _found;
+
+  @override
+  void dispose() {
+    _typing?.cancel();
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _look(String v) {
+    _typing?.cancel();
+    _typing = Timer(const Duration(milliseconds: 220), () {
+      if (!mounted) return;
+      final s = AppScope.read(context);
+      setState(() => _found = v.trim().isEmpty ? null : s.searchTitles(v).where((t) => t.kind == widget.kind).take(40).toList());
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = _found ?? widget.maybe, s = AppScope.of(context);
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      TextField(
+          controller: _text,
+          onChanged: _look,
+          decoration: const InputDecoration(hintText: 'دوّر باشتراكك', prefixIcon: Icon(Icons.search_rounded), isDense: true)),
+      const SizedBox(height: 8),
+      if (list.isEmpty)
+        Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: Text(_found == null ? 'اكتب اسمه مثل ما مكتوب عندك' : 'ماكو شي بهذا الاسم',
+                textAlign: TextAlign.center, style: const TextStyle(color: C.muted, fontSize: 14)))
+      else
+        ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: widget.height),
+          child: Material(
+            type: MaterialType.transparency,
+            child: ListView.builder(
+              shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              itemCount: list.length,
+              itemBuilder: (_, i) {
+                final t = list[i], raw = t.rawName.isEmpty ? t.name : t.rawName, year = t.year;
+                return ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  leading: SizedBox(width: 38, height: 56, child: ClipRRect(borderRadius: BorderRadius.circular(6), child: Art(t.poster))),
+                  title: Text(raw, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5, height: 1.4)),
+                  subtitle: Text([if (year != null) '$year', s.shelf(t.kind).categoryNames[t.categoryId] ?? ''].where((x) => x.isNotEmpty).join('، '),
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: C.muted)),
+                  onTap: () => widget.onPick(t),
+                );
+              },
+            ),
+          ),
+        ),
+    ]);
   }
 }
 

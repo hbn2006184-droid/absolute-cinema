@@ -348,6 +348,12 @@ void main() {
   testWidgets('friends', (t) => shoot(t, 'friends', const FriendsDialog(), before: neighbours));
   testWidgets('the door of a hall', (t) => shoot(t, 'hall_door', const HallDoorPage(host: _ali, posed: (VisitStep.place, null)), before: neighbours));
   testWidgets('a hall without the film', (t) => shoot(t, 'hall_missing', const HallDoorPage(host: _zain, posed: (VisitStep.film, '"رمل أحمر" مو موجود باشتراكك')), before: neighbours));
+  final maybe = [
+    for (final (i, raw, year) in const [(1, 'TR| Esref Tek (2026)', 2026), (2, 'مسلسل اشرف تيك مدبلج', null), (3, 'حلم أشرف', 2025)])
+      Title(kind: TitleKind.series, id: '$i', key: 'series/$i/', name: raw, rawName: raw, year: year, categoryId: ''),
+  ];
+  testWidgets('choosing the film at the door', (t) => shoot(t, 'hall_choose', HallDoorPage(host: _zain, maybe: maybe, posed: const (VisitStep.film, 'ما تأكدنا يا واحد هو "أشرف تك" عندك، اختاره')), before: neighbours));
+  testWidgets('phone, choosing the film at the door', (t) => phone(t, 'hall_choose', HallDoorPage(host: _zain, maybe: maybe, posed: const (VisitStep.film, 'ما تأكدنا يا واحد هو "أشرف تك" عندك، اختاره')), before: neighbours));
   testWidgets('the first row', (t) => shoot(t, 'hall_row', _hall(false), height: 810));
   testWidgets('the lights', (t) => shoot(t, 'hall_lights', _hall(true), height: 810));
   testWidgets('phone, the street', (t) => phone(t, 'street', const Shell(start: Section.street), before: neighbours));

@@ -9,6 +9,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../core/theme.dart';
+import '../data/finder.dart' show placeOfEpisode;
 import '../data/models.dart';
 import '../data/xtream_client.dart';
 import '../state/app_state.dart';
@@ -243,6 +244,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
           tmdbId: _tmdbId ?? _title.tmdbId,
           season: e?.season ?? 0,
           episode: e?.number ?? 0,
+          nth: placeOfEpisode(widget.episodes, e),
           seconds: _duration.inMilliseconds / 1000,
           rate: _speed,
           copy: _title.rawName,
@@ -311,6 +313,13 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
       _showRow();
     }
     setState(() {});
+  }
+
+  /// The guest says this is not what the host watches: back to the door, to choose it.
+  void _another() {
+    if (_leaving) return;
+    _leaving = true;
+    unawaited(Navigator.of(context).pushReplacement(stillRoute(HallDoorPage(host: widget.visit!.host, choose: true))));
   }
 
   /// Keeps this film at the host's moment.
@@ -795,8 +804,9 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
             () => [
                   for (final (v, t) in const [(10.0, 'قدّمه 10 ثواني'), (1.0, 'قدّمه ثانية'), (.25, 'قدّمه ربع ثانية'), (-.25, 'رجّعه ربع ثانية'), (-1.0, 'رجّعه ثانية'), (-10.0, 'رجّعه 10 ثواني')])
                     PopupMenuItem(value: v, child: Text(t)),
+                  const PopupMenuItem(value: double.infinity, child: Text('مو نفس الفلم؟ اختار غيره')),
                 ],
-            (v) => widget.visit!.nudge(v))
+            (v) => v.isFinite ? widget.visit!.nudge(v) : _another())
       else
       menu<double>(
           Icons.speed_rounded,
