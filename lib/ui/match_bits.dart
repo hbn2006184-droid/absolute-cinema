@@ -67,7 +67,8 @@ class _Shield extends CustomPainter {
   bool shouldRepaint(_Shield old) => old.color != color;
 }
 
-String clockOf(DateTime d) => '${'${d.hour}'.padLeft(2, '0')}:${'${d.minute}'.padLeft(2, '0')}';
+/// Twelve hours, with ص in the morning and م from noon on.
+String clockOf(DateTime d) => '${(d.hour + 11) % 12 + 1}:${'${d.minute}'.padLeft(2, '0')} ${d.hour < 12 ? 'ص' : 'م'}';
 
 /// Where a match stands, in words.
 String standing(Game g, DateTime now) {
@@ -350,8 +351,7 @@ TicketParts matchTicket(Game game, String hall, {bool hidden = false, required D
                 if (game.scored && game.at(now) != Stage.soon)
                   Score(game, size: 92 * u, hidden: hidden)
                 else
-                  Text(clockOf(game.start),
-                      textDirection: TextDirection.ltr, style: TextStyle(fontSize: 62 * u, fontWeight: FontWeight.w800, height: 1.2)),
+                  Text(clockOf(game.start), style: TextStyle(fontSize: 62 * u, fontWeight: FontWeight.w800, height: 1.2)),
                 Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [Crest(game.home, size: 84 * u), Crest(game.away, size: 84 * u)]),
               ]),
             ),

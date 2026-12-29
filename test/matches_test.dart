@@ -35,6 +35,11 @@ void main() {
             })), 200))));
   }
 
+  test('match times are told in twelve hours', () {
+    String at(int h, int m) => clockOf(DateTime(2026, 12, 30, h, m));
+    expect([at(0, 5), at(9, 0), at(12, 30), at(21, 0), at(23, 45)], ['12:05 ص', '9:00 ص', '12:30 م', '9:00 م', '11:45 م']);
+  });
+
   test('reads a day', () async {
     final m = ready([_m('s1', 'A', 'B', '2026-12-30T19:30:00Z', state: 'live', h: 1, a: 2, minute: "33'", on: ['bein:1'])]);
     await m.load(now);
