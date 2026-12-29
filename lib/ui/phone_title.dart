@@ -171,7 +171,6 @@ class _PhoneTitleState extends State<PhoneTitle> {
     final versions = s.versions(_t);
     final watched = s.watchedOf(_t);
     final (label, play) = _main(context, s, d);
-    final rating = d.rating > 0 ? d.rating : _t.rating;
     final year = d.year ?? _t.year;
     final rated = s.letterboxd.about(_t, d);
     final quality = qualityOf(_t.rawName);
@@ -212,7 +211,9 @@ class _PhoneTitleState extends State<PhoneTitle> {
                   textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, color: Color(0xFFBDB9B5))),
               const SizedBox(height: 10),
               Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 6, children: [
-                if (rating > 0) _chip('TMDB', '${(rating * 10).round()}%', const Color(0xFF5BC0E8)),
+                Rated(_t, before: d.rating, (_, rating, imdb) => imdb
+                    ? _chip('IMDb', rating.toStringAsFixed(1), const Color(0xFFF2C230))
+                    : _chip('TMDB', '${(rating * 10).round()}%', const Color(0xFF5BC0E8))),
                 for (final (m, f) in rated.take(3))
                   if (f.rating case final v?)
                     _chip(m.me ? 'تقييمك' : m.shown, '${v == v.roundToDouble() ? v.toInt() : v}/5', const Color(0xFFF2C230)),

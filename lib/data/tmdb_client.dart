@@ -43,17 +43,19 @@ class TmdbClient {
     }
   }
 
-  Future<Map<String, dynamic>?> _get(String path, Map<String, String> query, Duration maxAge) async {
+  Future<Map<String, dynamic>?> _get(String path, Map<String, String> query, Duration maxAge, {bool keep = true, bool strict = false}) async {
     final uri = Uri.https('api.themoviedb.org', '/3$path', query);
     final key = 'tmdb:$uri';
     var body = store.cached(key, maxAge);
     if (body == null) {
       try {
         final res = await _send(uri);
-        if (res.statusCode != 200) return null;
+        if (res.statusCode != 200) throw http.ClientException('${res.statusCode}');
         body = utf8.decode(res.bodyBytes);
-        store.cache(key, body);
+        if (keep) store.cache(key, body);
       } catch (_) {
+        // "Not reached" and "nothing there" are not the same to whoever keeps the answer.
+        if (strict) rethrow;
         return null;
       }
     }
@@ -113,12 +115,19 @@ class TmdbClient {
     return [for (final r in _maps(json?['results'])) _title(kind, r)];
   }
 
+  /// IMDb's number for a title, or 0 when TMDB has none.
+  Future<int> imdbNumber(TitleKind kind, int id) async {
+    final json = await _get('/${_type(kind)}/$id/external_ids', const {}, const Duration(days: 30), keep: false, strict: true);
+    return int.tryParse('${json?['imdb_id'] ?? ''}'.replaceFirst('tt', '')) ?? 0;
+  }
+
   /// Only a sure match counts: the same name, and a year at most one apart.
-  Future<int?> find(Title t) async {
+  /// Without [keep] the pages are not stored, and a failed connection is an error.
+  Future<int?> find(Title t, {bool keep = true}) async {
     if (t.tmdbId != null) return t.tmdbId;
     final want = normalize(t.name);
     for (final lang in const ['en', 'ar']) {
-      final json = await _get('/search/${_type(t.kind)}', {'query': t.name, 'language': lang}, const Duration(days: 30));
+      final json = await _get('/search/${_type(t.kind)}', {'query': t.name, 'language': lang}, const Duration(days: 30), keep: keep, strict: !keep);
       final same = [
         for (final r in _maps(json?['results']))
           if ([r['title'], r['name'], r['original_title'], r['original_name']].any((n) => n is String && normalize(n) == want)) r,

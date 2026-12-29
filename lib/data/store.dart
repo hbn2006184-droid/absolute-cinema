@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS seen(source TEXT, grp TEXT, season INTEGER, episode INTEGER, at INTEGER, PRIMARY KEY(source, grp, season, episode));
 CREATE TABLE IF NOT EXISTS episode_counts(source TEXT, grp TEXT, n INTEGER, at INTEGER, PRIMARY KEY(source, grp));
 CREATE TABLE IF NOT EXISTS matches(source TEXT, grp TEXT, tmdb INTEGER, PRIMARY KEY(source, grp));
+CREATE TABLE IF NOT EXISTS imdb_numbers(grp TEXT PRIMARY KEY, n INTEGER, at INTEGER);
 CREATE TABLE IF NOT EXISTS follows(id INTEGER PRIMARY KEY, name TEXT, photo TEXT, at INTEGER);
 CREATE TABLE IF NOT EXISTS watch_log(source TEXT, day TEXT, kind TEXT, genre TEXT, secs INTEGER, PRIMARY KEY(source, day, kind, genre));
 CREATE TABLE IF NOT EXISTS lb_members(name TEXT PRIMARY KEY, shown TEXT, me INTEGER, at INTEGER);
@@ -102,6 +103,14 @@ CREATE TABLE IF NOT EXISTS delays(source TEXT, grp TEXT, subs REAL, audio REAL, 
             genre: r['genre'] as String, tmdbId: r['tmdb'] as int?, ext: r['ext'] as String,
           ),
       ];
+
+  /// IMDb's number of each title it is known for; 0 where there was none, which is asked again after a month.
+  Map<String, int> imdbNumbers() => {
+        for (final r in _db.select('SELECT grp, n FROM imdb_numbers WHERE n > 0 OR at > ?', [_now - const Duration(days: 30).inMicroseconds]))
+          r['grp'] as String: r['n'] as int,
+      };
+  void setImdbNumber(String key, int n) => _db.execute('INSERT OR REPLACE INTO imdb_numbers VALUES(?,?,?)', [key, n, _now]);
+  void forgetImdbNumber(String key) => _db.execute('DELETE FROM imdb_numbers WHERE grp = ?', [key]);
 
   List<String> myList(String source) => [
         for (final r in _db.select('SELECT grp FROM my_list WHERE source = ? ORDER BY at DESC', [source])) r['grp'] as String,

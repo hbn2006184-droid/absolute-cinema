@@ -269,7 +269,7 @@ class _PickPageState extends State<PickPage> {
         Text(p.rating.toStringAsFixed(1), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
         Text(
             [
-              if (p.votes > 0) 'من ${_count(p.votes)} تقييم',
+              if (p.votes > 0) 'من ${_count(p.votes)} تقييم${p.imdb ? ' IMDb' : ''}',
               if (m > 0) p.title.kind == TitleKind.series ? 'الحلقة ${lengthInWords(m)}' : lengthInWords(m),
             ].join('، '),
             style: const TextStyle(color: Color(0xFFC9C5C1), fontSize: 14)),

@@ -296,6 +296,7 @@ class _SettingsPageState extends State<SettingsPage> {
             _Group('المصادر', [
               _Row('معلومات الأفلام والصور', '\u2066This product uses the TMDB API but is not endorsed or certified by TMDB.\u2069',
                   _say('TMDB', ltr: true)),
+              _Row('التقييمات', '\u2066Information courtesy of IMDb (https://www.imdb.com). Used with permission.\u2069', _say('IMDb', ltr: true)),
               _Row('الترجمة', '', _say('OpenSubtitles', ltr: true)),
             ]),
           ],

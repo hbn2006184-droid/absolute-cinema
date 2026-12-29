@@ -56,16 +56,19 @@ class _BrowsePageState extends State<BrowsePage> {
     final key = (s.titles as Object, _cat, _sort, _genre, _years, _rating, _unseen ? app.personalStamp : -1);
     if (_madeFor == key) return _made;
     _madeFor = key;
+    // What the posters show, as far as it is known.
+    final scores = <Title, double>{};
+    double score(Title t) => scores[t] ??= app.imdb.known(t)?.rating ?? t.rating;
     bool fits(Title t) =>
         (_cat == allCategory || t.categoryId == _cat) &&
         (_years == null || (t.year != null && t.year! >= _years!.$1 && t.year! <= _years!.$2)) &&
-        t.rating >= _rating &&
+        (_rating == 0 || score(t) >= _rating) &&
         (_genre?.matches(app.about(t)) ?? true) &&
         (!_unseen || !app.watchedOf(t).all);
     return _made = s.titles.where(fits).toList()
       ..sort((a, b) => switch (_sort) {
             _Sort.added => b.added.compareTo(a.added),
-            _Sort.rating => b.rating.compareTo(a.rating),
+            _Sort.rating => score(b).compareTo(score(a)),
             _Sort.year => (b.year ?? 0).compareTo(a.year ?? 0),
             _Sort.name => a.name.compareTo(b.name),
           });

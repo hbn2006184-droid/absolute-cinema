@@ -333,19 +333,18 @@ class PosterCard extends StatelessWidget {
         aspectRatio: 2 / 3,
         child: Stack(fit: StackFit.expand, children: [
           Art(title.poster, label: title.name),
-          if (title.rating > 0)
-            PositionedDirectional(
+          PositionedDirectional(
               top: edge,
               end: edge,
-              child: Tag(
+              child: Rated(title, (_, rating, imdb) => Tag(
                 small: small,
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   Icon(Icons.star_rounded, size: small ? 12 : 14, color: const Color(0xFFF2C230)),
                   const SizedBox(width: 3),
-                  Text(title.rating.toStringAsFixed(1),
+                  Text(rating.toStringAsFixed(1),
                       style: TextStyle(fontSize: small ? 11 : 12, fontWeight: FontWeight.w600)),
                 ]),
-              ),
+              )),
             ),
           if (watched.all)
             PositionedDirectional(top: edge, start: edge, child: SeenMark(size: small ? 22 : 28))
@@ -702,6 +701,27 @@ class PersonCard extends StatelessWidget {
   }
 }
 
+/// A title's rating wherever one is shown: IMDb's, or the one that came with the title until that is known.
+class Rated extends StatelessWidget {
+  const Rated(this.title, this.builder, {super.key, this.before = 0});
+  final Title title;
+
+  /// A better rating than the title's own, for as long as IMDb's is missing.
+  final double before;
+  final Widget Function(BuildContext context, double rating, bool imdb) builder;
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.read(context);
+    return ListenableBuilder(
+        listenable: s.imdb,
+        builder: (context, _) {
+          final score = s.imdb.of(title);
+          final rating = score?.rating ?? (before > 0 ? before : title.rating);
+          return rating > 0 ? builder(context, rating, score != null) : const SizedBox.shrink();
+        });
+  }
+}
+
 /// A rating out of ten as five stars and its number.
 class FiveStars extends StatelessWidget {
   const FiveStars(this.rating, {super.key});
@@ -736,7 +756,6 @@ class TitleFacts extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = details;
-    final rating = d.rating > 0 ? d.rating : title.rating;
     final year = d.year ?? title.year;
     final m = d.minutes;
     final facts = [
@@ -750,12 +769,16 @@ class TitleFacts extends StatelessWidget {
         spacing: Phone.of(context) ? 11 : 16,
         runSpacing: 6,
         crossAxisAlignment: WrapCrossAlignment.center, children: [
-      if (rating > 0 && rated)
-        Row(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.star_rounded, size: 20, color: Color(0xFFF2C230)),
-          const SizedBox(width: 4),
-          Text(rating.toStringAsFixed(1), style: const TextStyle(fontWeight: FontWeight.w700)),
-        ]),
+      if (rated)
+        Rated(title, before: d.rating, (_, rating, imdb) => Row(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.star_rounded, size: 20, color: Color(0xFFF2C230)),
+              const SizedBox(width: 4),
+              Text(rating.toStringAsFixed(1), style: const TextStyle(fontWeight: FontWeight.w700)),
+              if (imdb) ...[
+                const SizedBox(width: 6),
+                const Text('IMDb', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFFF2C230))),
+              ],
+            ])),
       for (final f in facts) Text(f, style: TextStyle(fontSize: Phone.of(context) ? 14 : 16, color: const Color(0xFFDDD9D5))),
       if (d.age.isNotEmpty)
         Container(

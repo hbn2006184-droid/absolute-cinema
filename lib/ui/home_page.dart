@@ -328,7 +328,6 @@ class _HeroBannerState extends State<HeroBanner> {
                 final d = snap.data ?? const Details();
                 final p = s.lastProgress(t);
                 final going = p != null && (p.resumable || p.upNext);
-                final rating = d.rating > 0 ? d.rating : t.rating;
                 return Stack(fit: StackFit.expand, children: [
                   BackPicture(title: t, details: d),
                   Positioned(
@@ -338,7 +337,7 @@ class _HeroBannerState extends State<HeroBanner> {
                     child: Column(children: [
                       TitleName(title: t, details: d),
                       const SizedBox(height: 10),
-                      if (rating > 0) ...[FiveStars(rating), const SizedBox(height: 8)],
+                      Rated(t, before: d.rating, (_, rating, imdb) => Padding(padding: const EdgeInsets.only(bottom: 8), child: FiveStars(rating))),
                       TitleFacts(title: t, details: d, rated: false),
                       if (d.plot.isNotEmpty) ...[
                         const SizedBox(height: 9),

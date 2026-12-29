@@ -26,10 +26,12 @@ jobs:
         run: |
           set -o pipefail
           flutter test --reporter expanded $(ls test/*_test.dart) 2>&1 | tee test.txt || { grep -E '\[E\]|Error|Expected|Actual|\.dart:[0-9]' test.txt | head -40 | sed 's/^ */::error::/'; exit 1; }
-      - name: Account server answers as the app expects
+      - name: The servers answer as the app expects
+        env:
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
         run: |
           set -o pipefail
-          flutter test --reporter expanded test/live 2>&1 | tee live.txt || { grep -E '\[E\]|Expected|Actual|Which' live.txt | head -20 | sed 's/^ */::error::/'; exit 1; }
+          flutter test --reporter expanded --dart-define=TMDB_KEY="$TMDB_KEY" test/live 2>&1 | tee live.txt || { grep -E '\[E\]|Expected|Actual|Which' live.txt | head -20 | sed 's/^ */::error::/'; exit 1; }
   windows:
     needs: check
     if: github.ref == 'refs/heads/main'

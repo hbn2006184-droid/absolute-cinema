@@ -144,7 +144,13 @@ enum Fame {
 
 /// One title on the board, and why it was chosen.
 class Suggestion {
-  const Suggestion(this.title, {this.rating = 0, this.votes = 0, required this.why, String poster = ''}) : _poster = poster;
+  const Suggestion(this.title, {this.rating = 0, this.votes = 0, required this.why, this.tmdb, this.imdb = false, String poster = ''}) : _poster = poster;
+
+  /// The same with IMDb's numbers.
+  Suggestion rated(double rating, int votes) => Suggestion(title,
+      rating: rating, votes: votes, imdb: true, tmdb: tmdb, poster: _poster, why: rating < 7.5 && why.startsWith('من أعلى') ? 'تقييمه زين' : why);
+  final int? tmdb;
+  final bool imdb;
   final Title title;
   final String _poster;
 
@@ -290,7 +296,7 @@ class Suggest {
           final mine = app.inSource(t);
           if (!mine.available || found.containsKey(mine.key)) continue;
           if (id == null && words != null && !words.hasMatch(app.about(mine))) continue;
-          found[mine.key] = Suggestion(mine, rating: t.rating, votes: t.votes, why: _why(mine, t, g, how), poster: t.poster);
+          found[mine.key] = Suggestion(mine, rating: t.rating, votes: t.votes, why: _why(mine, t, g, how), tmdb: t.tmdbId, poster: t.poster);
         }
         if (pages.last.isEmpty) break;
       }
@@ -349,6 +355,7 @@ class Suggest {
     }
     double weight(Suggestion p) => alike.containsKey(p.title.key) || p.why.contains('Letterboxd') ? 4 : 1;
     final out = <Suggestion>[];
+    var passed = 0;
     final families = {for (final p in pool) if (besides.contains(p.title.key)) _family(p.title.name)};
     while (out.length < count && left.isNotEmpty) {
       // Two parts of one story side by side are hardly two suggestions.
@@ -356,10 +363,14 @@ class Suggest {
       final from = others.isEmpty ? left : others;
       var at = _random.nextDouble() * from.fold<double>(0, (a, p) => a + weight(p));
       final one = from.firstWhere((p) => (at -= weight(p)) < 0, orElse: () => from.last);
-      families.add(_family(one.title.name));
       left.remove(one);
-      out.add(one);
       _shown.add(one.title.key);
+      // The number under the poster is IMDb's, so it has to agree that the title is good.
+      final score = await app.imdb.ask(one.title, tmdb: one.tmdb);
+      final least = fame == Fame.top ? 7.5 : (tongue.votes > 0 && tongue.votes < 100 ? 5.8 : 6.3);
+      if (score != null && score.rating < least && passed++ < 12) continue;
+      families.add(_family(one.title.name));
+      out.add(score == null ? one : one.rated(score.rating, score.votes));
     }
     return out;
   }

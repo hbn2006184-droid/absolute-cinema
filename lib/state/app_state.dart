@@ -16,6 +16,7 @@ import '../data/xtream_client.dart';
 import '../data/account_client.dart';
 import 'account.dart';
 import 'bells.dart';
+import 'imdb.dart';
 import 'letterboxd.dart';
 import 'matches.dart';
 import 'prefs.dart';
@@ -86,6 +87,7 @@ class AppState extends ChangeNotifier {
 
   XtreamClient? client;
   TmdbClient? tmdb;
+  late final imdb = Imdb(this);
   bool ready = false, refreshing = false;
 
   /// True while the very first download of a subscription runs, and how many of its three parts are done.
@@ -196,6 +198,7 @@ class AppState extends ChangeNotifier {
     updates.start();
     unawaited(bells.start());
     unawaited(matches.start());
+    unawaited(imdb.start());
     if (street.can) unawaited(street.look());
     unawaited(getTemporaryDirectory().then((d) => Tap.sweep('${d.path}/absolute_cinema_tap')).catchError((_) {}));
     if (client == null) return;
@@ -692,6 +695,7 @@ class AppState extends ChangeNotifier {
   /// The viewer says which TMDB title this really is.
   void setMatch(Title t, int tmdbId) {
     store.setMatch(source, t.key, tmdbId);
+    imdb.forget(t);
     for (final v in versions(t)) {
       unawaited(_details.remove('${v.kind.name}/${v.id}'));
     }

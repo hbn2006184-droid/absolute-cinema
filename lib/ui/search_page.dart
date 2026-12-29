@@ -106,7 +106,7 @@ class _SearchPanelState extends State<SearchPanel> {
     }
   }
 
-  Widget _row({required Widget picture, required String name, String note = '', double rating = 0, bool seen = false,
+  Widget _row({required Widget picture, required String name, String note = '', Title? rated, bool seen = false,
           required VoidCallback onTap}) =>
       InkWell(
         onTap: onTap,
@@ -133,12 +133,15 @@ class _SearchPanelState extends State<SearchPanel> {
                 padding: EdgeInsetsDirectional.only(start: 12),
                 child: Icon(Icons.check_circle_rounded, size: 20, color: C.bright, semanticLabel: 'شفته'),
               ),
-            if (rating > 0) ...[
-              const SizedBox(width: 12),
-              const Icon(Icons.star_rounded, size: 18, color: Color(0xFFF2C230)),
-              const SizedBox(width: 3),
-              Text(rating.toStringAsFixed(1), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-            ],
+            if (rated != null)
+              Rated(rated, (_, rating, imdb) => Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 12),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.star_rounded, size: 18, color: Color(0xFFF2C230)),
+                      const SizedBox(width: 3),
+                      Text(rating.toStringAsFixed(1), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                    ]),
+                  )),
           ]),
         ),
       );
@@ -156,7 +159,7 @@ class _SearchPanelState extends State<SearchPanel> {
       note: [if (t.year != null) '${t.year}', s.shelf(t.kind).categoryNames[t.categoryId] ?? '']
           .where((x) => x.isNotEmpty)
           .join('، '),
-      rating: t.rating,
+      rated: t,
       seen: s.watchedOf(t).all,
       onTap: () => _title(t));
 

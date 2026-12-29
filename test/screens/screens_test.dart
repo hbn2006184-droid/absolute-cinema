@@ -2,6 +2,7 @@
 // flutter test --update-goldens test/screens
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:absolute_cinema/core/theme.dart';
 import 'package:absolute_cinema/data/account_client.dart';
@@ -9,6 +10,7 @@ import 'package:absolute_cinema/data/grouping.dart';
 import 'package:absolute_cinema/data/letterboxd_client.dart';
 import 'package:absolute_cinema/data/models.dart';
 import 'package:absolute_cinema/data/store.dart';
+import 'package:absolute_cinema/data/tmdb_client.dart';
 import 'package:absolute_cinema/data/xtream_client.dart';
 import 'package:absolute_cinema/state/app_state.dart';
 import 'package:absolute_cinema/ui/account_page.dart';
@@ -353,7 +355,12 @@ void main() {
         ])));
   }
   testWidgets('narrow window', (t) => shoot(t, 'narrow', const Shell(), width: 700, height: 900));
-  testWidgets('movie page', (t) => shoot(t, 'movie', TitlePage(title: sample().movies.titles.first), height: 1300));
+  testWidgets('movie page', (t) => shoot(t, 'movie', TitlePage(title: sample().movies.titles.first), height: 1300, before: (s) {
+        s
+          ..tmdb = TmdbClient('x' * 40, s.store)
+          ..store.setImdbNumber(s.movies.titles.first.key, 7);
+        s.imdb.pose(Int64List.fromList([7 << 32 | 12000 << 8 | 73]), s.store.imdbNumbers());
+      }));
   testWidgets('series page', (t) => shoot(t, 'series', TitlePage(title: sample().series.titles[1]), height: 1500));
   List<Suggestion> board() => [
         for (final (i, why) in const ['يشبه "حارس المنارة"', 'جماعتك بـ Letterboxd قيّموه عالي', 'من أعلى تقييمات أكشن'].indexed)
