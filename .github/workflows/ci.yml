@@ -32,11 +32,13 @@ jobs:
         run: |
           set -o pipefail
           flutter test --reporter expanded --dart-define=TMDB_KEY="$TMDB_KEY" test/live 2>&1 | tee live.txt || { grep -E '\[E\]|Expected|Actual|Which' live.txt | head -20 | sed 's/^ */::error::/'; exit 1; }
+  # Only for a commit that says "release": everything before it needs no more than the checks above.
   windows:
-    needs: check
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'release'))
     permissions:
-      contents: write # Saves the start-up pictures and the release.
+      contents: write # Saves the start-up pictures.
+    outputs:
+      version: ${{ steps.setup.outputs.version }}
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -46,6 +48,15 @@ jobs:
       - name: Windows runner files
         shell: bash
         run: '[ -d windows ] || flutter create --platforms=windows --org com.hbn --project-name absolute_cinema .'
+      # What the plugins are made of changes only with their versions or Flutter's.
+      - run: flutter pub get
+      - id: made
+        shell: bash
+        run: echo "key=windows-$(flutter --version --machine | sha256sum | cut -c1-12)-$(cat pubspec.lock windows/CMakeLists.txt windows/runner/CMakeLists.txt | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with: { path: build/windows, key: '${{ steps.made.outputs.key }}' }
+      - run: Remove-Item -Recurse -Force build/windows/x64/runner/Release -ErrorAction SilentlyContinue; exit 0
+        shell: pwsh
       - name: Build
         shell: bash
         env:
@@ -158,14 +169,6 @@ jobs:
           path: build/installer/AbsoluteCinema-Setup.exe
           if-no-files-found: error
           retention-days: 30
-      - name: Put the installer on the release of this version
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: v${{ steps.setup.outputs.version }}
-        run: |
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "Absolute Cinema $TAG" --notes "نزّل AbsoluteCinema-Setup.exe وافتحه."
-          gh release upload "$TAG" build/installer/AbsoluteCinema-Setup.exe --clobber
       - name: Save the picture
         if: always()
         shell: bash
@@ -174,3 +177,19 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -q --orphan smoke && git rm -rfq --cached . && git add -f smoke
           git commit -qm "Start-up of $GITHUB_SHA" && git push -qf origin smoke
+  # Kept for friends only when the checks and the real install both went well.
+  release:
+    needs: [check, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: AbsoluteCinema-Setup }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v${{ needs.windows.outputs.version }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "Absolute Cinema $TAG" --notes "نزّل AbsoluteCinema-Setup.exe وافتحه."
+          gh release upload "$TAG" AbsoluteCinema-Setup.exe --clobber

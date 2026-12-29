@@ -70,6 +70,20 @@ class _Shield extends CustomPainter {
 /// Twelve hours, with ص in the morning and م from noon on.
 String clockOf(DateTime d) => '${(d.hour + 11) % 12 + 1}:${'${d.minute}'.padLeft(2, '0')} ${d.hour < 12 ? 'ص' : 'م'}';
 
+/// The same with a small letter, so that the time itself stays the biggest.
+class ClockText extends StatelessWidget {
+  const ClockText(this.at, {super.key, required this.style});
+  final DateTime at;
+  final TextStyle style;
+  @override
+  Widget build(BuildContext context) {
+    final parts = clockOf(at).split(' ');
+    return Text.rich(
+        TextSpan(text: parts[0], children: [TextSpan(text: ' ${parts[1]}', style: TextStyle(fontSize: (style.fontSize ?? 16) * .55))]),
+        style: style, maxLines: 1, softWrap: false);
+  }
+}
+
 /// Where a match stands, in words.
 String standing(Game g, DateTime now) {
   switch (g.at(now)) {
@@ -351,7 +365,7 @@ TicketParts matchTicket(Game game, String hall, {bool hidden = false, required D
                 if (game.scored && game.at(now) != Stage.soon)
                   Score(game, size: 92 * u, hidden: hidden)
                 else
-                  Text(clockOf(game.start), style: TextStyle(fontSize: 62 * u, fontWeight: FontWeight.w800, height: 1.2)),
+                  ClockText(game.start, style: TextStyle(fontSize: 62 * u, fontWeight: FontWeight.w800, height: 1.2)),
                 Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [Crest(game.home, size: 84 * u), Crest(game.away, size: 84 * u)]),
               ]),
             ),

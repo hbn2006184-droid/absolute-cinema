@@ -328,7 +328,7 @@ class BigTicket extends StatelessWidget {
         ? Score(game, size: size, color: C.bg, second: C.red, dash: C.red, hidden: m.hidden)
         : live
             ? Text('مباشر', style: ink(size * .42))
-            : Text(clockOf(game.start), style: ink(size * .62));
+            : ClockText(game.start, style: ink(size * .62));
     Widget fact(String head, String text, {bool end = false}) =>
         Column(crossAxisAlignment: end ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
           Text(head, style: faint),
@@ -572,7 +572,7 @@ class StubRow extends StatelessWidget {
           if (!over) ...[
             const SizedBox(width: 8),
             Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Text(clockOf(game.start), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, height: 1.3)),
+              ClockText(game.start, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, height: 1.3)),
               if (game.start.difference(now).inHours < 2) Text(untilStart(game, now), style: small.copyWith(fontSize: 12)),
             ]),
           ],
@@ -597,8 +597,9 @@ class StubRow extends StatelessWidget {
               if (scored)
                 Text(hidden ? '؟ - ؟' : '${game.hs} - ${game.as}', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, height: 1.35, color: fg))
               else
-                Text(over ? standing(game, now) : clockOf(game.start),
-                    style: TextStyle(fontSize: over ? 17 : 21, fontWeight: FontWeight.w800, height: 1.35, color: fg)),
+                over
+                    ? Text(standing(game, now), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, height: 1.35, color: fg))
+                    : ClockText(game.start, style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, height: 1.35, color: fg)),
               Text(!over && game.start.difference(now).inHours < 2 ? untilStart(game, now) : note,
                   maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: !over && game.start.difference(now).inHours < 2 ? small : const TextStyle(color: C.muted, fontSize: 12.5, height: 1.5)),

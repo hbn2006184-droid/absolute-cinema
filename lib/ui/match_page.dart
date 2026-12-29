@@ -263,8 +263,9 @@ class _MatchPageState extends State<MatchPage> with SingleTickerProviderStateMix
         fit: BoxFit.scaleDown,
         child: score
             ? Score(_g, size: s, hidden: _hidden)
-            : Text(live ? 'مباشر' : _g.at(now) == Stage.off ? 'مؤجلة' : clockOf(_g.start),
-                style: TextStyle(fontSize: s * .5, fontWeight: FontWeight.w800, height: 1.2)));
+            : live || _g.at(now) == Stage.off
+                ? Text(live ? 'مباشر' : 'مؤجلة', style: TextStyle(fontSize: s * .5, fontWeight: FontWeight.w800, height: 1.2))
+                : ClockText(_g.start, style: TextStyle(fontSize: s * .5, fontWeight: FontWeight.w800, height: 1.2)));
     final play = halls.isEmpty || over
         ? const SizedBox.shrink()
         : FilledButton.icon(

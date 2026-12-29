@@ -10,6 +10,7 @@ permissions:
   id-token: write # GitHub vouches for this workflow to the server that keeps the signing key.
 jobs:
   phone:
+    if: github.ref != 'refs/heads/main' || contains(github.event.head_commit.message, 'release')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -17,7 +18,7 @@ jobs:
       - run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift && df -h / | tail -1
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
-        with: { distribution: temurin, java-version: 17 }
+        with: { distribution: temurin, java-version: 17, cache: gradle }
       - uses: subosito/flutter-action@v2
         with: { channel: stable, cache: true }
       - run: flutter pub get && sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
@@ -53,13 +54,13 @@ jobs:
           git checkout -q --orphan android-pictures && git rm -rfq --cached . && git add -f phone
           git commit -qm "Android $GITHUB_SHA" && git push -qf origin android-pictures
   build:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, 'release')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
-        with: { distribution: temurin, java-version: 17 }
+        with: { distribution: temurin, java-version: 17, cache: gradle }
       - uses: subosito/flutter-action@v2
         with: { channel: stable, cache: true }
       - run: flutter pub get
