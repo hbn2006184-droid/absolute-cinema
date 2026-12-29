@@ -110,26 +110,29 @@ const eras = [
 
 /// What a story is about, in the words TMDB keeps it under. Any of them will do.
 class Subject {
-  const Subject(this.name, this.words);
+  const Subject(this.name, this.words, {this.id = 0});
   final String name;
   final List<String> words;
+
+  /// The number of the first word, for when TMDB's search does not bring it up.
+  final int id;
 }
 
 const subjects = [
   Subject('أي قصة', []),
-  Subject('قصة حقيقية', ['based on true story']),
-  Subject('سرقة', ['heist', 'bank robbery']),
-  Subject('انتقام', ['revenge']),
-  Subject('عصابات', ['mafia', 'gangster', 'organized crime']),
-  Subject('قاتل متسلسل', ['serial killer']),
-  Subject('سجن وهروب', ['prison', 'prison escape']),
-  Subject('جواسيس', ['spy', 'espionage']),
-  Subject('سفر عبر الزمن', ['time travel']),
-  Subject('فضاء', ['space', 'space travel']),
-  Subject('نهاية العالم', ['post-apocalyptic future', 'dystopia', 'zombie']),
-  Subject('نجاة', ['survival']),
-  Subject('أبطال خارقين', ['superhero']),
-  Subject('عن رواية', ['based on novel or book']),
+  Subject('قصة حقيقية', ['based on true story'], id: 9672),
+  Subject('سرقة', ['heist', 'bank robbery'], id: 10051),
+  Subject('انتقام', ['revenge'], id: 9748),
+  Subject('عصابات', ['mafia', 'gangster', 'organized crime'], id: 10391),
+  Subject('قاتل متسلسل', ['serial killer'], id: 10714),
+  Subject('سجن وهروب', ['prison', 'prison escape'], id: 378),
+  Subject('جواسيس', ['spy', 'espionage'], id: 470),
+  Subject('سفر عبر الزمن', ['time travel'], id: 4379),
+  Subject('فضاء', ['space', 'space travel'], id: 9882),
+  Subject('نهاية العالم', ['post-apocalyptic future', 'dystopia', 'zombie'], id: 4565),
+  Subject('نجاة', ['survival'], id: 10349),
+  Subject('أبطال خارقين', ['superhero'], id: 9715),
+  Subject('عن رواية', ['based on novel or book'], id: 818),
 ];
 
 /// How a title stands with the people who rated it.
@@ -258,7 +261,7 @@ class Suggest {
     final time = span;
     final said = tongue;
     final bars = _bars;
-    final now = DateTime.now(), first = era.first(now), last = era.to, wanted = subject.words, how = fame;
+    final now = DateTime.now(), first = era.first(now), last = era.to, wanted = subject.words, story = subject.id, how = fame;
     final words = g.pattern.isEmpty ? null : RegExp(g.pattern, caseSensitive: false);
     if (db == null) {
       // Without TMDB there is only the source's own rating, and no way to ask for a length.
@@ -274,8 +277,8 @@ class Suggest {
     }
     final found = <String, Suggestion>{};
     final id = g.id(k);
-    final about = wanted.isEmpty ? const <int>[] : (await Future.wait(wanted.map(db.keyword))).nonNulls.toList();
-    if (wanted.isNotEmpty && about.isEmpty) return const [];
+    final about = wanted.isEmpty ? <int>[] : (await Future.wait(wanted.map(db.keyword))).nonNulls.toList();
+    if (wanted.isNotEmpty && about.isEmpty) about.add(story);
     final date = k == TitleKind.movie ? 'primary_release_date' : 'first_air_date';
     for (final (least, votes, most) in bars) {
       final filters = {
