@@ -33,14 +33,12 @@ enum HomeRow {
   newEpisodes('حلقات جديدة إلك'),
   followed('جديد من اللي تتابعهم'),
   friends('جماعتك شافوا'),
-  recentChannels('شوهد مؤخراً'),
   myList('قائمتي'),
   topMovies('الأفلام الرائجة'),
   topSeries('المسلسلات الرائجة'),
   recommended('مقترح إلك'),
   newMovies('أفلام مضافة حديثاً'),
-  newSeries('مسلسلات مضافة حديثاً'),
-  newChannels('قنوات مضافة حديثاً');
+  newSeries('مسلسلات مضافة حديثاً');
 
   const HomeRow(this.label);
   final String label;
@@ -96,7 +94,7 @@ class AppState extends ChangeNotifier {
   String? refreshError;
 
   List<Category> categories = const [];
-  List<ChannelGroup> groups = const [], newChannels = const [];
+  List<ChannelGroup> groups = const [];
   Set<String> favorites = {}, dead = {};
   List<String> recents = [];
   String category = allCategory, query = '';
@@ -522,8 +520,6 @@ class AppState extends ChangeNotifier {
   /// Puts a loaded catalogue in place and works out the lists the pages show.
   void apply(List<ChannelGroup> grouped, Map<TitleKind, List<Title>> titles, Map<TitleKind, List<Category>> cats) {
     groups = grouped;
-    int added(ChannelGroup g) => g.variants.fold(0, (m, v) => v.channel.added > m ? v.channel.added : m);
-    newChannels = ([...groups]..sort((a, b) => added(b).compareTo(added(a)))).take(24).toList();
     favorites = store.favorites(source);
     recents = store.recents(source);
     dead = store.dead(source);
@@ -1023,7 +1019,6 @@ class AppState extends ChangeNotifier {
   // Channels
 
   bool isDead(ChannelGroup g) => g.variants.every((v) => dead.contains(v.channel.id));
-  List<ChannelGroup> get recentGroups => _groupsOf(recents.take(16).toSet());
   List<ChannelGroup> get favoriteGroups => _groupsOf(favorites);
   List<ChannelGroup> _groupsOf(Set<String> keys) {
     final found = {

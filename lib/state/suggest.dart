@@ -32,6 +32,11 @@ const tastes = [
   Taste('رومانسي', r'romance|رومانس', movie: 10749, few: true),
   Taste('عائلي', r'family|عائل|أطفال|اطفال|kids', movie: 10751, series: 10751, few: true),
   Taste('أنمي', r'anime|animation|أنمي|انمي|كرتون', movie: 16, series: 16, few: true, japanese: true),
+  Taste('إثارة', r'thriller|إثارة|اثارة|تشويق', movie: 53),
+  Taste('مغامرات', r'adventure|مغامر', movie: 12, series: 10759),
+  Taste('فانتازيا', r'fantasy|فانتازيا', movie: 14, series: 10765),
+  Taste('حربي', r'\bwar\b|حرب', movie: 10752, series: 10768, few: true),
+  Taste('تاريخي', r'history|historical|تاريخ', movie: 36, few: true),
   Taste('وثائقي', r'documentary|وثائق', movie: 99, series: 99, few: true),
 ];
 
@@ -82,10 +87,69 @@ const tongues = [
   Tongue('صيني', 'zh', votes: 120),
 ];
 
+/// When a title came out, counted back from today or between two years.
+class Era {
+  const Era(this.name, {this.back, this.from, this.to, this.few = false});
+  final String name;
+  final int? back, from, to;
+
+  /// Fewer people have rated these yet, or still do.
+  final bool few;
+  int? first(DateTime now) => back == null ? from : now.year - back!;
+}
+
+const eras = [
+  Era('أي سنة'),
+  Era('جديد', back: 1, few: true),
+  Era('آخر 5 سنين', back: 5),
+  Era('2010 إلى 2019', from: 2010, to: 2019),
+  Era('2000 إلى 2009', from: 2000, to: 2009),
+  Era('التسعينات', from: 1990, to: 1999),
+  Era('قبل التسعينات', to: 1989, few: true),
+];
+
+/// What a story is about, in the words TMDB keeps it under. Any of them will do.
+class Subject {
+  const Subject(this.name, this.words);
+  final String name;
+  final List<String> words;
+}
+
+const subjects = [
+  Subject('أي قصة', []),
+  Subject('قصة حقيقية', ['based on true story']),
+  Subject('سرقة', ['heist', 'bank robbery']),
+  Subject('انتقام', ['revenge']),
+  Subject('عصابات', ['mafia', 'gangster', 'organized crime']),
+  Subject('قاتل متسلسل', ['serial killer']),
+  Subject('سجن وهروب', ['prison', 'prison escape']),
+  Subject('جواسيس', ['spy', 'espionage']),
+  Subject('سفر عبر الزمن', ['time travel']),
+  Subject('فضاء', ['space', 'space travel']),
+  Subject('نهاية العالم', ['post-apocalyptic future', 'dystopia', 'zombie']),
+  Subject('نجاة', ['survival']),
+  Subject('أبطال خارقين', ['superhero']),
+  Subject('عن رواية', ['based on novel or book']),
+];
+
+/// How a title stands with the people who rated it.
+enum Fame {
+  known('معروف وتقييمه زين'),
+  top('من الأعلى تقييماً'),
+  hidden('زين وما ينعرف هواي');
+
+  const Fame(this.label);
+  final String label;
+}
+
 /// One title on the board, and why it was chosen.
 class Suggestion {
-  const Suggestion(this.title, {this.rating = 0, this.votes = 0, required this.why});
+  const Suggestion(this.title, {this.rating = 0, this.votes = 0, required this.why, String poster = ''}) : _poster = poster;
   final Title title;
+  final String _poster;
+
+  /// TMDB's own picture first: a source sometimes gives one film the poster of its second part.
+  String get poster => _poster.isEmpty ? title.poster : _poster;
   final double rating;
   final int votes;
   final String why;
@@ -100,6 +164,10 @@ class Suggest {
     taste = tastes.where((t) => t.name == saved[1]).firstOrNull ?? taste;
     span = spansOf(kind).where((s) => s.name == saved[2]).firstOrNull ?? spansOf(kind).first;
     if (saved.length > 3) tongue = tongues.where((t) => t.code == saved[3]).firstOrNull ?? tongue;
+    if (saved.length < 7) return;
+    era = eras.where((e) => e.name == saved[4]).firstOrNull ?? era;
+    subject = subjects.where((x) => x.name == saved[5]).firstOrNull ?? subject;
+    fame = Fame.values.asNameMap()[saved[6]] ?? fame;
   }
   final AppState app;
   final Random _random;
@@ -108,6 +176,12 @@ class Suggest {
   Taste taste = tastes.first;
   Span span = _spans[TitleKind.movie]!.first;
   Tongue tongue = tongues.first;
+  Era era = eras.first;
+  Subject subject = subjects.first;
+  Fame fame = Fame.known;
+
+  /// Whether anything of the second line narrows the search.
+  bool get narrowed => era != eras.first || subject != subjects.first || fame != Fame.known;
 
   /// Titles close to something the viewer watched, with its name.
   Map<String, String> alike = const {};
@@ -118,7 +192,7 @@ class Suggest {
   /// A rating means little when only a few people gave it.
   static bool worthy(Title t, {double least = 7, int votes = 1000}) => t.rating >= least && t.votes >= votes;
 
-  void ask({TitleKind? kind, Taste? taste, Span? span, Tongue? tongue}) {
+  void ask({TitleKind? kind, Taste? taste, Span? span, Tongue? tongue, Era? era, Subject? subject, Fame? fame}) {
     if (kind != null && kind != this.kind) {
       // The same place in the other list: short stays short.
       final at = spansOf(this.kind).indexOf(this.span);
@@ -128,11 +202,31 @@ class Suggest {
     this.taste = taste ?? this.taste;
     this.span = span ?? this.span;
     this.tongue = tongue ?? this.tongue;
-    app.store.setSetting('suggest', '${this.kind.name}|${this.taste.name}|${this.span.name}|${this.tongue.code}');
+    this.era = era ?? this.era;
+    this.subject = subject ?? this.subject;
+    this.fame = fame ?? this.fame;
+    app.store.setSetting('suggest', '$_words');
   }
 
-  /// Ratings and votes the pool asks for, strict first.
-  List<(double, int)> get _bars => tongue.votes > 0
+  String get _words => [kind.name, taste.name, span.name, tongue.code, era.name, subject.name, fame.name].join('|');
+
+  /// Ratings and votes the pool asks for, strict first, and the most votes a title may have.
+  List<(double, int, int?)> get _bars {
+    // Every further wish leaves fewer titles, and fewer people who rated them.
+    final part = (era.few ? .4 : 1.0) * (subject.words.isEmpty ? 1 : .4);
+    int few(int n) => part == 1 ? n : max(10, (n * part).ceil());
+    return switch (fame) {
+      Fame.known => [for (final (r, n) in _known) (r, few(n), null)],
+      Fame.top => [(8.0, few(_known.first.$2), null), (7.7, few(_known.first.$2 ~/ 2), null)],
+      // Known to some hundreds, not to many thousands.
+      Fame.hidden => [
+          (7.2, max(10, few(_known.first.$2) ~/ 8), _known.first.$2),
+          (6.8, max(8, few(_known.first.$2) ~/ 14), _known.first.$2),
+        ],
+    };
+  }
+
+  List<(double, int)> get _known => tongue.votes > 0
       ? [
           (7, taste.pattern.isEmpty ? tongue.votes : (tongue.votes * .6).ceil()),
           (6.5, (tongue.votes * .35).ceil()),
@@ -144,7 +238,7 @@ class Suggest {
       ];
 
   Future<List<Suggestion>> _pool() async {
-    final key = '${app.source}|${kind.name}|${taste.name}|${span.name}|${tongue.code}|${app.tmdb == null}';
+    final key = '${app.source}|$_words|${app.tmdb == null}';
     final list = await (_pools[key] ??= _find());
     // Nothing found may only mean no connection, so the next try asks again.
     if (list.length < 3) _pools.remove(key);
@@ -158,21 +252,33 @@ class Suggest {
     final time = span;
     final said = tongue;
     final bars = _bars;
+    final now = DateTime.now(), first = era.first(now), last = era.to, wanted = subject.words, how = fame;
     final words = g.pattern.isEmpty ? null : RegExp(g.pattern, caseSensitive: false);
     if (db == null) {
       // Without TMDB there is only the source's own rating, and no way to ask for a length.
       return [
         for (final t in app.shelf(k).titles)
-          if (t.rating >= 7 && t.rating <= 9.3 && t.poster.isNotEmpty && (words?.hasMatch(app.about(t)) ?? true))
+          if (t.rating >= (how == Fame.top ? 8 : 7) &&
+              t.rating <= 9.3 &&
+              (first == null || (t.year ?? 0) >= first) &&
+              (last == null || (t.year ?? 9999) <= last) &&
+              t.poster.isNotEmpty && (words?.hasMatch(app.about(t)) ?? true))
             Suggestion(t, rating: t.rating, why: 'تقييمه عالي باشتراكك'),
       ]..sort((a, b) => b.rating.compareTo(a.rating));
     }
     final found = <String, Suggestion>{};
     final id = g.id(k);
-    for (final (least, votes) in bars) {
+    final about = wanted.isEmpty ? const <int>[] : (await Future.wait(wanted.map(db.keyword))).nonNulls.toList();
+    if (wanted.isNotEmpty && about.isEmpty) return const [];
+    final date = k == TitleKind.movie ? 'primary_release_date' : 'first_air_date';
+    for (final (least, votes, most) in bars) {
       final filters = {
         'vote_average.gte': '$least',
         'vote_count.gte': '$votes',
+        if (most != null) 'vote_count.lte': '$most',
+        if (first != null) '$date.gte': '$first-01-01',
+        if (last != null) '$date.lte': '$last-12-31',
+        if (about.isNotEmpty) 'with_keywords': about.join('|'),
         if (id != null) 'with_genres': '$id',
         if (said.code.isNotEmpty) 'with_original_language': said.code else if (g.japanese) 'with_original_language': 'ja',
         if (time.from > 0) 'with_runtime.gte': '${time.from}',
@@ -184,7 +290,7 @@ class Suggest {
           final mine = app.inSource(t);
           if (!mine.available || found.containsKey(mine.key)) continue;
           if (id == null && words != null && !words.hasMatch(app.about(mine))) continue;
-          found[mine.key] = Suggestion(mine, rating: t.rating, votes: t.votes, why: _why(mine, t, g));
+          found[mine.key] = Suggestion(mine, rating: t.rating, votes: t.votes, why: _why(mine, t, g, how), poster: t.poster);
         }
         if (pages.last.isEmpty) break;
       }
@@ -193,7 +299,7 @@ class Suggest {
     return found.values.toList();
   }
 
-  String _why(Title mine, Title t, Taste g) {
+  String _why(Title mine, Title t, Taste g, Fame how) {
     final friends = app.letterboxd
         .about(t, const Details())
         .where((e) => !e.$1.me && (e.$2.rating ?? 0) >= 4)
@@ -202,7 +308,8 @@ class Suggest {
     if (friends.isNotEmpty) return 'جماعتك بـ Letterboxd قيّموه عالي';
     if (alike[mine.key] case final seed?) return 'يشبه "$seed"';
     if (t.rating >= 8) return g.pattern.isEmpty ? 'من أعلى التقييمات' : 'من أعلى تقييمات ${g.name}';
-    return 'تقييمه زين وشافوه هواي ناس';
+    if (how == Fame.hidden) return 'تقييمه زين وما ينعرف هواي';
+    return t.votes >= 1000 ? 'تقييمه زين وشافوه هواي ناس' : 'تقييمه زين';
   }
 
   /// Chosen titles for the shelves of the home page, whatever the sign says.
@@ -225,6 +332,10 @@ class Suggest {
     return list;
   }
 
+  /// "Lost Bullet 2" and "Lost Bullet: The End" both belong to "lost bullet".
+  static String _family(String name) =>
+      name.toLowerCase().split(RegExp(r'[:：]| - ')).first.replaceFirst(RegExp(r'\s+(part\s+)?(\d{1,2}|[ivx]{1,4})$'), '').trim();
+
   /// Up to [count] titles that were not on the board yet. Ones with a reason of their own come up more often.
   Future<List<Suggestion>> next(int count, {Iterable<String> besides = const []}) async {
     final pool = await _pool();
@@ -238,9 +349,14 @@ class Suggest {
     }
     double weight(Suggestion p) => alike.containsKey(p.title.key) || p.why.contains('Letterboxd') ? 4 : 1;
     final out = <Suggestion>[];
+    final families = {for (final p in pool) if (besides.contains(p.title.key)) _family(p.title.name)};
     while (out.length < count && left.isNotEmpty) {
-      var at = _random.nextDouble() * left.fold<double>(0, (a, p) => a + weight(p));
-      final one = left.firstWhere((p) => (at -= weight(p)) < 0, orElse: () => left.last);
+      // Two parts of one story side by side are hardly two suggestions.
+      final others = left.where((p) => !families.contains(_family(p.title.name))).toList();
+      final from = others.isEmpty ? left : others;
+      var at = _random.nextDouble() * from.fold<double>(0, (a, p) => a + weight(p));
+      final one = from.firstWhere((p) => (at -= weight(p)) < 0, orElse: () => from.last);
+      families.add(_family(one.title.name));
       left.remove(one);
       out.add(one);
       _shown.add(one.title.key);

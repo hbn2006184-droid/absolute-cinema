@@ -334,14 +334,12 @@ mixin PlayerHost<T extends StatefulWidget> on State<T> {
         },
       );
 
-  /// Volume and full screen, for the corner. A phone has its own ways to both.
-  List<Widget> corner() => [
+  /// Volume and full screen, the last of the tools. A phone has its own ways to both.
+  List<Widget> windowTools() => [
         if (!Phone.of(context)) volumeControl(),
-        if (Platform.isWindows) ...[
-          const SizedBox(width: 10),
-          BarIcon(full ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+        if (Platform.isWindows)
+          BarIcon.plain(full ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
               full ? 'صغّر الشاشة (F)' : 'ملء الشاشة (F)', () => unawaited(toggleFull())),
-        ],
       ];
 
   Widget volumeControl() => StreamBuilder<double>(
@@ -749,19 +747,32 @@ class VolumeControl extends StatelessWidget {
   final void Function(double) onChanged;
   final VoidCallback onMute;
   @override
-  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
-        BarIcon(value > 0 ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+  Widget build(BuildContext context) => Row(
+      mainAxisSize: MainAxisSize.min,
+      // Grows to the right in every language, like the film's own bar.
+      textDirection: TextDirection.ltr,
+      children: [
+        BarIcon.plain(value > 0 ? Icons.volume_up_rounded : Icons.volume_off_rounded,
             value > 0 ? 'كتم الصوت' : 'رجّع الصوت', onMute),
-        SizedBox(
-          width: 130,
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: SizedBox(
+          width: 118,
           height: 48,
-          child: Slider(
+          child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+                trackHeight: 4,
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 14)),
+            child: Slider(
               activeColor: Colors.white,
               inactiveColor: const Color(0x4DFFFFFF),
               semanticFormatterCallback: (v) => 'الصوت ${v.round()}',
               max: 100,
               value: value.clamp(0.0, 100.0),
               onChanged: onChanged),
+          ),
+          ),
         ),
       ]);
 }

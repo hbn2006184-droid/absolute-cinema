@@ -25,7 +25,6 @@ class _LiftState extends State<Lift> {
     final on = _on && widget.enabled;
     final down = _down && widget.enabled;
     return MouseRegion(
-      opaque: false,
       onEnter: (_) => setState(() => _on = true),
       onExit: (_) => setState(() => _on = _down = false),
       child: Listener(

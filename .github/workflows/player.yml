@@ -70,10 +70,15 @@ jobs:
           Expect (Full) 'F in the player fills the screen'
           [Win]::Key(0x1B, 0x01); Expect (Full) 'Esc closes the panel and leaves the screen full'
           [Win]::Arrow(0x27, 0x4D); [Win]::Arrow(0x27, 0x4D); Start-Sleep 1; Shot '5-jumped'
-          [Win]::Click(170, $h - 122); Shot '6-tools'
+          [Win]::Click(410, $h - 122); Shot '6-tools'
           [Win]::Key(0x1B, 0x01)
-          [Win]::Click(56, $h - 122); Shot '6-shapes'
+          [Win]::Click(298, $h - 122); Shot '6-shapes'
           foreach ($i in 1..5) { [Win]::Arrow(0x28, 0x50) }; [Win]::Key(0x0D, 0x1C); Start-Sleep 1; Shot '6-shape-chosen'
+          # Many quick clicks on "10 seconds forward" must only move the film.
+          [Win]::Move([int]($w / 2 + 99), [int]($h / 2)); Shot '6-forward'
+          foreach ($i in 1..7) { [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 30; [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 90 }
+          Start-Sleep 1; Shot '6-forwarded'
+          Expect (Full) 'Seven quick clicks on forward leave the screen as it is'
           [Win]::Click($w - 56, 44); Start-Sleep 2; Shot '7-left'
           Expect (Full) 'The screen stays full after leaving the film'
           [Win]::Key(0x1B, 0x01); Start-Sleep 2; Shot '8-window'

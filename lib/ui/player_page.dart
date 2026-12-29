@@ -202,7 +202,6 @@ class _PlayerPageState extends State<PlayerPage> with PlayerHost<PlayerPage> {
       name: PlayingName(name: g.name, under: on?.title ?? '', mark: ChannelLogo(g, size: phone ? 40 : 60)),
       badge: badge,
       onBack: () => unawaited(Navigator.of(context).maybePop()),
-      corner: corner(),
       centre: failed
           ? const []
           : [
@@ -218,6 +217,7 @@ class _PlayerPageState extends State<PlayerPage> with PlayerHost<PlayerPage> {
         }),
         ...trackTools(),
         sizeTool(),
+        ...windowTools(),
       ],
       bar: on == null ? null : ProgrammeBar(start: on.start, end: on.end, done: on.progress(now)),
       tabs: [

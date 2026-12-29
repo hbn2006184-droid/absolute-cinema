@@ -88,8 +88,8 @@ class _PickPageState extends State<PickPage> {
     _time(one.first);
   }
 
-  void _ask({TitleKind? kind, Taste? taste, Span? span, Tongue? tongue}) {
-    _suggest.ask(kind: kind, taste: taste, span: span, tongue: tongue);
+  void _ask({TitleKind? kind, Taste? taste, Span? span, Tongue? tongue, Era? era, Subject? subject, Fame? fame}) {
+    _suggest.ask(kind: kind, taste: taste, span: span, tongue: tongue, era: era, subject: subject, fame: fame);
     setState(() => _open = null);
     unawaited(_fill());
   }
@@ -103,9 +103,11 @@ class _PickPageState extends State<PickPage> {
     if (mounted) setState(() => _going = false);
   }
 
-  Widget _word(int at, String text) {
+  /// [plain] words of the second line stay quiet until they narrow something.
+  Widget _word(int at, String text, {bool? plain}) {
     final phone = Phone.of(context);
     final on = _open == at;
+    final second = plain != null, quiet = (plain ?? false) && !on;
     return Semantics(
       expanded: on,
       child: Lift(
@@ -114,10 +116,12 @@ class _PickPageState extends State<PickPage> {
         child: FilledButton(
           onPressed: () => setState(() => _open = on ? null : at),
           style: FilledButton.styleFrom(
-            minimumSize: Size(48, phone ? 44 : 50),
-            padding: EdgeInsets.symmetric(horizontal: phone ? 13 : 18),
+            backgroundColor: quiet ? const Color(0xFFE4DDD2) : C.red,
+            foregroundColor: quiet ? C.bg : Colors.white,
+            minimumSize: Size(48, second ? 42 : (phone ? 44 : 50)),
+            padding: EdgeInsets.symmetric(horizontal: phone ? 13 : (second ? 14 : 18)),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            textStyle: TextStyle(fontFamily: 'Alexandria', fontWeight: FontWeight.w800, fontSize: phone ? 18 : 24),
+            textStyle: TextStyle(fontFamily: 'Alexandria', fontWeight: second ? FontWeight.w700 : FontWeight.w800, fontSize: second ? (phone ? 15 : 17) : (phone ? 18 : 24)),
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             // The new word turns over, like the letters of an old sign.
@@ -131,7 +135,7 @@ class _PickPageState extends State<PickPage> {
               child: Text(text, key: ValueKey(text)),
             ),
             SizedBox(width: phone ? 4 : 8),
-            Icon(on ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded, size: phone ? 22 : 26),
+            Icon(on ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded, size: phone || second ? 22 : 26),
           ]),
         ),
       ),
@@ -166,6 +170,8 @@ class _PickPageState extends State<PickPage> {
                   _word(3, _suggest.tongue.name),
                   _word(2, _suggest.span.name),
                 ]),
+            SizedBox(height: phone ? 10 : 14),
+            _second(phone),
           ]),
         ),
       ),
@@ -178,12 +184,38 @@ class _PickPageState extends State<PickPage> {
     ]);
   }
 
+  Widget _second(bool phone) {
+    final s = _suggest;
+    final words = [
+      _word(4, s.era.name, plain: s.era == eras.first),
+      _word(5, s.subject.name, plain: s.subject == subjects.first),
+      _word(6, s.fame.label, plain: s.fame == Fame.known),
+      if (s.narrowed)
+        TextButton.icon(
+            onPressed: () => _ask(era: eras.first, subject: subjects.first, fame: Fame.known),
+            style: TextButton.styleFrom(
+                foregroundColor: const Color(0xFF7E121B),
+                minimumSize: const Size(48, 42),
+                textStyle: const TextStyle(fontFamily: 'Alexandria', fontSize: 15, fontWeight: FontWeight.w700)),
+            icon: const Icon(Icons.close_rounded, size: 20),
+            label: const Text('شيلهن')),
+    ];
+    return phone
+        ? SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [for (final (i, w) in words.indexed) ...[if (i > 0) const SizedBox(width: 8), w]]))
+        : Wrap(alignment: WrapAlignment.center, spacing: 12, runSpacing: 10, children: words);
+  }
+
   Widget _choices() {
     final list = switch (_open) {
       0 => [for (final k in TitleKind.values) (k.label, k == _suggest.kind, () => _ask(kind: k))],
       1 => [for (final t in tastes) (t.name, identical(t, _suggest.taste), () => _ask(taste: t))],
       2 => [for (final s in spansOf(_suggest.kind)) (s.name, s.name == _suggest.span.name, () => _ask(span: s))],
       3 => [for (final t in tongues) (t.name, identical(t, _suggest.tongue), () => _ask(tongue: t))],
+      4 => [for (final e in eras) (e.name, identical(e, _suggest.era), () => _ask(era: e))],
+      5 => [for (final x in subjects) (x.name, identical(x, _suggest.subject), () => _ask(subject: x))],
+      6 => [for (final f in Fame.values) (f.label, f == _suggest.fame, () => _ask(fame: f))],
       _ => const <(String, bool, VoidCallback)>[],
     };
     return AnimatedSize(
@@ -218,7 +250,7 @@ class _PickPageState extends State<PickPage> {
                   radius: 6,
                   scale: 1,
                   onTap: () => openTitle(context, p.title),
-                  child: SizedBox.expand(child: Art(p.title.poster, label: p.title.name, cacheWidth: 600))),
+                  child: SizedBox.expand(child: Art(p.poster, label: p.title.name, cacheWidth: 600))),
         ),
       );
 
@@ -265,7 +297,7 @@ class _PickPageState extends State<PickPage> {
   }
 
   /// Small enough on a phone that the buttons under it need no scrolling.
-  double get _small => (156 + (MediaQuery.sizeOf(context).height - 844) * .6).clamp(120, 230);
+  double get _small => (134 + (MediaQuery.sizeOf(context).height - 844) * .6).clamp(112, 230);
 
   static String _count(int n) => n < 1000 ? '$n' : n < 1000000 ? '${n ~/ 1000} ألف' : '${(n / 1000000).toStringAsFixed(1)} مليون';
 
@@ -274,9 +306,12 @@ class _PickPageState extends State<PickPage> {
         child: Column(children: [
           const Text('ما لقينا شي زين بهذا الطلب', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
-          const Text('غيّر كلمة باللوحة، أو جرب "أي لغة" و"أي وقت"', textAlign: TextAlign.center, style: TextStyle(color: C.muted, fontSize: 16)),
+          const Text('الطلب ضيق هواي. غيّر كلمة باللوحة، أو جرب "أي لغة" و"أي وقت"', textAlign: TextAlign.center, style: TextStyle(color: C.muted, fontSize: 16)),
           const SizedBox(height: 20),
-          Btn('جرب مرة ثانية', () => unawaited(_fill()), tone: Tone.quiet),
+          if (_suggest.narrowed)
+            Btn('شيل فلاتر السنة والقصة والتقييم', () => _ask(era: eras.first, subject: subjects.first, fame: Fame.known), tone: Tone.quiet)
+          else
+            Btn('جرب مرة ثانية', () => unawaited(_fill()), tone: Tone.quiet),
         ]),
       );
 
@@ -359,8 +394,6 @@ class _PickPageState extends State<PickPage> {
             padding: EdgeInsets.symmetric(horizontal: pad),
             child: Row(children: [
               RoundButton(Icons.arrow_back_rounded, 'رجوع', () => unawaited(Navigator.of(context).maybePop()), color: C.panel),
-              const Spacer(),
-              Btn('بدّل الثلاثة', _looking ? null : () => unawaited(_fill()), tone: Tone.quiet, height: 44),
             ]),
           ),
           SizedBox(height: phone ? 10 : 16),
@@ -375,6 +408,12 @@ class _PickPageState extends State<PickPage> {
           SizedBox(height: phone ? 18 : 36),
           Center(
               child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1160), child: _posters())),
+          if (_looking || _board.isNotEmpty) ...[
+            SizedBox(height: phone ? 16 : 30),
+            Center(
+                child: Btn('بدّل الثلاثة', _looking ? null : () => unawaited(_fill()),
+                    icon: Icons.refresh_rounded, tone: Tone.quiet, height: phone ? 46 : 52)),
+          ],
         ],
       ),
     );

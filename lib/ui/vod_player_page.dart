@@ -628,7 +628,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
                   under: e == null ? '' : 'الموسم ${e.season}، الحلقة ${e.number}${e.title.isEmpty ? '' : '  |  ${e.title}'}'),
               badge: badge,
               onBack: () => unawaited(Navigator.of(context).maybePop()),
-              corner: [if (_guest || _seats.isNotEmpty) ..._company(), ...corner()],
+              corner: [if (_guest || _seats.isNotEmpty) ..._company()],
               centre: !_started || _failed || _guest ? const [] : _centre(),
               tools: _tools(),
               bar: _guest
@@ -765,6 +765,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
         unawaited(player.setRate(v).then((_) => _hosting?.tell()));
       }),
       sizeTool(),
+      ...windowTools(),
     ];
   }
 }

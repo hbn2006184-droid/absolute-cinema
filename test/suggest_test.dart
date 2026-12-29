@@ -28,6 +28,7 @@ void main() {
     if (tmdb) {
       s.tmdb = TmdbClient('x' * 40, store, client: MockClient((r) async {
         asked.add(r.url);
+        if (r.url.path.endsWith('keyword')) return http.Response(jsonEncode({'results': [{'id': 76, 'name': 'sweet revenge'}, {'id': 77, 'name': 'revenge'}]}), 200);
         final page = int.parse(r.url.queryParameters['page'] ?? '1');
         final list = page > 1 ? const <Object>[] : [
           for (final i in [for (var i = 0; i < good; i++) i, 900, 901])
@@ -79,6 +80,18 @@ void main() {
     final q = asked.first.queryParameters;
     expect((q['with_original_language'], q['vote_count.gte'], q['vote_average.gte']), ('ar', '12', '7.0'));
     expect(Suggest(s).tongue.code, 'ar');
+  });
+
+  test('the second line narrows by year, story and fame', () async {
+    final (s, g) = ready();
+    g.ask(kind: TitleKind.movie, era: eras.firstWhere((e) => e.name == 'التسعينات'), subject: subjects.firstWhere((x) => x.name == 'انتقام'), fame: Fame.hidden);
+    expect(g.narrowed, isTrue);
+    expect((await g.next(3)).length, 3);
+    expect((asked.first.path, asked.first.queryParameters['query']), ('/3/search/keyword', 'revenge'));
+    final q = asked.firstWhere((u) => u.path.contains('discover')).queryParameters;
+    expect((q['primary_release_date.gte'], q['primary_release_date.lte'], q['with_keywords'], q['vote_count.lte']), ('1990-01-01', '1999-12-31', '77', '1000'));
+    final again = Suggest(s);
+    expect((again.era.name, again.subject.name, again.fame), ('التسعينات', 'انتقام', Fame.hidden));
   });
 
   test('a kind TMDB has no number for is found in the words of the source', () async {

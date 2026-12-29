@@ -99,6 +99,15 @@ class TmdbClient {
     return [for (final r in _maps(json?['results'])) _title(kind, r)];
   }
 
+  /// The number TMDB keeps a subject under, such as "heist". Null when it could not be asked.
+  Future<int?> keyword(String name) async {
+    final json = await _get('/search/keyword', {'query': name}, const Duration(days: 60));
+    for (final r in _maps(json?['results'])) {
+      if ('${r['name']}'.toLowerCase() == name) return r['id'] as int?;
+    }
+    return null;
+  }
+
   Future<List<Title>> trending(TitleKind kind) async {
     final json = await _get('/trending/${_type(kind)}/week', {'language': 'en'}, const Duration(hours: 12));
     return [for (final r in _maps(json?['results'])) _title(kind, r)];

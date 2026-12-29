@@ -363,6 +363,24 @@ void main() {
   testWidgets('what to watch', (t) => shoot(t, 'pick', PickPage(posed: board()), height: 960, before: asked));
   testWidgets('what to watch, a word open', (t) => shoot(t, 'pick_open', PickPage(posed: board(), open: 1), height: 1100, before: asked));
   testWidgets('what to watch, nothing', (t) => shoot(t, 'pick_none', const PickPage(posed: []), before: asked));
+  testWidgets('what to watch, narrowed', (t) => shoot(t, 'pick_narrow', PickPage(posed: board(), open: 5), height: 1100, before: (s) {
+        asked(s);
+        s.suggest.ask(era: eras[2], subject: subjects[2]);
+      }));
+  testWidgets('quick clicks on a button never reach the picture behind it', (t) async {
+    var button = 0, behind = 0;
+    await t.pumpWidget(MaterialApp(
+        home: Stack(children: [
+      Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () {}, onDoubleTap: () => behind++)),
+      Center(child: BarIcon.soft(Icons.forward_10_rounded, 'x', () => button++)),
+    ])));
+    for (var i = 0; i < 6; i++) {
+      await t.tap(find.byType(BarIcon));
+      await t.pump(const Duration(milliseconds: 90));
+    }
+    await t.pump(const Duration(seconds: 1));
+    expect((button, behind), (6, 0));
+  });
   testWidgets('phone, what to watch', (t) => phone(t, 'pick', PickPage(posed: board()), before: asked));
   testWidgets('phone, what to watch, a word open', (t) => phone(t, 'pick_open', PickPage(posed: board(), open: 1), height: 1100, before: asked));
   for (final (name, at) in const [('print', .62), ('ready', 1.0), ('tear', 1.5), ('open', 2.55)]) {
@@ -551,7 +569,6 @@ Widget _over({required Widget name, required Widget bar, required Map<String, St
         CustomPaint(painter: _Scene('film')),
         PlayerChrome(
           name: name, bar: bar, panel: panel, badge: '1080p · 25', onBack: () {},
-          corner: phone ? const [] : [VolumeControl(value: 70, onChanged: (_) {}, onMute: () {}), const SizedBox(width: 10), BarIcon(Icons.fullscreen_rounded, '', () {})],
           centre: [
             BarIcon.soft(live ? Icons.skip_previous_rounded : Icons.replay_10_rounded, '', () {}, size: small),
             BarIcon.soft(Icons.pause_rounded, '', () {}, size: phone ? 62 : 72),
@@ -561,6 +578,7 @@ Widget _over({required Widget name, required Widget bar, required Map<String, St
             BarMenu<int>(icon: Icons.subtitles_outlined, tip: '', items: () => const [], onSelected: (_) {}, onOpened: () {}, onClosed: () {}),
             if (live) BarIcon.plain(Icons.favorite_border, '', () {}) else BarMenu<int>(icon: Icons.speed_rounded, tip: '', items: () => const [], onSelected: (_) {}, onOpened: () {}, onClosed: () {}),
             BarIcon.plain(Icons.aspect_ratio_rounded, '', () {}),
+            if (!phone) ...[VolumeControl(value: 70, onChanged: (_) {}, onMute: () {}), BarIcon.plain(Icons.fullscreen_rounded, '', () {})],
           ],
           tabs: [for (final e in tabs.entries) PlayerTab(e.value, () {}, on: e.key == on, icon: e.key == 'next' ? Icons.skip_next_rounded : null)],
         ),

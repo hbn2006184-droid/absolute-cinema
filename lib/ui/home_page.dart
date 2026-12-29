@@ -110,8 +110,6 @@ class HomePage extends StatelessWidget {
             ]);
           },
         );
-      case HomeRow.recentChannels:
-        return _channels(context, r.label, s.recentGroups);
       case HomeRow.myList:
         return _posters(context, r.label, s.myTitles);
       case HomeRow.topMovies:
@@ -126,8 +124,6 @@ class HomePage extends StatelessWidget {
       case HomeRow.newSeries:
         return _posters(context, r.label, s.series.newest.take(30).toList(),
             badge: Phone.of(context) ? 'جديد' : null, onMore: () => onSection(TitleKind.series));
-      case HomeRow.newChannels:
-        return _channels(context, r.label, s.newChannels);
     }
   }
 }
@@ -155,29 +151,83 @@ class ResumeShelf extends StatelessWidget {
       );
 }
 
+/// The way to the suggestions: says what they do, and shows three lit posters like the ones waiting there.
 class _PickCard extends StatelessWidget {
   const _PickCard();
   @override
-  Widget build(BuildContext context) => Container(
-        margin: EdgeInsets.fromLTRB(padOf(context), 4, padOf(context), Phone.of(context) ? 26 : 40),
-        padding: Phone.of(context)
-            ? const EdgeInsets.all(18)
-            : const EdgeInsets.symmetric(horizontal: 28, vertical: 22),
-        decoration: BoxDecoration(color: C.panel, borderRadius: BorderRadius.circular(16)),
-        child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 24,
-            runSpacing: 14,
-            children: [
-              Text('شنو نشوف الليلة؟', style: headingOf(context)),
-              Wrap(spacing: 10, runSpacing: 10, children: [
-                Btn('اقترحلي', () => openPick(context), height: 44),
-                for (final t in tastes.skip(1).take(6))
-                  Choice(t.name, on: false, onTap: () => openPick(context, taste: t)),
-              ]),
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final phone = Phone.of(context);
+    final width = MediaQuery.sizeOf(context).width;
+    final from = s.movies.titles.isEmpty ? s.series : s.movies;
+    final posters = [
+      for (final t in from.top.isEmpty ? from.titles : from.top)
+        if (t.poster.isNotEmpty) t.poster,
+    ].take(3).toList();
+    final each = phone ? 74.0 : 124.0, height = phone ? 196.0 : 224.0;
+    final words = Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('شنو نشوف الليلة؟',
+          style: TextStyle(fontSize: phone ? 21 : 30, fontWeight: FontWeight.w800, height: 1.4)),
+      SizedBox(height: phone ? 4 : 6),
+      Text(phone ? 'كلنا شتريد، ونطلعلك 3 اقتراحات' : 'محتار؟ كلنا شتريد، ونطلعلك 3 اقتراحات زينة من اشتراكك',
+          maxLines: 2, style: TextStyle(color: const Color(0xFFC9C5C1), fontSize: phone ? 14 : 17, height: 1.6)),
+      SizedBox(height: phone ? 12 : 18),
+      Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        Btn('اقترحلي', () => openPick(context), icon: Icons.auto_awesome_rounded, height: phone ? 44 : 50),
+        if (width > 1150)
+          for (final t in tastes.skip(1).take(4)) Choice(t.name, on: false, onTap: () => openPick(context, taste: t)),
+      ]),
+    ]);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(padOf(context), 4, padOf(context), phone ? 26 : 40),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+                begin: AlignmentDirectional.centerStart,
+                end: AlignmentDirectional.centerEnd,
+                colors: [Color(0xFF4A0D13), Color(0xFF241114), C.panel]),
+          ),
+          child: SizedBox(
+            height: height,
+            child: Row(children: [
+              SizedBox(width: phone ? 18 : 34),
+              Expanded(child: words),
+              // Cut off by the edge below, as if they stood behind it.
+              if (posters.length == 3 && width > 360)
+                ExcludeSemantics(
+                  child: GestureDetector(
+                    onTap: () => openPick(context),
+                    child: MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      child: SizedBox(
+                        width: phone ? each * 1.5 : each * 3 + 48,
+                        child: OverflowBox(
+                          alignment: Alignment.topCenter,
+                          maxHeight: double.infinity,
+                          maxWidth: double.infinity,
+                          child: Padding(
+                            padding: EdgeInsets.only(top: phone ? 34 : 30),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              for (final (i, p) in posters.take(phone ? 1 : 3).indexed) ...[
+                                if (i > 0) const SizedBox(width: 16),
+                                LitCase(lit: true, width: each, child: Art(p, cacheWidth: 300)),
+                              ],
+                            ]),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              SizedBox(width: phone ? 8 : 26),
             ]),
-      );
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// The large banner. Moves on by itself every few seconds unless the mouse is on it.
