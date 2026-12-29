@@ -2,7 +2,7 @@
 const http = require('http'), fs = require('fs'), path = require('path');
 module.exports = function pretend({ app, film, many = 400 }) {
   const cats = (n, names) => names.map((x, i) => ({ category_id: String(n + i), category_name: x }));
-  const vod = cats(10, ['أفلام أجنبية', 'أفلام عربية', 'أفلام تركية', 'أفلام هندية', 'أطفال وعائلة', 'أنمي', 'وثائقي', 'أفلام 4K']), ser = cats(50, ['مسلسلات أجنبية', 'مسلسلات عربية', 'مسلسلات تركية']), live = cats(90, ['beIN Sports', 'أخبار', 'أفلام ومسلسلات', 'أطفال']);
+  const vod = cats(10, ['أفلام أجنبية', 'أفلام عربية', 'أفلام تركية', 'أفلام هندية', 'أطفال وعائلة', 'أنمي', 'وثائقي', 'أفلام 4K']), ser = cats(50, ['مسلسلات أجنبية', 'مسلسلات عربية', 'مسلسلات تركية', 'تركي مدبلج', 'تركي مترجم']), live = cats(90, ['beIN Sports', 'أخبار', 'أفلام ومسلسلات', 'أطفال']);
   const A = ['قطار', 'حارس', 'رمل', 'سوق', 'صوت', 'ظل', 'ساعة', 'مفتاح', 'طريق', 'باب', 'بحر', 'ليل'], B = ['الجنوب', 'المنارة', 'أحمر', 'الليل', 'البحر', 'النخيل', 'الصفر', 'قديم', 'الرمل', 'الأخير', 'الغريب', 'الشتاء'];
   const now = Math.floor(Date.now() / 1000), name = (i) => `${A[i % 12]} ${B[Math.floor(i / 12) % 12]}${i >= 144 ? ' ' + (Math.floor(i / 144) + 1) : ''}`;
   const port = () => S.port, pic = (i, w) => `http://127.0.0.1:${port()}/pic/${w}/${i}.svg`;
@@ -12,7 +12,8 @@ module.exports = function pretend({ app, film, many = 400 }) {
   };
   const movies = () => Array.from({ length: many }, (_, i) => ({ name: `${name(i)} (${1990 + (i % 36)})`, stream_id: 1000 + i, stream_icon: i % 17 === 5 ? '' : pic(i, 'p'), rating: ((i * 7) % 60) / 10 + 4, added: String(now - i * 3600), category_id: String(10 + (i % 8)), container_extension: 'mkv' }))
     .concat([{ name: 'قطار الجنوب 4K مترجم (1990)', stream_id: 999001, stream_icon: pic(0, 'p'), rating: 8, added: String(now - 9e6), category_id: '17', container_extension: 'mkv' }]);
-  const series = () => Array.from({ length: 60 }, (_, i) => ({ name: `${B[i % 12]} ${A[(i + 3) % 12]}${i > 11 ? ' ' + i : ''}`, series_id: 5000 + i, cover: pic(i + 40, 'p'), rating: 7 + (i % 20) / 10, last_modified: String(now - i * 7200), category_id: String(50 + (i % 3)), releaseDate: '2024-01-01' }));
+  const series = () => Array.from({ length: 60 }, (_, i) => ({ name: `${B[i % 12]} ${A[(i + 3) % 12]}${i > 11 ? ' ' + i : ''}`, series_id: 5000 + i, cover: pic(i + 40, 'p'), rating: 7 + (i % 20) / 10, last_modified: String(now - i * 7200), category_id: String(50 + (i % 3)), releaseDate: '2024-01-01' }))
+    .concat([{ name: 'الدار', series_id: 6001, cover: pic(3, 'p'), rating: 7, last_modified: String(now - 9e6), category_id: '53' }, { name: 'الدار', series_id: 6002, cover: pic(4, 'p'), rating: 7, last_modified: String(now - 9e6), category_id: '54' }]);
   const channels = () => Array.from({ length: 80 }, (_, i) => ({ name: i < 40 ? `beIN Sports ${(i >> 1) + 1} ${i % 2 ? 'HD' : 'FHD'}` : `قناة ${i}`, stream_id: 7000 + i, stream_icon: pic(i, 'l'), category_id: String(i < 40 ? 90 : 91 + (i % 3)), added: '1' }));
   const info = (id) => ({ info: { plot: 'سائق قطار برحلته الأخيرة يلكه راكب ما موجود اسمه بالقائمة، ولازم يعرف منو هو قبل ما يوصل للمحطة اللي ما موجودة بالخريطة.', genre: 'غموض, دراما', director: 'سامر كريم', cast: 'علي حسن, نور سعد, كرار جبار', duration_secs: 6480, releasedate: '1990-05-05', rating: 7.8, backdrop_path: [pic(id, 'b')] } });
   const api = (q) => {

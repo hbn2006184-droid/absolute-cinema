@@ -249,6 +249,7 @@ class _PhoneTitleState extends State<PhoneTitle> {
               child: Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
                 for (final v in versions)
                   Choice(_versionName(s, v), on: v.id == _t.id, onTap: () => setState(() {
+                        s.keepCopy(v);
                         _t = v;
                         _season = null;
                       })),

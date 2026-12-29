@@ -97,6 +97,13 @@ const [app, film, out] = process.argv.slice(2);
     await ev(() => Pages.top.toNav()); await press('left'); await p.waitForTimeout(500); await press('ok'); await p.waitForTimeout(300); await ev(() => openTitle2()); await shot('28-series', 1500);
     ok(await ev(() => Pages.top.more.item.n === 5 && Pages.top.more.lit), 'lit on the episode to go on with');
     await press('up', 'left'); await shot('29-season', 500); await press('down*2'); await shot('30-series-people', 600); await press('back*2');
+    // Two copies of one series: the one put in the favourites is the one that comes back.
+    await ev(() => { const p = Pages.top.page; p.side.i = p.side.items.findIndex((c) => c.name === 'تركي مترجم'); p.side.draw(); p.fill(); p.split.enter(); p.split.to(p.col); });
+    await press('ok'); await p.waitForTimeout(900); ok(await ev(() => Pages.top.t.i === '6002'), 'the subtitled category opens the subtitled copy'); await shot('30b-series-copies', 200);
+    await ev(() => { const b = Pages.top.row.all.find((x) => x.id === 'fav'); b.ok(); }); await press('back');
+    ok(await ev(() => Library.byKey(Marks.list[0]).i === '6002'), 'and it stays the subtitled one in the favourites'); await p.waitForTimeout(300);
+    await ev(() => { const p = Pages.top.page; p.side.i = p.side.items.findIndex((c) => c.name === 'تركي مدبلج'); p.side.draw(); p.fill(); p.split.enter(); p.split.to(p.col); }); await press('ok'); await p.waitForTimeout(600);
+    ok(await ev(() => Pages.top.t.i === '6001' && Library.byKey(Marks.list[0]).i === '6002'), 'looking at the dubbed one changes nothing'); await press('back');
     // Channels
     await ev(() => Pages.top.toNav()); await press('left'); await p.waitForTimeout(700); ok(await ev(() => Engine.state === 'none'), 'passing over the channels starts none'); await press('ok'); await shot('31-live', 2500);
     ok(await ev(() => Tuner.playing && !!Tuner.box), 'the channel plays small');

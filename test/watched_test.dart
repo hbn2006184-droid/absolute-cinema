@@ -119,6 +119,30 @@ void main() {
     expect(s.bestVersion(_film).id, 'm2');
   });
 
+  test('the copy put in the list is the one that comes back', () {
+    final s = _state();
+    expect(s.shelf(TitleKind.movie).inCategory['1']!.length, 2);
+    s.toggleMyList(_film4k);
+    expect(s.myTitles.single.id, 'm2');
+    expect(s.bestVersion(_film).id, 'm2');
+    s.reloadPersonal();
+    expect(s.myTitles.single.id, 'm2');
+    s.keepCopy(_film);
+    expect(s.byKey(_film.key)!.id, 'm1');
+    // It travels with the other marks.
+    expect(s.store.unsent().where((i) => i.kind == 'quality').single.data, {'channel': 'm1'});
+  });
+
+  test('a title stands in every category that has a copy of it, as that copy', () {
+    const dub = Title(kind: TitleKind.series, id: 'a', key: 'series/x/', name: 'X', rawName: 'X مدبلج', categoryId: '1');
+    const sub = Title(kind: TitleKind.series, id: 'b', key: 'series/x/', name: 'X', rawName: 'X', categoryId: '2');
+    final s = _state()
+      ..apply(const [], const {TitleKind.series: [dub, sub]}, const {TitleKind.series: [Category('1', 'مدبلج'), Category('2', 'تركي مترجم')]});
+    expect(s.series.inCategory['1']!.single.id, 'a');
+    expect(s.series.inCategory['2']!.single.id, 'b');
+    expect(s.byKey('series/x/')!.id, 'b');
+  });
+
   test('search forgives spelling', () {
     final s = _state();
     expect(s.searchTitles('احلام المدينه').single.id, 'm3');

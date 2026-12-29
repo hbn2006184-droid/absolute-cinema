@@ -225,6 +225,7 @@ const Marks = {
     if (this.flag('pauseHistory', false) || !(dur > 0)) return;
     const s = e ? e.s : 0, n = e ? e.n : 0, done = pos >= dur * 0.9;
     this.dropMoved(t.k, s, n);
+    Library.keep(t);
     this.put('progress', `${kind}|${e ? e.i : t.i}`, { grp: t.k, title: t.i, season: s, episode: n, pos: Math.round(pos), dur: Math.round(dur), done: done ? 1 : 0, at: Date.now() * 1000 });
     if (done) this.put('seen', `${t.k}|${s}|${n}`, { at: Date.now() * 1000 });
     this.index();
@@ -614,16 +615,23 @@ const Library = {
     return l;
   },
   kindOf: (key) => (key.startsWith('series/') ? 'series' : 'movie'),
-  byKey(key) { const v = this.kinds[this.kindOf(key)].byKey.get(key); return v ? v[0] : null; },
+  byKey(key) { const v = this.kinds[this.kindOf(key)].byKey.get(key); return v ? this.best(v[0]) : null; },
+  /** Remembers the copy the viewer chose, such as the subtitled one, so the title comes back as that copy on every device. */
+  keep(t) {
+    const old = Marks.get('quality', t.k);
+    if (this.versions(t).length > 1 && !(old && String(old.v.channel) === t.i)) Marks.put('quality', t.k, { channel: t.i });
+  },
   versions(t) { return this.kinds[this.kindOf(t.k)].byKey.get(t.k) || [t]; },
-  /** The copy the settings prefer: language first, then quality. */
+  /** The copy the viewer chose, or the one the settings prefer: language first, then quality. */
   best(t) {
     const list = this.versions(t);
     if (list.length < 2) return t;
-    const kind = this.kindOf(t.k), want = Marks.setting('pref:version') === 'dub' ? 'مدبلج' : 'مترجم';
+    const old = Marks.get('quality', t.k), kept = old && list.find((v) => v.i === String(old.v.channel));
+    if (kept) return kept;
+    const kind = this.kindOf(t.k), want = Marks.setting('pref:version') === 'dub' ? /مدبلج|\bdub/i : /مترجم|\bsub/i;
     const most = { hd: 2, uhd: 4 }[Marks.setting('pref:quality')] || 3;
     const names = new Map(this.kinds[kind].cats.map((c) => [c.id, c.name]));
-    const score = (v) => { const q = Work.qualityOf(v.w || v.n); return (`${v.w || v.n} ${names.get(v.c) || ''}`.includes(want) ? 100 : 0) + (q > most ? 20 - q : 40 + q); };
+    const score = (v) => { const q = Work.qualityOf(v.w || v.n); return (want.test(`${v.w || v.n} ${names.get(v.c) || ''}`) ? 100 : 0) + (q > most ? 20 - q : 40 + q); };
     return list.reduce((a, b) => (score(b) > score(a) ? b : a));
   },
   sorted(kind, cat, how) {

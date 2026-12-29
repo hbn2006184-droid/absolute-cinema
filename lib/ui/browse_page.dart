@@ -60,12 +60,11 @@ class _BrowsePageState extends State<BrowsePage> {
     final scores = <Title, double>{};
     double score(Title t) => scores[t] ??= app.imdb.known(t)?.rating ?? t.rating;
     bool fits(Title t) =>
-        (_cat == allCategory || t.categoryId == _cat) &&
         (_years == null || (t.year != null && t.year! >= _years!.$1 && t.year! <= _years!.$2)) &&
         (_rating == 0 || score(t) >= _rating) &&
         (_genre?.matches(app.about(t)) ?? true) &&
         (!_unseen || !app.watchedOf(t).all);
-    return _made = s.titles.where(fits).toList()
+    return _made = (_cat == allCategory ? s.titles : s.inCategory[_cat] ?? const <Title>[]).where(fits).toList()
       ..sort((a, b) => switch (_sort) {
             _Sort.added => b.added.compareTo(a.added),
             _Sort.rating => score(b).compareTo(score(a)),
@@ -228,7 +227,7 @@ class _BrowsePageState extends State<BrowsePage> {
                 child: const Text('شيل الفلاتر')),
         ];
 
-  Widget _shelf(String title, List<Title> list, {bool ranked = false, String? badge, VoidCallback? onMore}) {
+  Widget _shelf(String title, List<Title> list, {bool ranked = false, String? badge, VoidCallback? onMore, bool exact = false}) {
     if (list.isEmpty) return const SizedBox.shrink();
     final w = posterWidth(context);
     return Shelf(
@@ -238,7 +237,7 @@ class _BrowsePageState extends State<BrowsePage> {
         height: w * 1.5,
         itemWidth: ranked ? w + rankWidth(context) : w,
         count: list.length,
-        item: (c, i) => PosterCard(list[i], rank: ranked ? i + 1 : null, badge: badge, onTap: () => openTitle(c, list[i])));
+        item: (c, i) => PosterCard(list[i], rank: ranked ? i + 1 : null, badge: badge, onTap: () => openTitle(c, list[i], exact: exact)));
   }
 
   Widget _rows(AppState app, Shelfful s) {
@@ -264,7 +263,7 @@ class _BrowsePageState extends State<BrowsePage> {
             ranked: app.prefs.on(Flag.ranks)),
         _ => () {
             final c = s.categories[n - 4];
-            return _shelf(c.name, s.titles.where((t) => t.categoryId == c.id).take(24).toList(),
+            return _shelf(c.name, (s.inCategory[c.id] ?? const <Title>[]).take(24).toList(), exact: true,
                 onMore: () => setState(() => _cat = c.id));
           }(),
       },
@@ -288,7 +287,7 @@ class _BrowsePageState extends State<BrowsePage> {
                 padding: EdgeInsets.fromLTRB(_start, 14, padOf(context), 40 + tabsOf(context)),
                 gridDelegate: posterGrid(context, w),
                 itemCount: list.length,
-                itemBuilder: (c, i) => PosterCard(list[i], onTap: () => openTitle(c, list[i])),
+                itemBuilder: (c, i) => PosterCard(list[i], onTap: () => openTitle(c, list[i], exact: _cat != allCategory)),
               ),
       ),
     ]);

@@ -11,8 +11,14 @@ const posterOf = (t) => {
 };
 const tileOf = (c) => ({ img: c.l, name: c.n, cap: c.n });
 const faceCell = (p) => ({ img: p.p, name: p.n.split(' ')[0], cap: p.n, small: p.role || ' ', stay: true });
-const openTitle = (t) => { const kind = seriesOrFilm(t); Pages.push(kind === 'movie' ? new MoviePage(t) : new SeriesPage(t)); };
-const heart = (t) => Toast(Marks.toggleList(t.k) ? 'انضاف للمفضلة' : 'انشال من المفضلة');
+/** Opens a title as the copy the viewer keeps or prefers. [exact] opens this very copy, as from its own category. */
+const openTitle = (t, exact) => { const kind = seriesOrFilm(t), v = exact === true ? t : Library.best(t); Pages.push(kind === 'movie' ? new MoviePage(v) : new SeriesPage(v)); };
+const heart = (t, exact) => { const on = !Marks.inList.has(t.k); if (on) Library.keep(exact === true ? t : Library.best(t)); Marks.toggleList(t.k); Toast(on ? 'انضاف للمفضلة' : 'انشال من المفضلة'); };
+/** The name of a copy among its brothers: its own name, or its category when the names are the same. */
+const copyName = (x, all, kind) => {
+  const c = (Library.kinds[kind].cats.find((o) => o.id === x.c) || { name: '' }).name, n = x.w || x.n, same = all.filter((o) => (o.w || o.n) === n).length > 1;
+  return same && c ? c : n;
+};
 const likeChannel = (c) => Toast(Marks.toggleFav(c.k) ? 'انضافت لقنواتك المفضلة' : 'انشالت من قنواتك المفضلة');
 /** Sources often name an episode "Name S01 E04"; then the number alone says it better. */
 const episodeName = (t, e) => {
@@ -62,11 +68,11 @@ const cardOf = (m) => {
 const goingOn = (kind) => Marks.resume().map((m) => ({ ...m, x: Library.byKey(m.v.grp), k: m.v.grp })).filter((m) => m.x && (!kind || seriesOrFilm(m.x) === kind)).slice(0, 25);
 /** Plays what was stopped in, from where it was. */
 const goOn = async (m) => {
-  if (seriesOrFilm(m.x) === 'movie') return Pages.push(new FilmPage('movie', Library.versions(m.x).find((v) => v.i === m.v.title) || Library.best(m.x)));
-  const all = await episodesOf(m.x);
+  if (seriesOrFilm(m.x) === 'movie') return Pages.push(new FilmPage('movie', Library.versions(m.x).find((v) => v.i === m.v.title) || m.x));
+  const t = Library.versions(m.x).find((v) => v.i === m.v.title) || m.x, all = await episodesOf(t);
   if (!all) return;
   const e = all.find((o) => `series|${o.i}` === m.i) || all.find((o) => o.s === m.v.season && o.n === m.v.episode);
-  e ? Pages.push(new FilmPage('series', m.x, { e, all })) : openTitle(m.x);
+  e ? Pages.push(new FilmPage('series', t, { e, all })) : openTitle(t, true);
 };
 const holdCard = async (m) => {
   const t = m.x, o = [{ t: 'التفاصيل', act: () => openTitle(t) }, { t: Marks.inList.has(t.k) ? 'شيله من المفضلة' : 'ضيفه للمفضلة', act: () => heart(t) }, { t: 'شيله من إكمال المشاهدة', act: () => Marks.forgetPlace(t.k) }];
@@ -181,7 +187,7 @@ class Browse {
     this.side.key = (k, run) => (k === 'ok' ? false : ok(k, run));
     this.bar = new Buttons({ right: right + 'px', top: '148px' }, 'chips');
     this.shelves = new Shelves({ top: 236, height: 844, first: 0, right, show: showIn, ok: okIn, hold: holdIn });
-    this.grid = new Grid({ top: 222, height: 858, cols: 5, right, type: 'thumb', gap: 462, show: posterOf, ok: openTitle, hold: heart });
+    this.grid = new Grid({ top: 222, height: 858, cols: 5, right, type: 'thumb', gap: 462, show: posterOf, ok: (t) => openTitle(t, this.cat !== 'all'), hold: (t) => heart(t, this.cat !== 'all') });
     this.none = at(el('div', 'mid2 gone', 'ماكو شي بهاي الاختيارات'), { right: '504px' });
     this.what = { can: () => this.now.can(), focus: (on) => { this.shelves.focus(on && this.now === this.shelves); this.grid.focus(on && this.now === this.grid); }, key: (k, run) => this.now.key(k, run) };
     this.now = this.shelves;
@@ -500,14 +506,14 @@ class MoviePage extends TitlePage {
   }
   lay() {
     const v = Library.versions(this.t), p = Marks.place('movie', this.t, null), go = p && Marks.resumable(p.v), seen = Marks.watched('movie', this.t.k), b = [];
-    const chosen = this.copy || (go && v.find((x) => x.i === p.v.title)) || Library.best(this.t);
+    const chosen = this.copy || (go && v.find((x) => x.i === p.v.title)) || this.t;
     b.push({ id: 'play', main: true, icon: 'play', text: go ? `كمّل، باقي ${brief((p.v.dur - p.v.pos) / 60)}` : 'شوف هسه', ok: () => Pages.push(new FilmPage('movie', chosen)) });
     if (go) b.push({ id: 'zero', text: 'من البداية', ok: () => Pages.push(new FilmPage('movie', chosen, { from: 0 })) });
-    b.push({ id: 'fav', round: true, icon: Marks.inList.has(this.t.k) ? 'full' : 'heart', text: 'المفضلة', ok: () => { heart(this.t); this.lay(); } });
+    b.push({ id: 'fav', round: true, icon: Marks.inList.has(this.t.k) ? 'full' : 'heart', text: 'المفضلة', ok: () => { heart(this.copy || this.t, true); this.lay(); } });
     b.push({ id: 'seen', round: true, now: seen, icon: 'check', text: seen ? 'شفته' : 'ما شايفه', ok: () => { Marks.setSeen(this.t, [[0, 0]], !seen); this.lay(); } });
     this.row.set(b);
-    const cats = Library.kinds.movie.cats, name = (x) => { const c = (cats.find((o) => o.id === x.c) || { name: '' }).name, n = x.w || x.n; return n === v[0].n || v.every((o) => (o.w || o.n) === n) ? c || n : n; };
-    this.copies.set(v.length > 1 ? v.slice(0, 5).map((x) => ({ id: x.i, now: x === chosen, text: name(x).length > 26 ? name(x).slice(0, 25) + '…' : name(x), ok: () => { this.copy = x; this.lay(); Pages.push(new FilmPage('movie', x)); } })) : []);
+    const name = (x) => copyName(x, v, 'movie');
+    this.copies.set(v.length > 1 ? v.slice(0, 5).map((x) => ({ id: x.i, now: x === chosen, text: name(x).length > 26 ? name(x).slice(0, 25) + '…' : name(x), ok: () => { this.copy = x; Library.keep(x); this.lay(); Pages.push(new FilmPage('movie', x)); } })) : []);
   }
   holds() { return this.col.part === this.more; }
   key(k, run) {
@@ -588,8 +594,16 @@ class SeriesPage extends TitlePage {
   lay() {
     const all = this.d.episodes, seen = Marks.watched('series', this.t.k), b = [];
     if (all.length) { const e = this.now(), p = Marks.place('series', this.t, e), on = p && Marks.resumable(p.v); b.push({ id: 'play', main: true, icon: 'play', text: `${on ? 'كمّل' : 'شوف'} م${e.s} ح${e.n}${on ? `، باقي ${brief((p.v.dur - p.v.pos) / 60)}` : ''}`, ok: () => this.play(e) }); }
-    b.push({ id: 'fav', round: true, icon: Marks.inList.has(this.t.k) ? 'full' : 'heart', text: 'المفضلة', ok: () => { heart(this.t); this.lay(); } });
+    b.push({ id: 'fav', round: true, icon: Marks.inList.has(this.t.k) ? 'full' : 'heart', text: 'المفضلة', ok: () => { heart(this.copy || this.t, true); this.lay(); } });
     if (all.length) b.push({ id: 'seen', round: true, now: seen, icon: 'check', text: seen ? 'شايفه كله' : 'شفته كله', ok: () => { Marks.setSeen(this.t, all.map((e) => [e.s, e.n]), !seen, all); this.lay(); this.more.again(); } });
+    const v = Library.versions(this.t);
+    if (v.length > 1) b.push({ id: 'copy', text: `النسخة: ${copyName(this.t, v, 'series')}`.slice(0, 34), ok: async () => {
+      const i = await choose('النسخة', v.map((x) => ({ t: copyName(x, v, 'series'), on: x === this.t })), { now: Math.max(0, v.indexOf(this.t)) });
+      if (i == null || v[i] === this.t) return;
+      Library.keep(v[i]);
+      Pages.pop(this);
+      openTitle(v[i], true);
+    } });
     this.row.set(b);
   }
   holds() { return this.col.part === this.more; }

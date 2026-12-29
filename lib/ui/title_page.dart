@@ -119,6 +119,7 @@ class _TitlePageState extends State<TitlePage> {
                                 tip: s.shelf(v.kind).categoryNames[v.categoryId],
                                 on: v.id == _t.id,
                                 onTap: () => setState(() {
+                                      s.keepCopy(v);
                                       _t = v;
                                       _season = null;
                                     })),

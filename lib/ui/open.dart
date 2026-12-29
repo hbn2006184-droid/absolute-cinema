@@ -25,12 +25,14 @@ PageRoute<void> _fade(Widget page) => PageRouteBuilder<void>(
       transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
     );
 
-void openTitle(BuildContext context, Title t) => unawaited(push(context, EscapeOut(child: TitlePage(title: t))));
+/// Opens a title's page as the copy the viewer keeps or prefers. [exact] opens [t] itself, as from its own category.
+void openTitle(BuildContext context, Title t, {bool exact = false}) =>
+    unawaited(push(context, EscapeOut(child: TitlePage(title: exact ? t : AppScope.read(context).bestVersion(t)))));
 void openPerson(BuildContext context, Person p) => unawaited(push(context, EscapeOut(child: PersonPage(person: p))));
 
 /// Takes the place of the player, which closes and keeps its stopping place.
 void openTitleInstead(BuildContext context, Title t) =>
-    unawaited(Navigator.of(context).pushReplacement(_fade(EscapeOut(child: TitlePage(title: t)))));
+    unawaited(Navigator.of(context).pushReplacement(_fade(EscapeOut(child: TitlePage(title: AppScope.read(context).bestVersion(t))))));
 void openPersonInstead(BuildContext context, Person p) =>
     unawaited(Navigator.of(context).pushReplacement(_fade(EscapeOut(child: PersonPage(person: p)))));
 
@@ -96,7 +98,7 @@ Future<void> playTitle(BuildContext context, Title t) async {
   if (t.kind == TitleKind.movie) return playMovie(context, v);
   final d = await s.details(v);
   if (!context.mounted) return;
-  if (d.episodes.isEmpty) return openTitle(context, v);
+  if (d.episodes.isEmpty) return openTitle(context, v, exact: true);
   final next = d.episodes.indexWhere((e) => !s.episodeSeen(v, e));
   playEpisode(context, v, d.episodes, next < 0 ? 0 : next);
 }
@@ -110,5 +112,5 @@ Future<void> resume(BuildContext context, Title t, Progress p) async {
   if (!context.mounted) return;
   var i = d.episodes.indexWhere((e) => e.id == p.itemId);
   if (i < 0) i = d.episodes.indexWhere((e) => e.season == p.season && e.number == p.episode);
-  i < 0 ? openTitle(context, version) : playEpisode(context, version, d.episodes, i);
+  i < 0 ? openTitle(context, version, exact: true) : playEpisode(context, version, d.episodes, i);
 }

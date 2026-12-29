@@ -52,6 +52,9 @@ class Shelfful {
   List<Title> titles = const [], newest = const [], top = const [], trending = const [];
   List<Category> categories = const [];
   Map<String, String> categoryNames = const {};
+
+  /// The titles of each category, each as the copy that stands there: the subtitled one among the subtitled.
+  Map<String, List<Title>> inCategory = const {};
 }
 
 class AppState extends ChangeNotifier {
@@ -535,9 +538,11 @@ class AppState extends ChangeNotifier {
     _looseKeys = null;
     for (final k in TitleKind.values) {
       final distinct = <Title>[];
+      final inCategory = <String, List<Title>>{};
       for (final t in titles[k] ?? const <Title>[]) {
         final list = _versions[t.key] ??= [];
         if (list.isEmpty) distinct.add(t);
+        if (!list.any((x) => x.categoryId == t.categoryId)) (inCategory[t.categoryId] ??= []).add(t);
         list.add(t);
         if (t.tmdbId case final id?) _byTmdb[id * 2 + k.index] ??= t;
       }
@@ -545,6 +550,7 @@ class AppState extends ChangeNotifier {
         ..sort((a, b) => b.rating.compareTo(a.rating));
       shelf(k)
         ..titles = distinct
+        ..inCategory = inCategory
         ..categories = cats[k] ?? const []
         ..categoryNames = {for (final c in cats[k] ?? const <Category>[]) c.id: c.name}
         ..newest = ([...distinct]..sort((a, b) => b.added.compareTo(a.added)))
@@ -558,6 +564,7 @@ class AppState extends ChangeNotifier {
 
   void _loadPersonal() {
     personalStamp++;
+    _copies.clear();
     myList = store.myList(source);
     progress = store.progress(source);
     _seen = store.seen(source);
@@ -613,13 +620,30 @@ class AppState extends ChangeNotifier {
   // Titles
 
   List<Title> versions(Title t) => _versions[t.key] ?? [t];
-  Title? byKey(String key) => _versions[key]?.first;
+  Title? byKey(String key) => switch (_versions[key]) { null => null, final list => bestVersion(list.first) };
 
-  /// The version the settings prefer: language first, then quality, never above the chosen quality when there is a choice.
+  /// Remembers the copy the viewer chose, such as the subtitled one, so the title comes back as that copy on every device.
+  void keepCopy(Title t) {
+    if (t.available && versions(t).length > 1 && store.preferred(source, t.key) != t.id) {
+      store.setPreferred(source, t.key, t.id);
+      _copies[t.key] = t.id;
+    }
+  }
+
+  final _copies = <String, String?>{};
+  static final _dubbed = RegExp(r'مدبلج|\bdub', caseSensitive: false), _subbed = RegExp(r'مترجم|\bsub', caseSensitive: false);
+
+  /// The copy the viewer chose, or the one the settings prefer: language first, then quality, never above the chosen quality when there is a choice.
   Title bestVersion(Title t) {
     final list = versions(t);
     if (list.length < 2) return t;
-    final lang = prefs.get(Pick.version) == 'dub' ? 'مدبلج' : 'مترجم';
+    final kept = _copies.putIfAbsent(t.key, () => store.preferred(source, t.key));
+    if (kept != null) {
+      for (final v in list) {
+        if (v.id == kept) return v;
+      }
+    }
+    final lang = prefs.get(Pick.version) == 'dub' ? _dubbed : _subbed;
     final want = Quality.values.byName(prefs.get(Pick.quality)).index;
     int score(Title v) {
       final q = qualityOf(v.rawName).index;
@@ -708,6 +732,7 @@ class AppState extends ChangeNotifier {
 
   bool inMyList(Title t) => myList.contains(t.key);
   void toggleMyList(Title t) {
+    if (!inMyList(t)) keepCopy(t);
     store.setInMyList(source, t.key, !inMyList(t));
     reloadPersonal();
   }
@@ -805,6 +830,7 @@ class AppState extends ChangeNotifier {
   void saveProgress(Progress p, {Title? title, List<Episode> episodes = const []}) {
     if (client == null || prefs.on(Flag.pauseHistory)) return;
     store.saveProgress(source, p);
+    if (title != null && title.id == p.titleId) keepCopy(title);
     if (!p.done) return;
     store.addSeen(source, p.titleKey, p.season, p.episode);
     if (title != null && episodes.isNotEmpty) _queueNext(title, episodes);
