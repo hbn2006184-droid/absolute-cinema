@@ -161,7 +161,7 @@ class _PickPageState extends State<PickPage> {
                 alignment: WrapAlignment.center,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: phone ? 8 : 14,
-                runSpacing: 10,
+                runSpacing: phone ? 2 : 10,
                 children: [
                   Text('أريد',
                       style: TextStyle(color: C.bg, fontSize: phone ? 19 : 27, fontWeight: FontWeight.w800)),
@@ -297,7 +297,7 @@ class _PickPageState extends State<PickPage> {
   }
 
   /// Small enough on a phone that the buttons under it need no scrolling.
-  double get _small => (134 + (MediaQuery.sizeOf(context).height - 844) * .6).clamp(112, 230);
+  double get _small => (118 + (MediaQuery.sizeOf(context).height - 844) * .6).clamp(104, 230);
 
   static String _count(int n) => n < 1000 ? '$n' : n < 1000000 ? '${n ~/ 1000} ألف' : '${(n / 1000000).toStringAsFixed(1)} مليون';
 
@@ -321,7 +321,9 @@ class _PickPageState extends State<PickPage> {
     if (!Phone.of(context)) {
       return LayoutBuilder(builder: (context, box) {
         final each = min(360.0, box.maxWidth / 3);
-        final poster = min(240.0, each - 60);
+        // Smaller on a low screen, so that the button under them stays in sight.
+        final room = (240 - max(0, 1040 - MediaQuery.sizeOf(context).height) / 1.5).clamp(165.0, 240.0);
+        final poster = min(room, each - 60);
         return Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
           for (final (i, p) in board.indexed)
             SizedBox(

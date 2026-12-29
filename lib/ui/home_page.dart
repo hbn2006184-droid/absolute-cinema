@@ -194,7 +194,6 @@ class _PickCard extends StatelessWidget {
             child: Row(children: [
               SizedBox(width: phone ? 18 : 34),
               Expanded(child: words),
-              // Cut off by the edge below, as if they stood behind it.
               if (posters.length == 3 && width > 360)
                 ExcludeSemantics(
                   child: GestureDetector(
