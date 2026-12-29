@@ -32,17 +32,17 @@ const count = (n, one, many) => (n === 0 ? '' : n >= 3 && n <= 10 ? `${n} ${many
 /** TMDB pictures come in the size shown, not bigger. */
 const sized = (url, size) => url.replace(/(image\.tmdb\.org\/t\/p\/)(w\d+(_and_h\d+[a-z_]*)?|original|w\d+_h\d+[a-z_]*)\//, `$1${size}/`);
 let hurry = 0;
-/** Shows a picture once it is there. While a key is held the pictures wait, so moving stays quick. */
-const picture = (img, url, bad) => {
-  clearTimeout(img.later);
-  img.className = '';
-  img.onload = img.onerror = null;
-  if (!url) { img.removeAttribute('src'); return bad && bad(); }
+/** Draws a picture as the ground of a box once it is there. While a key is held the pictures wait, so moving stays quick. */
+const paint = (box, url, good, bad) => {
+  clearTimeout(box.later);
+  const turn = box.turn = (box.turn || 0) + 1;
+  if (!url) return bad && bad();
   const go = () => {
-    if (Date.now() - hurry < 160) { img.later = setTimeout(go, 180); return; }
-    img.onload = () => { img.className = 'in'; };
-    img.onerror = () => { img.removeAttribute('src'); if (bad) bad(); };
-    img.src = url;
+    if (Date.now() - hurry < 160) { box.later = setTimeout(go, 180); return; }
+    const i = new Image();
+    i.onload = () => { if (box.turn !== turn) return; box.style.backgroundImage = `url("${i.src.replace(/["\\]/g, encodeURIComponent)}")`; if (good) good(); };
+    i.onerror = () => { if (box.turn === turn && bad) bad(); };
+    i.src = url;
   };
   go();
 };
@@ -123,14 +123,16 @@ const SIZES = {
 };
 /** One cell. [x] says what to show: img, name, cap, small, part, seen. */
 const makeCell = (type, x) => {
-  const z = SIZES[type], c = el('div', 'cell'), box = el('div', 'box'), pic = el('div', 'pic' + (type === 'tile' ? ' logo' : '')), name = el('div', 'name', x.name), img = el('img');
+  const z = SIZES[type], c = el('div', 'cell'), box = el('div', 'box'), pic = el('div', 'pic' + (type === 'tile' ? ' logo' : '')), name = el('div', 'name', x.name);
   at(c, { width: z.w + 'px', height: z.h + 'px' }); at(pic, { width: z.w + 'px', height: z.h + 'px' });
-  img.decoding = 'async'; img.alt = '';
-  pic.append(name, img);
-  picture(img, x.img, () => { if (x.other) { const o = x.other; x.other = null; picture(img, o); } });
-  c.img = img;
+  pic.append(name);
+  // The name only stands in until the picture comes.
+  const there = () => name.remove();
+  paint(pic, x.img, there, () => { if (x.other && x.other !== x.img) paint(pic, x.other, there); });
+  c.img = pic;
   if (x.part != null) { const b = el('div', 'bar', el('i')); b.firstChild.style.width = Math.round(x.part * 100) + '%'; pic.append(b); }
   if (x.seen) pic.append(el('div', 'seen', icon('check')));
+  pic.append(el('div', 'dim'));
   box.append(pic, el('div', 'ring'));
   c.append(box);
   if (x.cap) {

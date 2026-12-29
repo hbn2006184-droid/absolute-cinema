@@ -442,9 +442,9 @@ class ChannelPage {
     delay ? (this.wait = setTimeout(go, 350)) : go();
   }
   async info() {
-    const ch = this.ch, img = el('img'), now = el('div', 'soft cut'), next = el('div', 'mute cut');
+    const ch = this.ch, img = el('div', 'lg'), now = el('div', 'soft cut'), next = el('div', 'mute cut');
     this.bar.textContent = '';
-    if (ch.l) { img.src = ch.l; img.onerror = () => img.remove(); this.bar.append(img); }
+    if (ch.l) { paint(img, ch.l, null, () => img.remove()); this.bar.append(img); }
     const v = ch.v[Tuner.channel === ch ? Tuner.at : 0], side = at(el('div', 'mute'), { textAlign: 'left', fontSize: '28px', lineHeight: '1.8' });
     side.append(el('div', '', `${this.i + 1} من ${this.list.length}`), el('div', '', ['SD', '', 'HD', 'FHD', '4K'][v.q] + (ch.v.length > 1 ? '، يمين ويسار تبدل النوعية' : '')));
     this.bar.append(at(el('div', '', [el('b', 'cut', ch.n), now, next]), { flex: '1', minWidth: '0' }), side);

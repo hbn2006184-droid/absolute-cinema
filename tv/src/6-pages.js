@@ -30,10 +30,8 @@ class Backdrop {
     if (old) { old.classList.remove('in'); setTimeout(() => old.remove(), 450); }
     this.img = null;
     if (!url) return;
-    const i = this.img = el('img', 'back');
-    i.decoding = 'async';
-    i.onload = () => i.classList.add('in');
-    i.src = sized(url, 'w1280');
+    const i = this.img = el('div', 'back');
+    paint(i, sized(url, 'w1280'), () => i.classList.add('in'));
     this.el.insertBefore(i, this.veil);
   }
 }
@@ -236,9 +234,8 @@ class LivePage {
     this.head = new Buttons({ right: '96px', top: '168px', width: '640px' });
     this.lines = new Lines({ x: 1184, top: 280, width: 640, rows: 7, step: 104,
       make: (c) => {
-        const img = el('img', 'lg');
-        img.onerror = () => { img.style.visibility = 'hidden'; };
-        c.l ? (img.src = c.l) : (img.style.visibility = 'hidden');
+        const img = el('div', 'lg');
+        paint(img, c.l);
         return el('div', 'item', [img, el('span', 'cut', c.n), Marks.inFav.has(c.k) ? at(icon('full'), { color: '#D3303B' }) : null]);
       },
       moved: () => this.look(), ok: (_, i) => this.full(i),
