@@ -218,12 +218,18 @@ Future<void> _tonight(Element shell, AppState s) async {
   await _tell('/shell', {'c': 'input keyevent 4'});
   await _wait(3);
 
-  await CinemaPhone.remind([(key: 'match:test', title: 'مباراة للفحص', text: 'تبدأ المباراة بعد 10 دقائق', at: DateTime.now().add(const Duration(seconds: 20)))]);
-  var rang = false;
-  for (var i = 0; i < 28 && !rang; i++) {
-    await _wait(5);
+  // While matches are being played the app sets its reminders anew every so often, which takes this one away; then it is set again.
+  var rang = false, times = 0;
+  for (var i = 0; i < 40 && !rang; i++) {
+    final waits = await _tell('/shell', {'c': 'dumpsys alarm | grep -c reminder:match:test'});
+    if (!rang && (int.tryParse(waits.trim()) ?? 0) == 0 && times < 6) {
+      times++;
+      await CinemaPhone.remind([(key: 'match:test', title: 'مباراة للفحص', text: 'تبدأ المباراة بعد 10 دقائق', at: DateTime.now().add(const Duration(seconds: 12)))]);
+    }
+    await _wait(4);
     rang = (await _tell('/shell', {'c': 'dumpsys notification --noredact | grep match:test | head -1'})).contains('match:test');
   }
+  await _expect(true, 'The reminder was set $times times');
   await _expect(rang, 'The phone showed the reminder');
   await CinemaPhone.clear('match:test');
   Shell.now.value = Section.home;
