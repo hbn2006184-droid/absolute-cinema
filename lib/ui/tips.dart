@@ -27,16 +27,7 @@ class TipCard extends StatelessWidget {
     final s = AppScope.of(context), t = s.tips.titleOf(tip), phone = Phone.of(context);
     final w = posterWidth(context);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      SizedBox(
-        height: w * 1.5,
-        child: Stack(fit: StackFit.expand, children: [
-          PosterCard(t, dim: !t.available, onTap: () => openTitle(context, t)),
-          if (!t.available)
-            Align(
-                alignment: Alignment.bottomCenter,
-                child: IgnorePointer(child: Padding(padding: const EdgeInsets.only(bottom: 9), child: Tag.text('مو باشتراكك')))),
-        ]),
-      ),
+      SizedBox(height: w * 1.5, child: PosterCard(t, dim: !t.available, badge: t.available ? null : 'مو باشتراكك', onTap: () => openTitle(context, t))),
       const SizedBox(height: 8),
       Row(children: [
         Avatar(tip.from.avatar, size: phone ? 24 : 28),

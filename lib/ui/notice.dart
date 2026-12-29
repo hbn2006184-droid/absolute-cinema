@@ -30,7 +30,7 @@ class Notice extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
                 boxShadow: const [BoxShadow(color: Colors.black, blurRadius: 24)]),
             constraints: more.isEmpty ? null : const BoxConstraints(maxWidth: 560),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: more.isEmpty ? CrossAxisAlignment.center : CrossAxisAlignment.stretch, children: [
               if (more.isNotEmpty) Padding(padding: const EdgeInsetsDirectional.fromSTEB(0, 8, 12, 4), child: News(more)),
               Row(mainAxisSize: more.isEmpty ? MainAxisSize.min : MainAxisSize.max, children: [
                 Flexible(fit: more.isEmpty ? FlexFit.loose : FlexFit.tight, child: Text(text, style: const TextStyle(fontWeight: FontWeight.w600))),
