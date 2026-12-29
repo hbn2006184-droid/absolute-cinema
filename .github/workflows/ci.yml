@@ -2,7 +2,7 @@ name: CI
 on:
   push:
     branches: [main, android, matches]
-    paths-ignore: [installer/live.txt, installer/live-android.txt, installer/live-ios.txt, installer/ios.txt, installer/try.txt, .github/workflows/publish.yml, .github/workflows/update_test.yml, .github/workflows/ios.yml]
+    paths-ignore: ['tv/**', .github/workflows/tv.yml, installer/live-tv.txt, installer/live.txt, installer/live-android.txt, installer/live-ios.txt, installer/ios.txt, installer/try.txt, .github/workflows/publish.yml, .github/workflows/update_test.yml, .github/workflows/ios.yml]
   workflow_dispatch:
 concurrency:
   group: ci-${{ github.ref }}

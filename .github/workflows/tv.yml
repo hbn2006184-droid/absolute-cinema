@@ -1,0 +1,50 @@
+name: Television
+on:
+  push:
+    branches: [main]
+    paths: ['tv/**', .github/workflows/tv.yml]
+concurrency:
+  group: tv
+  cancel-in-progress: true
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter pub get > /dev/null
+      - name: Titles get the same keys as on the computer
+        run: tv/test/names.sh tv/test/names.txt
+      - name: Use it with the remote's keys
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+          npm install --silent --no-save --prefix /tmp/pw playwright
+          export NODE_PATH=/tmp/pw/node_modules
+          ffmpeg -loglevel error -f lavfi -i testsrc2=s=640x360:r=12:d=600 -f lavfi -i sine=300:d=600 -c:v libvpx -b:v 200k -deadline realtime -cpu-used 8 -c:a libvorbis -g 24 /tmp/f.webm
+          python3 tv/build.py /tmp/try --test
+          for t in "use.js /tmp/try /tmp/f.webm /tmp/pictures" "tv.js /tmp/try /tmp/f.webm" "update.js /tmp/try"; do node tv/test/$t 2>&1 | tee -a said.txt || { grep -E "BAD|FAULT" said.txt | sed "s/^/::error::/"; exit 1; }; done
+      - name: The real server lets a television ask to come in
+        run: |
+          key=$(grep -o "sb_publishable_[A-Za-z0-9_-]*" tv/src/2-data.js)
+          code=$(curl -sS -o back.json -w "%{http_code}" -H "apikey: $key" -H "Content-Type: application/json" -H "Origin: null" -D head.txt -d "{\"action\":\"start\",\"secret_hash\":\"$(head -c 32 /dev/urandom | sha256sum | cut -d' ' -f1)\",\"device_name\":\"CI\",\"platform\":\"tizen\"}" https://xieiyjhwaojchxbamhgd.supabase.co/functions/v1/device-link)
+          [ "$code" = 200 ] && jq -e .match_code back.json > /dev/null && grep -qi "access-control-allow-origin: \*" head.txt || { echo "::error::The server said $code"; exit 1; }
+      - name: Build
+        env:
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [ -n "$TMDB_KEY" ] || { echo "::error::No TMDB_KEY"; exit 1; }
+          python3 tv/build.py out
+          (cd out && zip -q -r ../AbsoluteCinema.wgt .)
+          cp out/app.js .
+          gh release view tv > /dev/null 2>&1 || gh release create tv --prerelease --title "Television" --notes "The Samsung television app, unsigned."
+          gh release upload tv AbsoluteCinema.wgt app.js --clobber
+          echo "::notice::$(cat tv/version.txt), $(stat -c %s AbsoluteCinema.wgt) bytes"

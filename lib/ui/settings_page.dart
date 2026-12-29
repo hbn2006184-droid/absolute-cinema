@@ -409,7 +409,7 @@ class _SettingsPageState extends State<SettingsPage> {
         for (final d in c.devices)
           _Row(
               d.name,
-              '${switch (d.platform) { 'ios' => 'iPhone', 'android' => 'Android', _ => 'Windows' }}، آخر استعمال ${ago(d.seen)}',
+              '${switch (d.platform) { 'ios' => 'iPhone', 'android' => 'Android', 'tizen' => 'شاشة', _ => 'Windows' }}، آخر استعمال ${ago(d.seen)}',
               d.id == c.thisDevice
                   ? _say('هذا الجهاز', color: C.good)
                   : _do('شيله', () async {

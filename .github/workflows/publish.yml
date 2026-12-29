@@ -3,7 +3,7 @@ name: Publish
 on:
   push:
     branches: [main]
-    paths: [installer/live.txt, installer/live-android.txt, installer/live-ios.txt]
+    paths: [installer/live.txt, installer/live-android.txt, installer/live-ios.txt, installer/live-tv.txt]
 permissions:
   contents: read
   id-token: write # GitHub vouches for this workflow to the update server.
@@ -45,6 +45,12 @@ jobs:
             built=$("$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"/aapt2 dump badging AbsoluteCinema.apk | head -1)
             grep -q "versionName='$v'" <<< "$built" || { echo "::error::The built Android app is $built"; exit 1; }
             publish android AbsoluteCinema.apk android "$v" "$(sed "s/.*versionCode='\([0-9]*\)'.*/\1/" <<< "$built")" 7.0
+          fi
+          if changed installer/live-tv.txt; then
+            v=$(tr -d '[:space:]' < installer/live-tv.txt)
+            gh release download tv -p app.js
+            head -c 200 app.js | grep -q "AC_VERSION=\"$v\"" || { echo "::error::The built television app is not $v"; exit 1; }
+            publish tv app.js tv "$v" 1 6.5
           fi
           if changed installer/live-ios.txt; then
             put image/png 3600 ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png "$(echo '{"action":"icon"}' | ask | jq -r .url)"
