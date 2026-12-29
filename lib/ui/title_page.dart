@@ -14,6 +14,7 @@ import 'phone.dart';
 import 'phone_title.dart';
 import 'seen_menu.dart';
 import 'trailer.dart';
+import 'tips.dart';
 import 'widgets.dart';
 
 /// Turns the news about one series on and off.
@@ -223,6 +224,7 @@ class _TitlePageState extends State<TitlePage> {
         RoundButton(Icons.check_rounded, watched.all ? 'ما شفته' : 'شفته',
             () => unawaited(s.setSeen(_t, !watched.all)),
             color: watched.all ? C.red : C.raised, size: 56),
+        RoundButton(Icons.send_rounded, 'رشّحه لصديق', () => showTip(context, _t, poster: d.poster, tmdbId: d.tmdbId), color: C.raised, size: 56),
         if (!movie && Bells.here) BellButton(_t, size: 56),
         if (movie && s.letterboxd.me != null)
           if (d.tmdbId case final id?)

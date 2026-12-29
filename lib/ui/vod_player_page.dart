@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:math' show max, min;
 
 import 'package:flutter/material.dart' hide Title;
@@ -18,6 +19,7 @@ import '../state/tuning.dart' as tuning show aheadOf, placeOf;
 import '../sync/hear.dart';
 import '../sync/hosting.dart';
 import '../sync/lineup.dart';
+import '../sync/openings.dart';
 import '../sync/tap.dart';
 import '../sync/visit.dart';
 import 'first_run.dart' show Avatar;
@@ -29,7 +31,7 @@ import 'player_host.dart';
 import 'player_panels.dart';
 import 'ticket.dart' show Curtain, stillRoute;
 import 'vod_chrome.dart';
-import 'widgets.dart' show Btn, say;
+import 'widgets.dart' show Btn, Tone, say;
 
 /// Movies and episodes: remembers the place, retries, and moves on to the next episode.
 class VodPlayerPage extends StatefulWidget {
@@ -81,6 +83,11 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
   List<Person> _people = const [];
   List<Title> _similar = const [];
   List<(Duration, Duration)> _intros = const [];
+
+  /// The opening found by its sound, and the place a viewer left by skipping it.
+  OpeningWatch? _opening;
+  Duration? _skipped;
+  Timer? _skipOff;
 
   @override
   AppState get app => widget.state;
@@ -181,6 +188,8 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
       unawaited(s.cancel());
     }
     disposeHost();
+    _opening?.over = true;
+    _skipOff?.cancel();
     unawaited(player.dispose().whenComplete(() => _tap?.close()));
     WidgetsBinding.instance.addPostFrameCallback((_) => widget.state.reloadPersonal());
     super.dispose();
@@ -258,7 +267,10 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
   /// What passes to the player is kept for a while, so that friends' copies can be compared without asking the source again.
   Tap? _tap;
   double _since = 0;
-  bool get _shared => _guest || (app.street.can && app.street.hasFriends);
+  bool get _shared => _guest || _listens || (app.street.can && app.street.hasFriends);
+
+  /// A series on a computer: openings are looked for by their sound.
+  bool get _listens => (_episode?.number ?? 0) > 0 && !_guest && Platform.isWindows && app.prefs.on(Flag.skipButton);
 
   /// The sound around this moment, for a guest. The film knows nothing of it.
   Future<(double, Heard)?> _hearMine() async {
@@ -343,6 +355,9 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     _failed = false;
     why = null;
     _intros = const [];
+    _opening?.over = true;
+    _opening = null;
+    _skipped = null;
     _errorAt = null;
     _nextIn = null;
     _position = at;
@@ -367,6 +382,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
       if (_shared && _retries == 0) {
         _tap = await Tap.open(url, agent: XtreamClient.userAgent, folder: '${(await getTemporaryDirectory()).path}/absolute_cinema_tap');
         if (_closed || id != _openId) return _tap?.close();
+        if (_listens && _tap != null) _opening = OpeningWatch(app.store, _title.key, e!.season, e.number, _hearBetween);
       }
       await player.open(Media('${_tap?.film ?? url}', start: at, httpHeaders: const {'User-Agent': XtreamClient.userAgent}));
       if (waits) {
@@ -398,7 +414,8 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
       _started = true;
     });
     if (app.prefs.on(Flag.autoSkip) && !_guest) {
-      if (_intro case final i?) _seek(i.$2);
+      // Only where the file says so; what was found by its sound waits for the viewer.
+      if (_playingNow(_intros) case final i?) _seek(i.$2);
     }
     _movedAt = DateTime.now();
     _errorAt = null;
@@ -415,9 +432,28 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     if (mounted && id == _openId) setState(() => _intros = found);
   }
 
-  /// The intro or recap playing right now.
-  (Duration, Duration)? get _intro =>
-      _intros.where((i) => _position >= i.$1 && _position < i.$2 - const Duration(seconds: 2)).firstOrNull;
+  Future<void> _lookForOpening() async {
+    final w = _opening;
+    if (w == null || w.over || !_started || _stuck || player.state.buffering) return;
+    final here = await tuning.placeOf(player), ahead = await tuning.aheadOf(player) ?? 0;
+    if (here == null || here > OpeningWatch.reach || _closed || !identical(w, _opening)) return;
+    if (await w.look(_since + 1, here + ahead - 2) && mounted && identical(w, _opening)) setState(() {});
+  }
+
+  /// What the file itself marks goes first: it knows better.
+  (Duration, Duration)? _playingNow(Iterable<(Duration, Duration)> of) =>
+      of.where((i) => _position >= i.$1 && _position < i.$2 - const Duration(seconds: 2)).firstOrNull;
+  (Duration, Duration)? get _intro => _playingNow(_intros) ?? (_intros.isEmpty ? _playingNow([if (_opening?.found case final f?) f]) : null);
+
+  void _skip((Duration, Duration) i) {
+    final from = _position;
+    _seek(i.$2);
+    _skipOff?.cancel();
+    setState(() => _skipped = from);
+    _skipOff = Timer(const Duration(seconds: 8), () {
+      if (mounted) setState(() => _skipped = null);
+    });
+  }
 
   void _save() {
     if (_seconds > 0) {
@@ -451,6 +487,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
       return;
     }
     if (_started && player.state.playing) _seconds++;
+    if (_opening != null && _seconds % 3 == 0) unawaited(_lookForOpening());
     if (_nextIn case final n?) {
       if (n == 0) return; // Waits for the viewer.
       n <= 1 ? _playAt(_index + 1) : setState(() => _nextIn = n - 1);
@@ -605,9 +642,17 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
         if (_row && _said.isNotEmpty)
           Positioned(top: Phone.of(context) ? 62 : 96, left: 0, right: 0, child: IgnorePointer(child: Center(child: _Said(_said)))),
         if (!_guest && app.prefs.on(Flag.skipButton) && panel == null && _nextIn == null)
-          if (_intro case final i?)
+          if (_skipped case final back?)
             PositionedDirectional(
-                end: 32, bottom: _above(show), child: Btn('تخطي المقدمة', () => _seek(i.$2), icon: Icons.fast_forward_rounded)),
+                end: 32,
+                bottom: _above(show),
+                child: Btn('رجّعني', () {
+                  _seek(back);
+                  setState(() => _skipped = null);
+                }, icon: Icons.undo_rounded, tone: Tone.quiet))
+          else if (_intro case final i?)
+            PositionedDirectional(
+                end: 32, bottom: _above(show), child: Btn('تخطي المقدمة', () => _skip(i), icon: Icons.fast_forward_rounded)),
         if (!_started && !_failed) const IgnorePointer(child: Center(child: Loading(width: 80))),
         if (_guest && _started && !_failed && !_stopped && player.state.buffering)
           IgnorePointer(

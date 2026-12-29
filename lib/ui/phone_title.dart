@@ -17,6 +17,7 @@ import 'phone_tabs.dart';
 import 'seen_menu.dart';
 import 'title_page.dart' show BellButton, MatchDialog;
 import 'trailer.dart';
+import 'tips.dart';
 import 'widgets.dart';
 
 /// A movie or a series as a phone shows it.
@@ -105,6 +106,7 @@ class _PhoneTitleState extends State<PhoneTitle> {
   Widget _menu(BuildContext context, AppState s, Details d) {
     final p = s.lastProgress(_t);
     final items = <(String, IconData, VoidCallback)>[
+      ('رشّحه لصديق', Icons.send_rounded, () => showTip(context, _t, poster: d.poster, tmdbId: d.tmdbId)),
       if (_movie && p != null && p.resumable)
         ('شغّله من البداية', Icons.replay_rounded, () => playMovie(context, _t, fromStart: true)),
       if (_movie && s.letterboxd.me != null)

@@ -21,6 +21,8 @@ class Source(http.server.BaseHTTPRequestHandler):
             return self.wfile.write(body)
         film = '/series/' in self.path
         path = os.path.join(here, 'film.mkv' if film else 'live.ts')
+        own = os.path.join(here, 'ep' + self.path.rsplit('/', 1)[-1])
+        if film and os.path.exists(own): path = own
         size = os.path.getsize(path)
         part = re.match(r'bytes=(\d+)-(\d*)', self.headers.get('Range', ''))
         first = int(part[1]) if part and film else 0

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart' hide Title;
 import '../data/models.dart';
 import '../state/app_state.dart';
 import 'open.dart';
+import 'tips.dart';
 
 Future<T?> menuAt<T>(BuildContext context, Offset at, List<PopupMenuEntry<T>> items) {
   final screen = Overlay.of(context).context.findRenderObject()! as RenderBox;
@@ -27,6 +28,7 @@ Future<void> showTitleMenu(BuildContext context, Title t, Offset at) async {
     if (w.done > 0 || w.all) _item(2, Icons.remove_done_rounded, 'ما شفته'),
     _item(3, s.inMyList(t) ? Icons.playlist_remove_rounded : Icons.playlist_add_rounded,
         s.inMyList(t) ? 'شيل من قائمتي' : 'أضف لقائمتي'),
+    _item(5, Icons.send_rounded, 'رشّحه لصديق'),
     _item(4, Icons.info_outline_rounded, 'التفاصيل'),
   ]);
   if (!context.mounted) return;
@@ -41,6 +43,8 @@ Future<void> showTitleMenu(BuildContext context, Title t, Offset at) async {
       s.toggleMyList(t);
     case 4:
       openTitle(context, t);
+    case 5:
+      showTip(context, t);
   }
 }
 

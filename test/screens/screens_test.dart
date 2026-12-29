@@ -32,6 +32,8 @@ import 'package:absolute_cinema/ui/login_page.dart';
 import 'package:absolute_cinema/state/account.dart';
 import 'package:absolute_cinema/state/bells.dart';
 import 'package:absolute_cinema/state/street.dart';
+import 'package:absolute_cinema/state/tips.dart';
+import 'package:absolute_cinema/ui/tips.dart';
 import 'package:absolute_cinema/sync/visit.dart';
 import 'package:absolute_cinema/ui/hall.dart';
 import 'package:absolute_cinema/ui/logo.dart';
@@ -324,6 +326,25 @@ void main() {
         neighbours(s);
         s.street.friends = const [];
       }));
+  void told(AppState s) {
+    neighbours(s);
+    Tip tip(String id, Title t, Viewer from, String words, {bool seen = false, bool mine = true}) => Tip(
+        id: id, from: from, words: words, seen: seen, poster: 'https://image.tmdb.org/t/p/w342/x.jpg',
+        about: ShowAbout(kind: t.kind, key: mine ? t.key : 'movie/other/1999', name: mine ? t.name : 'فلم مو عندك', year: 2025));
+    s.tips
+      ..list = [
+        tip('1', s.movies.titles[5], _ali, 'لا تفوتك النهاية، شوفه بالليل وحدك وعلي الصوت'),
+        tip('2', s.series.titles[3], _zain, ''),
+        tip('3', s.movies.titles[8], _ali, 'خرافي', seen: true),
+        tip('4', s.movies.titles[9], _zain, 'أحسن فلم شفته هالسنة', mine: false),
+      ]
+      ..answers = const [TipAnswer(id: 'a', who: _ali, name: 'سوق الليل', stars: 4)];
+  }
+  testWidgets('home with tips', (t) => shoot(t, 'home_tips', const Shell(), height: 1700, before: told));
+  testWidgets('phone, home with tips', (t) => phone(t, 'home_tips', const Shell(), height: 1300, before: told));
+  Widget tipDialog() => TipDialog(title: sample().movies.titles[3], poster: 'x');
+  testWidgets('telling a friend', (t) => shoot(t, 'tip', tipDialog(), before: neighbours));
+  testWidgets('phone, telling a friend', (t) => phone(t, 'tip', tipDialog(), before: neighbours));
   testWidgets('friends', (t) => shoot(t, 'friends', const FriendsDialog(), before: neighbours));
   testWidgets('the door of a hall', (t) => shoot(t, 'hall_door', const HallDoorPage(host: _ali, posed: (VisitStep.place, null)), before: neighbours));
   testWidgets('a hall without the film', (t) => shoot(t, 'hall_missing', const HallDoorPage(host: _zain, posed: (VisitStep.film, '"رمل أحمر" مو موجود باشتراكك')), before: neighbours));

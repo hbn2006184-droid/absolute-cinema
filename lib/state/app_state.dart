@@ -22,6 +22,7 @@ import 'matches.dart';
 import 'prefs.dart';
 import 'street.dart';
 import 'suggest.dart';
+import 'tips.dart';
 import 'updates.dart';
 import '../sync/tap.dart';
 
@@ -29,6 +30,7 @@ const allCategory = 'all', favoritesCategory = 'favorites', recentsCategory = 'r
 
 enum HomeRow {
   resume('إكمال المشاهدة'),
+  tips('رشحولك'),
   pick('شنو نشوف الليلة؟'),
   tv('على قنواتك هسه'),
   newEpisodes('حلقات جديدة إلك'),
@@ -88,6 +90,7 @@ class AppState extends ChangeNotifier {
   XtreamClient? client;
   TmdbClient? tmdb;
   late final imdb = Imdb(this);
+  late final tips = Tips(this);
   bool ready = false, refreshing = false;
 
   /// True while the very first download of a subscription runs, and how many of its three parts are done.
@@ -199,6 +202,7 @@ class AppState extends ChangeNotifier {
     unawaited(bells.start());
     unawaited(matches.start());
     unawaited(imdb.start());
+    tips.start();
     if (street.can) unawaited(street.look());
     unawaited(getTemporaryDirectory().then((d) => Tap.sweep('${d.path}/absolute_cinema_tap')).catchError((_) {}));
     if (client == null) return;
@@ -873,6 +877,7 @@ class AppState extends ChangeNotifier {
   void reloadPersonal() {
     if (client == null) return;
     _loadPersonal();
+    unawaited(tips.watched());
     notifyListeners();
   }
 

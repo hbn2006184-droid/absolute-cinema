@@ -13,6 +13,7 @@ import 'motion.dart';
 import 'open.dart';
 import 'phone.dart';
 import 'pick_page.dart';
+import 'tips.dart';
 import 'widgets.dart';
 
 class HomePage extends StatelessWidget {
@@ -77,6 +78,16 @@ class HomePage extends StatelessWidget {
       case HomeRow.resume:
         final items = s.resumeItems;
         return items.isEmpty ? null : ResumeShelf(items: items);
+      case HomeRow.tips:
+        final list = s.tips.list;
+        return list.isEmpty
+            ? null
+            : Shelf(
+                title: r.label,
+                height: tipHeight(context),
+                itemWidth: posterWidth(context),
+                count: list.length,
+                item: (_, i) => TipCard(list[i], key: ValueKey(list[i].id)));
       case HomeRow.pick:
         return s.movies.titles.isEmpty && s.series.titles.isEmpty ? null : const _PickCard();
       case HomeRow.tv:

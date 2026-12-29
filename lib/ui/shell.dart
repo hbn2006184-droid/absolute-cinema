@@ -182,6 +182,8 @@ class _ShellState extends State<Shell> {
                   openMatch(context, g);
                 }, height: 44),
               ])
+            else if (_at != Section.settings && s.tips.answers.isNotEmpty)
+              Notice(s.tips.answers.first.text, [Btn('تمام', () => s.tips.told(s.tips.answers.first), height: 44)])
             else if (_at != Section.settings && s.bells.due)
               const BellNotice(),
           ])),

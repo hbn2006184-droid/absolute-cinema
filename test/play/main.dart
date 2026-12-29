@@ -15,11 +15,13 @@ import 'package:absolute_cinema/ui/match_page.dart';
 import 'package:absolute_cinema/ui/open.dart';
 import 'package:absolute_cinema/ui/shell.dart';
 import 'package:absolute_cinema/ui/ticket.dart';
+import 'package:absolute_cinema/ui/widgets.dart' show Btn;
 import 'package:absolute_cinema/ui/window.dart';
 import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
 import 'package:window_manager/window_manager.dart';
 
 const _show = Title(kind: TitleKind.series, id: '1', key: 'series/sample/2026', name: 'مسلسل تجريبي', year: 2026, categoryId: '1');
@@ -78,6 +80,42 @@ Future<void> main(List<String> args) async {
       if (list.isNotEmpty) File('frames.txt').writeAsStringSync('${list.length} pictures, half under ${list[list.length ~/ 2]} ms, nine of ten under ${list[list.length * 9 ~/ 10]} ms, the slowest ${list.last} ms');
     });
     unawaited(playWithTicket(context, _film, minutes: 112));
+  } else if (args.contains('--opening')) {
+    // Two episodes with one opening: the first is only heard, in the second the button has to come, and to land beside the end of it.
+    final said = StringBuffer();
+    final two = [for (var i = 1; i < 3; i++) Episode(id: '2$i', season: 1, number: i, title: 'حلقة', ext: 'mkv')];
+    T? find<T>(bool Function(Widget) fits, T Function(Element) give) {
+      T? got;
+      void look(Element e) {
+        if (got == null && fits(e.widget)) got = give(e);
+        if (got == null) e.visitChildElements(look);
+      }
+
+      WidgetsBinding.instance.rootElement?.visitChildElements(look);
+      return got;
+    }
+
+    Player? player() => find((w) => w is Video, (e) => (e.widget as Video).controller.player);
+    Btn? button(String text) => find((w) => w is Btn && w.text == text, (e) => e.widget as Btn);
+    double at() => (player()?.state.position.inMilliseconds ?? 0) / 1000;
+    playEpisode(context, _show, two, 0);
+    await Future<void>.delayed(const Duration(seconds: 30));
+    said.writeln('first ${button('تخطي المقدمة') == null ? 'quiet' : 'WRONG'} at ${at()}');
+    if (context.mounted) Navigator.of(context).pop();
+    await Future<void>.delayed(const Duration(seconds: 2));
+    if (!context.mounted) return;
+    playEpisode(context, _show, two, 1);
+    for (var i = 0; i < 120 && button('تخطي المقدمة') == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+    said.writeln('button ${button('تخطي المقدمة') != null} at ${at()}');
+    button('تخطي المقدمة')?.onTap?.call();
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    said.writeln('landed ${at()}');
+    button('رجّعني')?.onTap?.call();
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    said.writeln('back ${at()}');
+    File('opening.txt').writeAsStringSync('$said');
   } else if (args.contains('--match')) {
     final g = Game(id: 's1', sport: Sport.football, league: 's24', start: DateTime.now().subtract(const Duration(minutes: 33)), stage: Stage.live, hs: 1, as: 2,
         home: const Team(id: 's2', name: 'فولهام', color: 0xFFE9E5DF), away: const Team(id: 's3', name: 'أرسنال', color: 0xFFDB0007));

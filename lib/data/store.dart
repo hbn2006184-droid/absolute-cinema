@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:sqlite3/sqlite3.dart';
 
 import 'letterboxd_client.dart' show LoggedFilm, Member;
@@ -33,6 +35,7 @@ CREATE TABLE IF NOT EXISTS seen(source TEXT, grp TEXT, season INTEGER, episode I
 CREATE TABLE IF NOT EXISTS episode_counts(source TEXT, grp TEXT, n INTEGER, at INTEGER, PRIMARY KEY(source, grp));
 CREATE TABLE IF NOT EXISTS matches(source TEXT, grp TEXT, tmdb INTEGER, PRIMARY KEY(source, grp));
 CREATE TABLE IF NOT EXISTS imdb_numbers(grp TEXT PRIMARY KEY, n INTEGER, at INTEGER);
+CREATE TABLE IF NOT EXISTS openings(grp TEXT, season INTEGER, episode INTEGER, print BLOB, at INTEGER, PRIMARY KEY(grp, season, episode));
 CREATE TABLE IF NOT EXISTS follows(id INTEGER PRIMARY KEY, name TEXT, photo TEXT, at INTEGER);
 CREATE TABLE IF NOT EXISTS watch_log(source TEXT, day TEXT, kind TEXT, genre TEXT, secs INTEGER, PRIMARY KEY(source, day, kind, genre));
 CREATE TABLE IF NOT EXISTS lb_members(name TEXT PRIMARY KEY, shown TEXT, me INTEGER, at INTEGER);
@@ -111,6 +114,21 @@ CREATE TABLE IF NOT EXISTS delays(source TEXT, grp TEXT, subs REAL, audio REAL, 
       };
   void setImdbNumber(String key, int n) => _db.execute('INSERT OR REPLACE INTO imdb_numbers VALUES(?,?,?)', [key, n, _now]);
   void forgetImdbNumber(String key) => _db.execute('DELETE FROM imdb_numbers WHERE grp = ?', [key]);
+
+  /// How the last episodes of a season begin, and under 0 its opening once that is known. Sounds can't be made from them again.
+  Map<int, Uint8List> openings(String key, int season, int besides) => {
+        for (final r in _db.select(
+            'SELECT episode, print FROM openings WHERE grp = ? AND season = ? AND (episode = 0 OR episode != ?) ORDER BY episode = 0 DESC, at DESC LIMIT 3',
+            [key, season, besides]))
+          r['episode'] as int: r['print'] as Uint8List,
+      };
+  void keepOpening(String key, int season, int episode, Uint8List print) {
+    _db
+      ..execute('INSERT OR REPLACE INTO openings VALUES(?,?,?,?,?)', [key, season, episode, print, _now])
+      ..execute('DELETE FROM openings WHERE grp = ? AND season = ? AND episode NOT IN '
+          '(SELECT episode FROM openings WHERE grp = ? AND season = ? ORDER BY episode = 0 DESC, at DESC LIMIT 4)', [key, season, key, season])
+      ..execute('DELETE FROM openings WHERE at < (SELECT at FROM openings ORDER BY at DESC LIMIT 1 OFFSET 120)');
+  }
 
   List<String> myList(String source) => [
         for (final r in _db.select('SELECT grp FROM my_list WHERE source = ? ORDER BY at DESC', [source])) r['grp'] as String,

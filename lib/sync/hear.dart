@@ -85,19 +85,6 @@ Future<Heard?> _hear(Uri film, {double? start, double? length, int? track, Durat
 }
 
 /// A print as text, for the way to a friend.
-Future<String> printText(Int16List sound) => Isolate.run(() {
-      final p = Soundprint.of(sound);
-      final all = ByteData(p.codes.length * 4 + p.weights.length);
-      for (var i = 0; i < p.codes.length; i++) {
-        all.setUint32(i * 4, p.codes[i], Endian.little);
-        all.setUint8(p.codes.length * 4 + i, p.weights[i]);
-      }
-      return base64.encode(gzip.encode(all.buffer.asUint8List()));
-    });
+Future<String> printText(Int16List sound) => Isolate.run(() => base64.encode(gzip.encode(Soundprint.of(sound).pack())));
 
-Soundprint readPrint(String text) {
-  final bytes = Uint8List.fromList(gzip.decode(base64.decode(text)));
-  final n = bytes.length ~/ 5, view = ByteData.sublistView(bytes);
-  return Soundprint(
-      Uint32List.fromList([for (var i = 0; i < n; i++) view.getUint32(i * 4, Endian.little)]), Uint8List.sublistView(bytes, n * 4, n * 5));
-}
+Soundprint readPrint(String text) => Soundprint.unpack(Uint8List.fromList(gzip.decode(base64.decode(text))));
