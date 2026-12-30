@@ -429,11 +429,15 @@ class Census extends ChangeNotifier {
           await Future<void>.delayed(const Duration(seconds: 2));
         }
         if (run != _run) return;
-        await _count(left.removeLast(), db.ask, run);
+        final t = left.removeLast();
+        // The keeper's findings may have come meanwhile.
+        if (!_all.containsKey(t.key)) await _count(t, db.ask, run);
       }
     }
 
+    final again = Timer.periodic(const Duration(minutes: 10), (_) => unawaited(share().catchError((_) {})));
     await Future.wait([for (var i = 0; i < 8; i++) work()]);
+    again.cancel();
     if (run != _run) return;
     running = false;
     notifyListeners();
