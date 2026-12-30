@@ -49,7 +49,7 @@ class _CensusPageState extends State<CensusPage> {
     final sure = _census.counted.where((c) => c.known.sure && !c.wrong);
     final list = switch (_view) {
       _View.sample => sure.toList(),
-      _View.weak => sure.where((c) => const {'sound', 'people', 'language', 'famous'}.contains(c.known.how)).toList(),
+      _View.weak => sure.where((c) => const {'sound', 'people', 'language', 'famous', 'category'}.contains(c.known.how)).toList(),
       _View.unknown => _census.unknown,
       _View.wrong => _census.counted.where((c) => c.wrong).toList(),
     }

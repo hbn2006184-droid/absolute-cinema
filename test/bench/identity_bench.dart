@@ -86,6 +86,10 @@ void main() {
       'Romaji, no year': (r) => r.other,
       'Persian, no year': (r) => r.language == 'fa' && arabic.hasMatch(r.own) ? r.own : '',
       'Begun and ended': (r) => r.kind == TitleKind.series ? '${r.en} (${r.year}-${(r.year ?? 2000) + 4})' : '',
+      'Copy after, no year': (r) => '${r.en} (Telugu)',
+      'Copy after': (r) => '${r.en} ${r.year} FHD [Hin+Tamil PreDVD]',
+      'File name': (r) => '${r.en.replaceAll(RegExp("[:'’,!?]"), '').replaceAll(' ', '.')}.${r.year}.720p.BluRay.x264.AAC-[YTS.MX]',
+      'Year of its list, no year': (r) => '${r.en} HD',
       'Year one off': (r) => '${r.en} (${(r.year ?? 2000) + 1})',
     };
     const categories = {'en': 'ENGLISH MOVIES - أجنبي', 'tr': 'تركي', 'ar': 'أفلام عربية', 'ko': 'KOREAN', 'hi': 'هندي', 'es': 'SPANISH', 'ja': 'ANIME - أنمي', 'fa': 'IRAN - ايران', 'fr': 'MULTI SUBTITLE'};
@@ -97,7 +101,7 @@ void main() {
       for (final more in [if (no && w.key.contains(RegExp('English|Arabic'))) ...['', 'category', 'poster', 'page'] else '']) {
         final pictured = more == 'poster';
         final list = real.where((r) => w.value(r).isNotEmpty && r.year != null).toList();
-        final said = await _many(list, (r) => (more == 'page' ? Recogniser(db.ask, about: (_) async => Details(year: r.year)) : me).know(category: more == 'category' || !w.key.contains(RegExp('English|Arabic|Both|off|ended')) ? w.key.startsWith('French') ? 'FRANCE COMEDY - كوميديا' : categories[r.language]! : '', _listed(r.kind, w.value(r), poster: pictured ? 'https://image.tmdb.org/t/p/w600_and_h900_bestv2${r.poster}' : '')));
+        final said = await _many(list, (r) => (more == 'page' ? Recogniser(db.ask, about: (_) async => Details(year: r.year)) : me).know(category: w.key.startsWith('Year of') ? 'FILMS ${r.year} - AR SUB' : more == 'category' || !w.key.contains(RegExp('English|Arabic|Both|off|ended|Copy|File|list')) ? w.key.startsWith('French') ? 'FRANCE COMEDY - كوميديا' : categories[r.language]! : '', _listed(r.kind, w.value(r), poster: pictured ? 'https://image.tmdb.org/t/p/w600_and_h900_bestv2${r.poster}' : '')));
         final right = [for (final (i, k) in said.indexed) if (k.tmdb == list[i].id) i].length, none = said.where((k) => !k.sure).length, wrong = list.length - right - none;
         all += list.length;
         allWrong += wrong;

@@ -33,14 +33,14 @@ class Census extends ChangeNotifier {
   /// Players that are open now. The work waits for them.
   static int players = 0;
 
-  static const _fine = {'number', 'poster', 'name', 'sound', 'people', 'language', 'famous'};
+  static const _fine = {'number', 'poster', 'name', 'sound', 'people', 'language', 'famous', 'category'};
 
   /// Raised when the rules change: what was not found, or by a rule that changed, is looked at again.
-  static const _rules = 2;
+  static const _rules = 3;
   static const _again = {'only', 'people', 'language', 'famous'};
 
   /// Prayers, matches, lessons and talk shows: TMDB hardly has them, and nobody looks for them by film.
-  static final _noFilm = RegExp(r'quran|قر[اآ]ن|ufc|wwe|مصارعة|world cup|كاس العالم|كأس العالم|course|كورس|tv ?show|برامج|بودكاست|podcast', caseSensitive: false);
+  static final _noFilm = RegExp(r'quran|قر[اآ]ن|ufc|wwe|مصارعة|world cup|كاس العالم|كأس العالم|course|كورس|tv ?show|برامج|بودكاست|podcast|awards? shows?|kapil sharma show', caseSensitive: false);
   static bool film(Counted c) => c.known.sure || !_noFilm.hasMatch('${c.category} ${c.title.rawName}');
   final _refused = <String, int?>{};
   final _all = <String, Counted>{};
@@ -72,7 +72,7 @@ class Census extends ChangeNotifier {
       final t = now[r['grp']];
       if (t == null) continue;
       if (r['wrong'] == 1) _refused[t.key] = r['tmdb'] as int?;
-      if ((r['rules'] as int) < _rules && (r['tmdb'] == null || r['wrong'] == 1 || _again.contains(r['how']))) continue;
+      if ((r['rules'] as int) < _rules && (r['tmdb'] == null || r['wrong'] == 1 || ((r['rules'] as int) < 2 && _again.contains(r['how'])))) continue;
       _all[t.key] = Counted(t, _category(t),
           Known(r['tmdb'] as int?, r['how'] as String, name: r['name'] as String, year: r['year'] as int?, poster: r['poster'] as String, others: r['others'] as int),
           wrong: r['wrong'] == 1);

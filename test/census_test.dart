@@ -83,6 +83,15 @@ void main() {
     expect(read('Ted Lasso (2020-2026)'), ('ted lasso', 2020));
     expect(read('The Last of Us (2023-)'), ('last of us', 2023));
     expect(read('Recep Ivedik 1 2008 (2014)'), ('recep ivedik 1', 2008));
+    expect(read('Bridgerton (Telugu)').$1, 'bridgerton');
+    expect(read('Haq 2025 [Hindi PreDVD]'), ('haq', 2025));
+    expect(read('War Machine 2026 [Tam + Tel + Hin + Eng]'), ('war machine', 2026));
+    expect(read('Walk.the.Line.EXTENDED.2005.720p.BrRip.x264.YIFY'), ('walk line', 2005));
+    expect(read('Unhinged.1080p.ZEE5.WEB-DL.HIN-ENG').$1, 'unhinged');
+    expect(read('2022 Plan A Plan B - 2022'), ('plan plan b', 2022));
+    expect(read('6 حامض حلو').$1, 'حامض حلو');
+    expect(yearOfList('ENGLISH 2024 - AR SUB'), 2024);
+    expect(yearOfList('ENGLISH 2000-2014 - AR SUB'), isNull);
     expect(read('خان الحرير ج1 (1996)'), ('خان الحرير', 1996));
   });
 }
