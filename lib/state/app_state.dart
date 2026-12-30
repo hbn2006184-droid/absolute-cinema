@@ -221,7 +221,7 @@ class AppState extends ChangeNotifier {
       unawaited(checkAccount());
       unawaited(_loadSuggestions());
     }
-    unawaited(letterboxd.refresh());
+    unawaited(letterboxd.refresh().then((_) => letterboxd.numbered()));
   }
 
   void _startLive() {

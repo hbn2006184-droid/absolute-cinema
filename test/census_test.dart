@@ -1,6 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:absolute_cinema/data/account_client.dart';
 import 'package:absolute_cinema/data/identity.dart';
+import 'package:absolute_cinema/data/letterboxd_client.dart';
 import 'package:absolute_cinema/data/models.dart';
 import 'package:absolute_cinema/data/store.dart';
 import 'package:absolute_cinema/data/tmdb_client.dart';
@@ -12,7 +15,7 @@ import 'package:absolute_cinema/sync/visit.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:sqlite3/sqlite3.dart';
+import 'package:sqlite3/sqlite3.dart' hide Session;
 
 Title _film(String raw, String name, int? year, {String category = '1'}) =>
     Title(kind: TitleKind.movie, id: raw, key: 'movie/$name/${year ?? ''}', name: name, rawName: raw, year: year, categoryId: category);
@@ -20,7 +23,7 @@ Title _film(String raw, String name, int? year, {String category = '1'}) =>
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  AppState app(void Function() asked) {
+  AppState app(void Function() asked, {AccountClient? accounts}) {
     final reply = MockClient((r) async {
       asked();
       if (r.url.path.endsWith('/search/movie') && '${r.url.queryParameters['query']}'.toLowerCase().startsWith('heat')) {
@@ -29,7 +32,7 @@ void main() {
       return http.Response('{"results":[]}', 200);
     });
     final store = Store.memory();
-    final s = AppState(store)
+    final s = AppState(store, accounts: accounts)
       ..client = XtreamClient(parseLogin('secret-host.invalid', 'secret-user', 'secret-pass'), client: MockClient((_) async => http.Response('{}', 200)))
       ..tmdb = TmdbClient('0' * 32, store, client: reply);
     s.apply(const [], {
@@ -156,5 +159,86 @@ void main() {
     expect(again.idOf(s.movies.titles.first), 949);
     expect(again.titleOf(const Title(kind: TitleKind.movie, id: 'l', key: 'k', name: 'Heat', year: 1995, available: false)), isNotNull);
     again.dispose();
+  });
+
+  test('what the keeper found reaches everyone, and nobody asks TMDB again', () async {
+    final server = <int, (int, int)>{};
+    var seq = 0;
+    AccountClient as(bool keeper) => AccountClient(client: MockClient((r) async {
+          final j = jsonDecode(r.body) as Map<String, dynamic>;
+          if (r.url.path.endsWith('identity_push')) {
+            if (!keeper) return http.Response('{"code":"42501"}', 403);
+            for (final x in '${j['items']}'.split(',')) {
+              final [h, n] = x.split(':').map(int.parse).toList();
+              server[h] = (n, ++seq);
+            }
+            return http.Response('1', 200);
+          }
+          // One at a time, as a long list comes in parts.
+          final next = server.entries.where((e) => e.value.$2 > (j['after_seq'] as int)).toList()..sort((a, b) => a.value.$2 - b.value.$2);
+          final one = next.firstOrNull;
+          return http.Response(jsonEncode({'keeper': keeper, 'last': one?.value.$2 ?? j['after_seq'], 'full': next.length > 1, 'items': one == null ? '' : '${one.key}:${one.value.$1}'}), 200);
+        }));
+    void sign(AppState s) => s.cloud.pose(Session(access: 'x', refresh: 'x', until: DateTime(2100), user: 'u', email: 'e'), [Device(id: '1', name: 'x', platform: 'windows', seen: DateTime(2026))], const {});
+
+    final his = app(() {}, accounts: as(true));
+    sign(his);
+    final keeper = Census(his, db: sqlite3.openInMemory());
+    await keeper.open();
+    await keeper.share();
+    await keeper.start();
+    await keeper.share();
+    expect(server.values.map((v) => v.$1).toSet(), {949, 0});
+    expect('$server', isNot(contains('Heat')));
+
+    var asked = 0;
+    final friend = app(() => asked++, accounts: as(false));
+    sign(friend);
+    final c = Census(friend, db: sqlite3.openInMemory());
+    await c.open();
+    await c.share();
+    await c.start();
+    await c.share();
+    expect(asked, 0);
+    expect(c.keeper, isFalse);
+    expect(c.idOf(friend.movies.titles.first), 949);
+    expect((c.done(TitleKind.movie), c.known(TitleKind.movie)), (2, 1));
+
+    // Found wrong by the keeper: gone everywhere.
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    keeper.mark(keeper.counted.firstWhere((x) => x.known.sure), true);
+    await keeper.share();
+    await c.share();
+    expect(c.idOf(friend.movies.titles.first), isNull);
+  });
+
+  test('a name without a year is shared only with the same picture', () {
+    expect(Census.digest('movie/heat/1995', 'a', 'x'), Census.digest('movie/heat/1995', 'b', 'y'));
+    expect(Census.digest('movie/heat/', 'a', 'x'), isNot(Census.digest('movie/heat/', 'b', 'x')));
+  });
+
+  test('films of an export file get their numbers, once, and their marks follow', () async {
+    var asked = 0;
+    final s = app(() => asked++);
+    // The list writes it another way, a year off.
+    s.apply(const [], {TitleKind.movie: [_film('حرارة (1996)', 'حرارة', 1996), _film('Qwpz (2001)', 'Qwpz', 2001)], TitleKind.series: const []}, const {});
+    await s.census.openWith(sqlite3.openInMemory());
+    s.census.pose([Counted(s.movies.titles.first, '', const Known(949, 'poster', name: 'حرارة', year: 1995))]);
+    s.store
+      ..saveMember('me', 'me', me: true)
+      ..logFilms('me', const [LoggedFilm(name: 'Heat', year: 1995), LoggedFilm(name: 'Zzyzx', year: 2006), LoggedFilm(name: 'Zzyzx Two', year: 2007, wanted: true)]);
+    s.letterboxd.reload();
+    expect(s.letterboxd.missing(wanted: false), hasLength(2));
+    await s.letterboxd.numbered();
+    for (var i = 0; i < 40 && s.letterboxd.waiting > 0; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect([for (final t in s.letterboxd.missing(wanted: false)) t.name], ['Zzyzx']);
+    expect([for (final t in s.letterboxd.missing(wanted: true)) t.name], ['Zzyzx Two']);
+    expect(s.watchedOf(s.movies.titles.first).all, isTrue);
+    final before = asked;
+    await s.letterboxd.numbered();
+    expect(asked, before);
   });
 }

@@ -44,4 +44,12 @@ void main() {
     final w = await http.patch(at, headers: {...AccountClient.open, 'Content-Type': 'application/json'}, body: '{"enabled":false}');
     expect(w.statusCode, anyOf(401, 403));
   });
+  test('shared findings are closed without a pass', () async {
+    await expectLater(client.ask(nobody, 'identity_pull', {'after_seq': 0}), fails(AccountProblem.signedOut));
+    await expectLater(client.ask(nobody, 'identity_push', {'items': '1:1'}), fails(AccountProblem.signedOut));
+    for (final f in ['identity_pull', 'identity_push']) {
+      final r = await http.post(Uri.parse('${AccountClient.server}/rest/v1/rpc/$f'), headers: {...AccountClient.open, 'Content-Type': 'application/json'}, body: f.endsWith('pull') ? '{"after_seq":0}' : '{"items":"1:1"}');
+      expect(r.statusCode, anyOf(401, 403, 404));
+    }
+  });
 }

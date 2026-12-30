@@ -43,6 +43,7 @@ import 'package:absolute_cinema/ui/search_page.dart';
 import 'package:absolute_cinema/data/identity.dart';
 import 'package:absolute_cinema/state/census.dart';
 import 'package:absolute_cinema/ui/census_page.dart';
+import 'package:absolute_cinema/ui/missing_page.dart';
 import 'package:absolute_cinema/ui/settings_page.dart';
 import 'package:absolute_cinema/ui/vod_player_page.dart';
 import 'package:absolute_cinema/ui/shell.dart';
@@ -364,6 +365,10 @@ void main() {
       ], on: true);
   testWidgets('how many are recognised', (t) => shoot(t, 'census', const CensusPage(), height: 1100, before: counted));
   testWidgets('the first row', (t) => shoot(t, 'hall_row', _hall(false), height: 810));
+  testWidgets('films the subscription does not have', (t) => shoot(t, 'missing', const MissingPage(), before: (s) {
+        s.store.logFilms('sample_me', [for (var i = 0; i < 17; i++) LoggedFilm(name: 'فلم قديم ${i + 1}', year: 1990 + i, tmdbId: 9000 + i, poster: 'old$i', wanted: i > 12)]);
+        s.letterboxd.reload();
+      }));
   testWidgets('someone came in', (t) => shoot(t, 'hall_arrival', Scaffold(body: Stack(fit: StackFit.expand, children: [
         CustomPaint(painter: _Scene('film')),
         const PositionedDirectional(top: 24, end: 28, child: ArrivalLine('علي وزين دخلوا')),

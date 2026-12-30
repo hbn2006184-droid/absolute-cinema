@@ -4,6 +4,7 @@ import 'dart:io' show Platform;
 import 'dart:isolate';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' hide Category;
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
@@ -212,6 +213,105 @@ class Census extends ChangeNotifier {
     }
   }
 
+  // Shared between viewers
+
+  /// The digest of a title as its list writes it. Without a year the name alone may be many films, so its picture and category count too.
+  static int digest(String key, String poster, String category) {
+    final has = RegExp(r'/\d{4}$').hasMatch(key);
+    final b = sha256.convert(utf8.encode(has ? key : '$key|$poster|$category')).bytes;
+    return ByteData.sublistView(Uint8List.fromList(b)).getInt64(0);
+  }
+
+  static List<int> _digests(List<(String, String, String)> all) => [for (final (k, p, c) in all) digest(k, p, c)];
+  static Future<List<int>> _digestsAway(List<(String, String, String)> all) => Isolate.run(() => _digests(all));
+  (String, String, String) _asListed(Title t) => (t.key, t.poster, app.shelf(t.kind).categoryNames[t.categoryId] ?? '');
+
+  bool _sharing = false;
+
+  /// Whether this viewer's findings are the ones everyone gets.
+  bool keeper = false;
+
+  /// Takes what the keeper of the app already found, so that nobody else has to look for it again. Then gives, when this is the keeper.
+  Future<void> share() async {
+    if (_sharing || !on || !app.cloud.signedIn || _source.isEmpty || app.client == null) return;
+    _sharing = true;
+    final source = _source;
+    try {
+      await _take(source);
+      if (keeper && _source == source) await _give(source);
+    } on AccountException {
+      // Looked for here as before, and asked again later.
+    } finally {
+      _sharing = false;
+    }
+  }
+
+  Future<void> _take(String source) async {
+    final db = _db!;
+    db.execute('CREATE TABLE IF NOT EXISTS shared(h INTEGER PRIMARY KEY, tmdb INTEGER)');
+    var fresh = false;
+    for (var i = 0; i < 100; i++) {
+      // Kept in the file itself, so one that was lost is filled anew.
+      final after = db.select('PRAGMA user_version').first.values.first as int;
+      final r = await app.cloud.ask('identity_pull', {'after_seq': after}) as Map<String, dynamic>;
+      keeper = r['keeper'] == true;
+      final items = '${r['items']}';
+      if (items.isNotEmpty) {
+        fresh = true;
+        db.execute('BEGIN');
+        final st = db.prepare('INSERT OR REPLACE INTO shared VALUES(?,?)');
+        for (final (n, x) in items.split(',').indexed) {
+          final cut = x.indexOf(':');
+          st.execute([int.parse(x.substring(0, cut)), int.parse(x.substring(cut + 1))]);
+          // A long list must not hold the pictures up.
+          if (n % 1500 == 1499) await Future<void>.delayed(Duration.zero);
+        }
+        st.dispose();
+        db.execute('COMMIT');
+      }
+      db.execute('PRAGMA user_version = ${(r['last'] as num).toInt()}');
+      if (r['full'] != true) break;
+    }
+    if (_source != source || app.client == null) return;
+    // New titles of the list are looked up in what is there already.
+    final all = [for (final k in TitleKind.values) for (final t in app.shelf(k).titles) if (!_all.containsKey(t.key) || (fresh && !keeper)) t];
+    if (all.isEmpty) return;
+    final marks = await _digestsAway([for (final t in all) _asListed(t)]);
+    if (_source != source || app.client == null) return;
+    final known = {for (final r in db.select('SELECT h, tmdb FROM shared')) r['h'] as int: r['tmdb'] as int};
+    var changed = false;
+    db.execute('BEGIN');
+    for (final (i, t) in all.indexed) {
+      final id = known[marks[i]], mine = _rows[t.key];
+      if (id == null || (mine != null && mine.wrong)) continue;
+      final number = id == 0 ? null : id;
+      if (_all[t.key]?.known.tmdb == number && _all.containsKey(t.key)) continue;
+      _keep(t, Known(number, 'shared'));
+      changed = true;
+    }
+    db.execute('COMMIT');
+    if (changed) _join();
+  }
+
+  /// Everything found here since the last time. A film marked wrong goes out as unknown.
+  Future<void> _give(String source) async {
+    final from = int.parse(app.store.setting('identity_given:$source') ?? '0');
+    final list = [
+      for (final c in counted)
+        if (_rows[c.title.key] case final r? when r.at > from && r.how != 'shared') (c.title, r),
+    ]..sort((a, b) => a.$2.at.compareTo(b.$2.at));
+    if (list.isEmpty) return;
+    final marks = await _digestsAway([for (final (t, _) in list) _asListed(t)]);
+    for (var i = 0; i < list.length; i += 4000) {
+      final end = min(i + 4000, list.length);
+      await app.cloud.ask('identity_push', {
+        'items': [for (var k = i; k < end; k++) '${marks[k]}:${list[k].$2.wrong ? 0 : list[k].$2.tmdb ?? 0}'].join(','),
+      });
+      // Rows of one moment may stand on both sides of a cut.
+      app.store.setSetting('identity_given:$source', '${list[end - 1].$2.at - (end == list.length ? 0 : 1)}');
+    }
+  }
+
   // What pages ask
 
   /// The film a title of the subscription is. Null when it is not known.
@@ -250,7 +350,7 @@ class Census extends ChangeNotifier {
   // The work behind
 
   /// Starts by itself a while after the app opened, and again after the list was fetched anew.
-  void begin({Duration after = const Duration(seconds: 45)}) {
+  void begin({Duration after = const Duration(seconds: 12)}) {
     if (!here) return;
     _next?.cancel();
     _next = Timer(after, () async {
@@ -258,7 +358,10 @@ class Census extends ChangeNotifier {
         await _askServer();
         if (on && app.client != null && app.tmdb != null && !app.refreshing) {
           await open();
+          await share();
+          app.letterboxd.numbered();
           await start();
+          await share();
         }
       } catch (_) {
         // Tried again below.
@@ -334,10 +437,7 @@ class Census extends ChangeNotifier {
     if (run != _run) return;
     running = false;
     notifyListeners();
-    if (left.isEmpty && on) {
-      app.letterboxd.apply();
-      app.changed();
-    }
+    if (left.isEmpty && on) app.letterboxd.numbered();
   }
 
   Future<void> _count(Title t, Ask ask, int run) async {

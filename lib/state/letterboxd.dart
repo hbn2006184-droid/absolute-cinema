@@ -1,8 +1,10 @@
 import '../data/grouping.dart';
 import 'dart:async';
 
+import '../data/identity.dart';
 import '../data/letterboxd_client.dart';
 import '../data/models.dart';
+import '../data/tmdb_client.dart';
 import 'app_state.dart';
 
 /// The viewer's own Letterboxd and their friends', read from public feeds.
@@ -95,6 +97,66 @@ class Letterboxd {
     return found.values.toList()..sort((a, b) => a.$1.me == b.$1.me ? 0 : (a.$1.me ? -1 : 1));
   }
 
+  /// The viewer's own films that this subscription does not have, looked for by their numbers.
+  List<Title> missing({required bool wanted}) {
+    final mine = me;
+    if (mine == null) return const [];
+    return [
+      for (final f in app.store.loggedFilms(mine.name))
+        if (f.wanted == wanted)
+          if (app.inSource(_asTitle(f)) case final t when !t.available) t,
+    ];
+  }
+
+  /// How many films still wait for their number.
+  int waiting = 0;
+  bool _numbering = false;
+
+  /// An export file tells only names and years. Each film gets its TMDB number once, and then is looked for by it.
+  /// Marks follow by themselves, so nobody has to bring the file again.
+  Future<void> numbered() async {
+    apply();
+    app.changed();
+    final db = app.tmdb;
+    if (_numbering || db == null) return;
+    _numbering = true;
+    final all = <String, LoggedFilm>{
+      for (final m in members)
+        for (final f in app.store.loggedFilms(m.name))
+          if (f.tmdbId == null && f.year != null) f.key: f,
+    };
+    final left = [for (final e in all.entries) if (!app.store.triedFilm(e.key)) e.value];
+    waiting = left.length;
+    if (waiting > 0) app.changed();
+    final finder = Recogniser(db.ask);
+    var offline = false, found = 0;
+    Future<void> work() async {
+      while (left.isNotEmpty && !offline) {
+        final f = left.removeLast();
+        try {
+          final k = await finder.know(Title(kind: TitleKind.movie, id: f.key, key: f.key, name: f.name, rawName: '${f.name} (${f.year})', year: f.year));
+          app.store.numberFilm(f.key, k.tmdb, k.poster.isEmpty ? '' : TmdbClient.image(k.poster, 'w342'));
+          if (k.sure) found++;
+        } catch (_) {
+          offline = true;
+          return;
+        }
+        waiting--;
+        if (waiting % 25 == 0) app.changed();
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+      }
+    }
+
+    await Future.wait([for (var i = 0; i < 4; i++) work()]);
+    _numbering = false;
+    waiting = 0;
+    if (found > 0) {
+      _load();
+      apply();
+    }
+    app.changed();
+  }
+
   /// Adds a member once their feed answers. Returns what went wrong, if anything.
   Future<String?> add(String text, {required bool me}) async {
     final name = LetterboxdClient.memberIn(text);
@@ -149,8 +211,7 @@ class Letterboxd {
     final films = LetterboxdClient.parseExport(bytes, fileName);
     app.store.logFilms(me!.name, films);
     _load();
-    apply();
-    app.changed();
+    unawaited(numbered());
     return (films.length, films.where((f) => app.inSource(_asTitle(f)).available).length);
   }
 

@@ -22,6 +22,7 @@ import 'census_page.dart';
 import 'first_run.dart';
 import 'link_page.dart';
 import 'login_page.dart';
+import 'missing_page.dart';
 import 'logo.dart';
 import 'motion.dart';
 import 'open.dart';
@@ -483,6 +484,9 @@ class _SettingsPageState extends State<SettingsPage> {
           _Row(me.shown, me.name, _do('فصل', () => lb.remove(me), danger: true)),
           _Row('استيراد القديم', 'ملف ZIP من إعدادات Letterboxd، قسم Data. ياخذ منه كل اللي شفته وتقييماتك والـ Watchlist',
               _do('اختار الملف', () => unawaited(_import(s)))),
+          if (lb.waiting > 0) _Row('دنتعرف على أفلامك', 'باقي ${lb.waiting}، وبعدها نشوف شنو موجود منهم باشتراكك', const Loading(width: 34)),
+          _Row('اللي ما موجودات باشتراكك', 'من أفلامك وقائمتك بـ Letterboxd',
+              _open('اللي ما موجودات باشتراكك', () => unawaited(push(context, const EscapeOut(child: MissingPage()))))),
         ],
       ]),
       _Group('جماعتك', [
@@ -506,7 +510,7 @@ class _SettingsPageState extends State<SettingsPage> {
     String text;
     try {
       final (all, here) = s.letterboxd.take(await file.readAsBytes(), file.name);
-      text = 'أخذنا $all فلم، منهم $here موجودين باشتراكك';
+      text = s.letterboxd.waiting > 0 ? 'أخذنا $all فلم. دنتعرف عليهم هسه، وتشوف اللي ما موجودات من جوه' : 'أخذنا $all فلم، منهم $here موجودين باشتراكك';
     } on LetterboxdException catch (e) {
       text = e.problem.message;
     } catch (_) {

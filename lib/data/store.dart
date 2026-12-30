@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS watch_log(source TEXT, day TEXT, kind TEXT, genre TEX
 CREATE TABLE IF NOT EXISTS lb_members(name TEXT PRIMARY KEY, shown TEXT, me INTEGER, at INTEGER);
 CREATE TABLE IF NOT EXISTS lb_films(member TEXT, film TEXT, wanted INTEGER, name TEXT, year INTEGER, tmdb INTEGER, rating REAL,
   at INTEGER, poster TEXT, link TEXT, PRIMARY KEY(member, film, wanted));
+CREATE TABLE IF NOT EXISTS lb_tried(film TEXT PRIMARY KEY, at INTEGER);
 CREATE TABLE IF NOT EXISTS lb_applied(source TEXT, film TEXT, wanted INTEGER, PRIMARY KEY(source, film, wanted));
 CREATE TABLE IF NOT EXISTS delays(source TEXT, grp TEXT, subs REAL, audio REAL, PRIMARY KEY(source, grp));
 ''');
@@ -247,6 +248,18 @@ INSERT INTO lb_films VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(member, film, wante
         }
         st.dispose();
       });
+
+  /// Films whose number was looked for, found or not. One not found is tried again after a month.
+  bool triedFilm(String film) {
+    final r = _db.select('SELECT at FROM lb_tried WHERE film = ?', [film]).firstOrNull;
+    return r != null && _now - (r['at'] as int) < const Duration(days: 30).inMicroseconds;
+  }
+
+  void numberFilm(String film, int? tmdb, String poster) {
+    _db.execute('INSERT OR REPLACE INTO lb_tried VALUES(?,?)', [film, _now]);
+    if (tmdb == null) return;
+    _db.execute("UPDATE lb_films SET tmdb = ?, poster = CASE poster WHEN '' THEN ? ELSE poster END WHERE film = ? AND tmdb IS NULL", [tmdb, poster, film]);
+  }
 
   List<LoggedFilm> loggedFilms(String member) => [
         for (final r in _db.select('SELECT * FROM lb_films WHERE member = ? ORDER BY at DESC', [member]))
