@@ -3,7 +3,7 @@ name: Player
 on:
   push:
     branches: [phone, matches]
-    paths: ['lib/ui/player*', 'lib/ui/vod*', 'lib/sync/**', 'lib/state/playback.dart', 'windows/runner/**', 'test/play/**', '.github/workflows/player.yml']
+    paths: ['lib/ui/player*', 'lib/ui/vod*', 'lib/sync/**', 'lib/state/playback.dart', 'lib/core/discord.dart', 'windows/runner/**', 'test/play/**', '.github/workflows/player.yml']
   workflow_dispatch:
 concurrency: { group: player, cancel-in-progress: true }
 permissions:
@@ -40,6 +40,7 @@ jobs:
         shell: pwsh
         run: |
           Start-Process python 'test/play/server.py film' -WindowStyle Hidden
+          Start-Process pwsh '-NoProfile -File test/play/discord.ps1' -WindowStyle Hidden
           New-Item -ItemType Directory -Force play | Out-Null
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           Add-Type -TypeDefinition @'
@@ -89,6 +90,13 @@ jobs:
           [Win]::Key(0x1B, 0x01); Start-Sleep 2; Shot '8-window'
           Expect (-not (Full)) 'Esc on the first page brings the window back'
           Expect (-not $app.HasExited) 'The app is still open'
+          Start-Sleep 6
+          $told = if (Test-Path discord.txt) { @(Get-Content discord.txt -Encoding utf8) } else { @() }
+          $told | Select-Object -First 12 | ForEach-Object { Write-Host "::notice::Discord heard: $_" }
+          Expect ($told.Count -gt 1 -and $told[0] -match '1587773380185030788') 'Discord is greeted'
+          Expect (@($told | Where-Object { $_ -match 'SET_ACTIVITY' -and $_ -match 'مسلسل تجريبي' -and $_ -match '"type":3' }).Count -gt 0) 'Discord shows the series'
+          Expect (@($told | Where-Object { $_ -match '"activity":null' }).Count -gt 0) 'It goes away with the film'
+          Expect (@($told | Where-Object { $_ -match '127\.0\.0\.1' }).Count -eq 0) 'Nothing of the source is told'
           Stop-Process $app -ErrorAction SilentlyContinue; Start-Sleep 2
           $app = Start-Process $exe '--live' -PassThru; Start-Sleep 14
           [Win]::SetForegroundWindow($app.MainWindowHandle) | Out-Null

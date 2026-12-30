@@ -178,6 +178,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
   void dispose() {
     _closed = true;
     Census.players--;
+    app.presence.stop();
     widget.curtain?.filmReady();
     _save();
     _tick.cancel();
@@ -492,8 +493,17 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     );
   }
 
+  /// For Discord: what plays, while it plays.
+  void _present() {
+    if (!_started || _failed || !player.state.playing || _duration == Duration.zero) return app.presence.stop();
+    app.presence.watching(_title,
+        episode: _episode, pos: _position.inMilliseconds / 1000, seconds: _duration.inMilliseconds / 1000, speed: _speed, poster: _details?.poster ?? '');
+  }
+
   void _check() {
-    if (!mounted || _failed) return;
+    if (!mounted) return;
+    _present();
+    if (_failed) return;
     if (widget.curtain case final c? when !c.gone) {
       _movedAt = DateTime.now();
       return;

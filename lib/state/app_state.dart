@@ -20,6 +20,7 @@ import 'imdb.dart';
 import 'letterboxd.dart';
 import 'matches.dart';
 import 'prefs.dart';
+import 'presence.dart';
 import 'street.dart';
 import 'suggest.dart';
 import 'tips.dart';
@@ -96,6 +97,7 @@ class AppState extends ChangeNotifier {
   late final imdb = Imdb(this);
   late final tips = Tips(this);
   late final census = Census(this);
+  late final presence = Presence(this);
   bool ready = false, refreshing = false;
 
   /// True while the very first download of a subscription runs, and how many of its three parts are done.
