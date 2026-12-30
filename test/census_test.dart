@@ -73,4 +73,16 @@ void main() {
     expect(hintOf('x', 'افلام اجنبي مترجم'), (from: const <String>{}, foreign: true));
     expect(hintOf('x', 'مسلسلات تركي وكوري').from, isEmpty);
   });
+
+  test('what lists add to a name is taken off', () {
+    (String, int?) read(String raw) {
+      final t = tidied(Title(kind: TitleKind.series, id: '1', key: 'k', name: raw, rawName: raw, year: 2026));
+      return (Recogniser.namesOf(t).first, t.year);
+    }
+
+    expect(read('Ted Lasso (2020-2026)'), ('ted lasso', 2020));
+    expect(read('The Last of Us (2023-)'), ('last of us', 2023));
+    expect(read('Recep Ivedik 1 2008 (2014)'), ('recep ivedik 1', 2008));
+    expect(read('خان الحرير ج1 (1996)'), ('خان الحرير', 1996));
+  });
 }

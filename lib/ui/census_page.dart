@@ -49,7 +49,7 @@ class _CensusPageState extends State<CensusPage> {
     final sure = _census.counted.where((c) => c.known.sure && !c.wrong);
     final list = switch (_view) {
       _View.sample => sure.toList(),
-      _View.weak => sure.where((c) => const {'sound', 'only', 'people', 'language', 'famous'}.contains(c.known.how)).toList(),
+      _View.weak => sure.where((c) => const {'sound', 'people', 'language', 'famous'}.contains(c.known.how)).toList(),
       _View.unknown => _census.unknown,
       _View.wrong => _census.counted.where((c) => c.wrong).toList(),
     }
@@ -72,7 +72,7 @@ class _CensusPageState extends State<CensusPage> {
               borderRadius: BorderRadius.circular(4),
               child: LinearProgressIndicator(value: total == 0 ? 0 : done / total, minHeight: 6, backgroundColor: C.raised, color: C.red)),
           const SizedBox(height: 6),
-          Text('انفحص $done من $total', style: const TextStyle(fontSize: 13, color: C.muted)),
+          Text('انفحص $done من $total${_census.others(k) == 0 ? '' : '، بيهن ${_census.others(k)} قرآن وبرامج ومباريات ما محسوبات'}', style: const TextStyle(fontSize: 13, color: C.muted)),
         ]),
       ),
     );

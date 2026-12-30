@@ -33,7 +33,16 @@ class Census extends ChangeNotifier {
   /// Players that are open now. The work waits for them.
   static int players = 0;
 
-  static const _fine = {'number', 'poster', 'name', 'sound', 'only', 'people', 'language', 'famous'};
+  static const _fine = {'number', 'poster', 'name', 'sound', 'people', 'language', 'famous'};
+
+  /// Raised when the rules change: what was not found, or by a rule that changed, is looked at again.
+  static const _rules = 2;
+  static const _again = {'only', 'people', 'language', 'famous'};
+
+  /// Prayers, matches, lessons and talk shows: TMDB hardly has them, and nobody looks for them by film.
+  static final _noFilm = RegExp(r'quran|قر[اآ]ن|ufc|wwe|مصارعة|world cup|كاس العالم|كأس العالم|course|كورس|tv ?show|برامج|بودكاست|podcast', caseSensitive: false);
+  static bool film(Counted c) => c.known.sure || !_noFilm.hasMatch('${c.category} ${c.title.rawName}');
+  final _refused = <String, int?>{};
   final _all = <String, Counted>{};
   String _source = '';
   bool running = false;
@@ -45,7 +54,8 @@ class Census extends ChangeNotifier {
   int total(TitleKind k) => app.shelf(k).titles.length;
   int done(TitleKind k) => counted.where((c) => c.title.kind == k).length;
   int known(TitleKind k) => counted.where((c) => c.title.kind == k && c.known.sure).length;
-  List<Counted> get unknown => [for (final c in counted) if (!c.known.sure) c];
+  int others(TitleKind k) => counted.where((c) => c.title.kind == k && !film(c)).length;
+  List<Counted> get unknown => [for (final c in counted) if (!c.known.sure && film(c)) c];
 
   Future<void> open() async {
     if (app.client == null || (_source == app.source && _db != null)) return;
@@ -54,11 +64,15 @@ class Census extends ChangeNotifier {
     final db = _db ??= sqlite3.open(p.join((await Place.support()).path, 'identity.sqlite'));
     db.execute('CREATE TABLE IF NOT EXISTS known(source TEXT, grp TEXT, tmdb INTEGER, how TEXT, name TEXT, year INTEGER, poster TEXT, others INTEGER, '
         'wrong INTEGER DEFAULT 0, at INTEGER, PRIMARY KEY(source, grp))');
+    if (!db.select('PRAGMA table_info(known)').any((r) => r['name'] == 'rules')) db.execute('ALTER TABLE known ADD COLUMN rules INTEGER DEFAULT 1');
     _all.clear();
+    _refused.clear();
     final now = {for (final k in TitleKind.values) for (final t in app.shelf(k).titles) t.key: t};
     for (final r in db.select('SELECT * FROM known WHERE source = ?', [_source])) {
       final t = now[r['grp']];
       if (t == null) continue;
+      if (r['wrong'] == 1) _refused[t.key] = r['tmdb'] as int?;
+      if ((r['rules'] as int) < _rules && (r['tmdb'] == null || r['wrong'] == 1 || _again.contains(r['how']))) continue;
       _all[t.key] = Counted(t, _category(t),
           Known(r['tmdb'] as int?, r['how'] as String, name: r['name'] as String, year: r['year'] as int?, poster: r['poster'] as String, others: r['others'] as int),
           wrong: r['wrong'] == 1);
@@ -140,9 +154,10 @@ class Census extends ChangeNotifier {
         final k = await me.know(_whole(t), category: category);
         if (run != _run) return;
         problem = '';
-        _all[t.key] = Counted(t, category, k);
+        final wrong = k.sure && _refused[t.key] == k.tmdb;
+        _all[t.key] = Counted(t, category, k, wrong: wrong);
         // What waits for the source is asked again next time.
-        if (!later || k.sure) _keep(t, k);
+        if (!later || k.sure) _keep(t, k, wrong: wrong);
         _tell();
         return;
       } catch (_) {
@@ -155,8 +170,8 @@ class Census extends ChangeNotifier {
     }
   }
 
-  void _keep(Title t, Known k, {bool wrong = false}) => _db?.execute('INSERT OR REPLACE INTO known VALUES(?,?,?,?,?,?,?,?,?,?)',
-      [_source, t.key, k.tmdb, k.how, k.name, k.year, k.poster, k.others, wrong ? 1 : 0, DateTime.now().millisecondsSinceEpoch]);
+  void _keep(Title t, Known k, {bool wrong = false}) => _db?.execute('INSERT OR REPLACE INTO known VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+      [_source, t.key, k.tmdb, k.how, k.name, k.year, k.poster, k.others, wrong ? 1 : 0, DateTime.now().millisecondsSinceEpoch, _rules]);
 
   void _tell() {
     final now = DateTime.now();
@@ -196,7 +211,7 @@ class Census extends ChangeNotifier {
         how[c.known.how] = (how[c.known.how] ?? 0) + 1;
       }
       final sorted = how.entries.toList()..sort((a, b) => b.value - a.value);
-      b.writeln('${k.name}: ${total(k)} titles, ${done(k)} looked at, ${known(k)} known (${percent(k)}) | ${sorted.map((e) => '${e.key} ${e.value}').join(', ')}');
+      b.writeln('${k.name}: ${total(k)} titles, ${done(k)} looked at, ${known(k)} known (${percent(k)}), ${others(k)} no film | ${sorted.map((e) => '${e.key} ${e.value}').join(', ')}');
     }
     if (silent > 0) b.writeln('source silent: $silent');
     final wrong = counted.where((c) => c.wrong).toList();
@@ -207,7 +222,7 @@ class Census extends ChangeNotifier {
     final none = unknown..shuffle(Random(7));
     b.writeln('\nUNKNOWN ${none.length}');
     for (final c in none.take(most)) {
-      b.writeln('${_line(c)} | ${c.known.how} ${c.known.others}');
+      b.writeln('${_line(c)} | ${c.known.how} ${c.known.others}${Recogniser.pictureOf(_whole(c.title).poster) == null ? '' : ' P'}');
     }
     // How a sample was told, to look for faults without the viewer.
     final told = [for (final c in counted) if (c.known.sure && !c.wrong && _fine.contains(c.known.how) && c.known.how != 'number') c]..shuffle(Random(7));
@@ -219,7 +234,10 @@ class Census extends ChangeNotifier {
   }
 
   static String _line(Counted c) => '${c.title.kind.name[0]} | ${c.title.rawName.isEmpty ? c.title.name : c.title.rawName} | ${c.category}';
-  String percent(TitleKind k) => done(k) == 0 ? '0%' : '${(known(k) * 100 / done(k)).toStringAsFixed(1)}%';
+  String percent(TitleKind k) {
+    final all = done(k) - others(k);
+    return all <= 0 ? '0%' : '${(known(k) * 100 / all).toStringAsFixed(1)}%';
+  }
 
   @override
   void dispose() {
