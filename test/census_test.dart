@@ -19,7 +19,7 @@ void main() {
   AppState app(void Function() asked) {
     final reply = MockClient((r) async {
       asked();
-      if (r.url.path.endsWith('/search/movie') && '${r.url.queryParameters['query']}'.startsWith('Heat')) {
+      if (r.url.path.endsWith('/search/movie') && '${r.url.queryParameters['query']}'.toLowerCase().startsWith('heat')) {
         return http.Response('{"results":[{"id":949,"title":"Heat","original_title":"Heat","original_language":"en","release_date":"1995-12-15","vote_count":7000,"poster_path":"/h.jpg"}]}', 200);
       }
       return http.Response('{"results":[]}', 200);
