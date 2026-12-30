@@ -14,6 +14,7 @@ import '../data/xtream_client.dart';
 import '../state/app_state.dart';
 import '../state/census.dart';
 import '../state/prefs.dart';
+import '../state/arrivals.dart';
 import '../state/street.dart';
 import '../state/tuning.dart';
 import '../state/tuning.dart' as tuning show aheadOf, placeOf;
@@ -144,6 +145,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     if (widget.visit case final v?) {
       v.addListener(_visited);
       _seats = v.seats;
+      _door.start(_others(_seats));
       _pace = Timer.periodic(const Duration(milliseconds: 500), (_) => unawaited(_follow()));
       unawaited(_open(_beside()));
     } else {
@@ -185,6 +187,9 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     _pace?.cancel();
     _waiting?.cancel();
     _rowOff?.cancel();
+    _saidOff?.cancel();
+    _newsOff?.cancel();
+    _door.close();
     unawaited(_hosting?.close());
     widget.visit
       ?..removeListener(_visited)
@@ -221,17 +226,41 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
   /// Everyone in the hall, the one who chose the film first.
   List<Viewer> get _hall => [if (_guest) widget.visit!.host else _me, ..._seats.where((v) => v.ready)];
 
-  void _showRow([String said = '']) {
+  /// The seats, for a moment, when the viewer asks who is here.
+  void _showRow() {
     _rowOff?.cancel();
     _rowOff = Timer(const Duration(seconds: 6), () {
       if (mounted) setState(() => _row = false);
-      _said = '';
     });
     setState(() {
+      controls = false;
       _row = true;
-      if (said.isNotEmpty) _said = said;
     });
   }
+
+  void _tell(String words) {
+    _saidOff?.cancel();
+    _saidOff = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => _said = '');
+    });
+    setState(() => _said = words);
+  }
+
+  /// The viewer needs no telling that he came in himself.
+  List<Viewer> _others(List<Viewer> l) => [for (final v in l) if (v.id != app.cloud.user) v];
+
+  Timer? _saidOff, _newsOff;
+  late final _door = Arrivals((words) {
+    if (!mounted || !app.prefs.on(Flag.arrivals)) return;
+    _newsOff?.cancel();
+    _newsOff = Timer(const Duration(milliseconds: 2500), () {
+      if (mounted) setState(() => _news = '');
+    });
+    setState(() => _news = words);
+  });
+
+  /// One small line about who came in. Nothing moves over the film.
+  String _news = '';
 
   /// For the street: what plays here at this moment.
   Future<({String item, ShowAbout about, double pos, bool playing})?> _shown() async {
@@ -245,7 +274,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
           key: _title.key,
           name: _title.name,
           year: _title.year,
-          tmdbId: _tmdbId ?? _title.tmdbId,
+          tmdbId: app.census.idOf(_title) ?? _tmdbId ?? _title.tmdbId,
           season: e?.season ?? 0,
           episode: e?.number ?? 0,
           nth: placeOfEpisode(widget.episodes, e),
@@ -260,14 +289,8 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
 
   void _came(List<Viewer> seats) {
     if (!mounted) return;
-    final fresh = seats.where((v) => !_seats.any((o) => o.id == v.id)).firstOrNull;
-    final gone = _seats.where((o) => !seats.any((v) => v.id == o.id)).firstOrNull;
-    _seats = seats;
-    _showRow(fresh != null && !fresh.ready
-        ? '${fresh.name} ديدخل'
-        : gone != null
-            ? '${gone.name} طلع'
-            : '');
+    setState(() => _seats = seats);
+    _door.now(_others(seats));
   }
 
   /// What passes to the player is kept for a while, so that friends' copies can be compared without asking the source again.
@@ -311,10 +334,10 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
       unawaited(Navigator.of(context).pushReplacement(stillRoute(HallDoorPage(host: v.host))));
       return;
     }
-    if (v.takeWord() case final w?) _showRow(w);
+    if (v.takeWord() case final w?) _tell(w);
     if (v.seats.length != _seats.length || v.seats.any((x) => !_seats.contains(x))) {
       _seats = v.seats;
-      _showRow();
+      _door.now(_others(_seats));
     }
     setState(() {});
   }
@@ -586,7 +609,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
     return s != null && _started && !s.playing && !s.about.waits;
   }
 
-  void _hostOnly() => _showRow('${widget.visit!.host.name} يتحكم بالفلم');
+  void _hostOnly() => _tell('${widget.visit!.host.name} يتحكم بالفلم');
 
   KeyEventResult _panelKey(String p) {
     togglePanel(p);
@@ -654,14 +677,22 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
             bottom: 0,
             child: IgnorePointer(
               child: AnimatedSlide(
-                offset: Offset(0, _row && !show ? 0 : 1),
+                offset: Offset(0, (_row || (_guest && !_started && !_failed)) && !show ? 0 : 1),
                 duration: const Duration(milliseconds: 420),
                 curve: Curves.easeOutCubic,
                 child: HallRow(who: _hall, height: Phone.of(context) ? 104 : 170),
               ),
             ),
           ),
-        if (_row && _said.isNotEmpty)
+        PositionedDirectional(
+          top: Phone.of(context) ? 16 : 24,
+          end: Phone.of(context) ? 16 : 28,
+          child: IgnorePointer(
+            child: AnimatedOpacity(
+                opacity: _news.isEmpty || show ? 0 : 1, duration: const Duration(milliseconds: 250), child: _news.isEmpty ? const SizedBox.shrink() : ArrivalLine(_news)),
+          ),
+        ),
+        if (_said.isNotEmpty)
           Positioned(top: Phone.of(context) ? 62 : 96, left: 0, right: 0, child: IgnorePointer(child: Center(child: _Said(_said)))),
         if (!_guest && app.prefs.on(Flag.skipButton) && panel == null && _nextIn == null)
           if (_skipped case final back?)
@@ -750,7 +781,10 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
 
   /// Who else is in the hall.
   List<Widget> _company() => [
-        Container(
+        InkWell(
+          borderRadius: BorderRadius.circular(23),
+          onTap: _showRow,
+          child: Container(
           height: 46,
           padding: const EdgeInsets.symmetric(horizontal: 14),
           decoration: BoxDecoration(color: C.glass, borderRadius: BorderRadius.circular(23)),
@@ -760,7 +794,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
             Text(_guest ? 'سينما ${widget.visit!.host.name}' : '${_hall.length} بالصالة',
                 style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
           ]),
-        ),
+        )),
         const SizedBox(width: 10),
       ];
 
@@ -839,6 +873,22 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
 }
 
 /// A few words over the film.
+/// A small quiet line in the corner of the film.
+class ArrivalLine extends StatelessWidget {
+  const ArrivalLine(this.text, {super.key});
+  final String text;
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(color: const Color(0x99000000), borderRadius: BorderRadius.circular(18)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.chair_rounded, size: 16, color: C.muted),
+          const SizedBox(width: 8),
+          Text(text, style: const TextStyle(fontSize: 14, color: Color(0xFFE4E1DA))),
+        ]),
+      );
+}
+
 class _Said extends StatelessWidget {
   const _Said(this.text);
   final String text;

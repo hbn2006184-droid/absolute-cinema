@@ -234,12 +234,19 @@ class Visit extends ChangeNotifier {
       if (app.store.setting(_choice(a)) case final key?) {
         if (app.byKey(key) case final t?) return t;
       }
+      // The film's number, when this subscription's titles are known by theirs.
+      if (a.tmdbId case final id?) {
+        if (app.census.titlesOf(a.kind, id).firstOrNull case final t?) return t;
+      }
       final t = app.byKey(a.key) ?? app.inSource(a.wanted);
       if (t.available) return t;
     }
     maybe = const [];
     final db = app.tmdb;
     final id = a.tmdbId ?? await db?.find(a.wanted);
+    if (id != null && a.tmdbId == null && !choose) {
+      if (app.census.titlesOf(a.kind, id).firstOrNull case final t?) return t;
+    }
     final names = [a.name, a.copy, if (db != null && id != null) ...await db.names(a.kind, id)];
     if (over || app.client == null || app.source != src) return null;
     // Hidden categories too: the friend's film may well stand in one.
@@ -299,7 +306,9 @@ class Visit extends ChangeNotifier {
     final all = [...app.versions(t)]..sort((x, y) => rank(x).compareTo(rank(y)));
     if (a.kind == TitleKind.movie) return [for (final v in all) (title: v, episodes: const <Episode>[], index: 0)];
     final out = <({Title title, List<Episode> episodes, int index})>[];
-    for (final v in all.take(4)) {
+    // A series may stand in parts, each under a name of its own.
+    final parts = a.tmdbId == null ? const <Title>[] : [for (final o in app.census.titlesOf(a.kind, a.tmdbId!)) if (o.key != t.key) app.bestVersion(o)];
+    for (final v in [...all.take(4), ...parts.take(4)]) {
       final list = (await app.details(v)).episodes;
       final i = episodeAt(list, a.season, a.episode, a.nth);
       if (i >= 0) out.add((title: v, episodes: list, index: i));

@@ -85,6 +85,7 @@ class Account {
   Store get _store => app.store;
   bool get signedIn => _session != null;
   String get email => _session?.email ?? '';
+  String get user => _session?.user ?? '';
 
   /// True when another viewer's marks are still on this device.
   bool get hasPastViewer => !signedIn && _store.syncUser != null;

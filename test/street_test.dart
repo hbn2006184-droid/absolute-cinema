@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:absolute_cinema/data/models.dart';
+import 'package:absolute_cinema/state/arrivals.dart';
 import 'package:absolute_cinema/state/street.dart';
 import 'package:absolute_cinema/sync/hear.dart';
 import 'package:absolute_cinema/sync/lineup.dart';
@@ -141,5 +142,40 @@ void main() {
       ..learn(20, 20.1, 125.05)
       ..learn(30, 31, 140);
     expect(c.ahead, closeTo(105, .001));
+  });
+
+  test('who comes in is told rarely, and who leaves never', () async {
+    final said = <String>[];
+    final door = Arrivals(said.add, gather: const Duration(milliseconds: 60), rest: const Duration(milliseconds: 400));
+    addTearDown(door.close);
+    Viewer v(String id, {bool ready = true}) => Viewer(id: id, name: id, avatar: 'fox', ready: ready);
+    Future<void> wait(int ms) => Future<void>.delayed(Duration(milliseconds: ms));
+    door
+      ..start([v('old')])
+      ..now([v('old'), v('a', ready: false)]);
+    await wait(100);
+    expect(said, isEmpty);
+    door
+      ..now([v('old'), v('a')])
+      ..now([v('old'), v('a'), v('b')]);
+    await wait(120);
+    expect(said, ['a وb دخلوا']);
+    // A weak line: out and in again.
+    door
+      ..now([v('old'), v('b')])
+      ..now([v('old'), v('b'), v('a')]);
+    await wait(100);
+    door.now([v('b')]);
+    await wait(500);
+    expect(said, hasLength(1));
+    // More than one in the quiet time after a line share the next.
+    door.now([v('b'), v('c'), v('d'), v('e')]);
+    await wait(120);
+    expect(said.last, 'c وd وواحد ثاني دخلوا');
+    door.now([v('b'), v('c'), v('d'), v('e'), v('f')]);
+    await wait(120);
+    expect(said, hasLength(2));
+    await wait(400);
+    expect(said.last, 'f دخل');
   });
 }

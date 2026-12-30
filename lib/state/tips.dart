@@ -86,7 +86,7 @@ class Tips {
       final n = await app.cloud.ask('tip_send', {
         'friend_ids': friends.toList(),
         'tip_about': {
-          'kind': t.kind.name, 'key': t.key, 'name': t.name, 'year': t.year, 'tmdb': t.tmdbId, //
+          'kind': t.kind.name, 'key': t.key, 'name': t.name, 'year': t.year, 'tmdb': t.tmdbId ?? app.census.idOf(t), //
           // A source's own picture would say where it comes from.
           'poster': poster.startsWith('https://image.tmdb.org/') ? poster : '',
         },

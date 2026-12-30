@@ -72,6 +72,9 @@ class AccountClient {
   /// Made to be public: it only says which project is asked. What a viewer may read is decided on the server.
   static const _key = 'sb_publishable_XHjnecjm0lb7IYofs_CSog_Lip01lAU';
 
+  /// For what anyone may read.
+  static const open = {'apikey': _key};
+
   Future<dynamic> _post(String path, Object body, {Session? as}) async {
     final http.Response r;
     try {

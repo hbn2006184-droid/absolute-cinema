@@ -665,6 +665,7 @@ class AppState extends ChangeNotifier {
   /// The source's copy of a TMDB title, or the TMDB title itself when it has none.
   Title inSource(Title t) {
     if (t.available) return t;
+    if (census.titleOf(t) case final known?) return known;
     final hit = _byTmdb[(t.tmdbId ?? -1) * 2 + t.kind.index];
     if (hit != null) return hit;
     for (final name in {t.rawName, t.name}) {
@@ -698,6 +699,7 @@ class AppState extends ChangeNotifier {
     final db = tmdb;
     if (db == null) return base;
     final id = (client == null ? null : store.match(source, t.key)) ??
+        (t.available ? census.idOf(t) : null) ??
         base.tmdbId ??
         await db.find(Title(
             kind: t.kind, id: t.id, key: t.key, name: t.name, year: t.year ?? base.year, tmdbId: t.tmdbId));
@@ -947,6 +949,15 @@ class AppState extends ChangeNotifier {
     final src = source;
     final db = tmdb;
     bool gone() => client == null || src != source || !identical(db, tmdb);
+    if (Census.here) {
+      try {
+        await census.open();
+      } catch (_) {
+        // Pages look by name then.
+      }
+      if (gone()) return;
+      census.begin();
+    }
     if (db != null) {
       for (final k in TitleKind.values) {
         final list = await db.trending(k);

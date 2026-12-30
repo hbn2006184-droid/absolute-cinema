@@ -39,9 +39,16 @@ class _CensusPageState extends State<CensusPage> {
     super.didChangeDependencies();
     if (_asked) return;
     _asked = true;
+    _census.gentle = false;
     unawaited(_census.open().then((_) {
       if (mounted) setState(_pick);
     }));
+  }
+
+  @override
+  void dispose() {
+    _census.gentle = true;
+    super.dispose();
   }
 
   /// Chosen once, so the pictures stay still while the work goes on.
@@ -128,7 +135,7 @@ class _CensusPageState extends State<CensusPage> {
                 Text(
                     app.tmdb == null
                         ? 'يحتاج TMDB، اربطه من الإعدادات'
-                        : 'قياس بس، ما يغيّر أي صفحة. يوكف وحده وقت التشغيل، وإذا سديت البرنامج كمّله من نفس المكان.',
+                        : 'التعرف يشتغل وحده بالخلفية ويوكف وقت التشغيل. من هاي الصفحة يصير أسرع.${_census.on ? '' : ' هسة مطفي من السيرفر.'}',
                     style: const TextStyle(fontSize: 15, color: C.muted, height: 1.6)),
                 const SizedBox(height: 16),
                 Row(children: [_number(TitleKind.movie, 'الأفلام'), const SizedBox(width: 16), _number(TitleKind.series, 'المسلسلات')]),

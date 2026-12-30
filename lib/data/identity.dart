@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'finder.dart';
 import 'grouping.dart' show cleanTitle;
 import 'models.dart';
@@ -7,12 +9,15 @@ typedef Ask = Future<Map<String, dynamic>?> Function(String path, Map<String, St
 
 /// Which film a title of the source really is, and what says so. [tmdb] is null when nothing sure was found.
 class Known {
-  const Known(this.tmdb, this.how, {this.name = '', this.year, this.poster = '', this.others = 0});
+  const Known(this.tmdb, this.how, {this.name = '', this.year, this.poster = '', this.others = 0, this.names = const []});
   final int? tmdb;
 
   /// What agreed, in a word: number, poster, name, sound, people, language, famous. For an unknown one, what was missing.
   final String how;
   final String name, poster;
+
+  /// Every name it was seen under.
+  final List<String> names;
   final int? year;
 
   /// How many films it could have been.
@@ -56,7 +61,7 @@ final _made = <String, RegExp>{
   'ja': RegExp(r'(?<![a-z])(jp|japan\w*|anime)(?![a-z])|ياباني|انمي|أنمي', caseSensitive: false),
   'fa': RegExp(r'(?<![a-z])(iran\w*|persian|farsi)(?![a-z])|[اإ]يران|فارسي', caseSensitive: false),
   'es': RegExp(r'(?<![a-z])(es|spanish)(?![a-z])|اسباني|إسباني', caseSensitive: false),
-  'ar': RegExp(r'(?<![a-z])(egypt\w*|syria\w*|iraq\w*|khal[iy]e?j\w*)(?![a-z])|عربي|مصري|سوري|عراقي|خليجي|لبناني|مغربي|كويتي|سعودي', caseSensitive: false),
+  'ar': RegExp(r'(?<![a-z])(egypt\w*|syria\w*|iraq\w*|khal[iy]e?j\w*)(?![a-z])|(?<![a-z])(gulf|shami|badawi|ramad\w*|morocc\w*|leban\w*|saudi)(?![a-z])|عربي|مصري|سوري|شامي|عراقي|خليجي|لبناني|مغربي|كويتي|سعودي|رمضان|بدوي', caseSensitive: false),
 };
 final _translated = RegExp(r'مترجم|مدبلج|(?<![a-z])(sub|subs|subbed|dubbed)(?![a-z])', caseSensitive: false);
 
@@ -173,7 +178,39 @@ class Recogniser {
     ];
   }
 
-  Known _said(_Film f, String how) => Known(f.id, how, name: f.names.first, year: f.year, poster: f.posters.firstOrNull ?? '');
+  static final _asian = RegExp(r'(?<![a-z])asian?(?![a-z])|[اآ]سيوي', caseSensitive: false);
+  static final _shown = <String, Future<Map<String, _Film>>>{};
+
+  /// The posters TMDB shows for the films of one language and year. Asked once for all titles.
+  Future<Map<String, _Film>> _pictures(TitleKind kind, String language, int year) {
+    final key = '${kind.name}/$language/$year';
+    return _shown[key] ??= () async {
+      try {
+        final out = <String, _Film>{};
+        for (final shown in {'ar', 'en'}) {
+          for (var page = 1, last = 1; page <= last && page <= 8; page++) {
+            final j = await ask('/discover/${kind == TitleKind.movie ? 'movie' : 'tv'}', {
+              'language': shown, 'with_original_language': language, 'sort_by': 'popularity.desc', 'include_adult': 'false', 'page': '$page', //
+              (kind == TitleKind.movie ? 'primary_release_year' : 'first_air_date_year'): '$year',
+            });
+            last = (j?['total_pages'] as num?)?.toInt() ?? 1;
+            for (final r in (j?['results'] as List? ?? const []).whereType<Map<String, dynamic>>()) {
+              final f = _Film(r, 0);
+              for (final p in f.posters) {
+                out[p] = f;
+              }
+            }
+          }
+        }
+        return out;
+      } catch (_) {
+        unawaited(_shown.remove(key));
+        rethrow;
+      }
+    }();
+  }
+
+  Known _said(_Film f, String how) => Known(f.id, how, name: f.names.first, year: f.year, poster: f.posters.firstOrNull ?? '', names: f.names.toList());
 
   /// The one that stands far above the others of its name, or null.
   _Film? _far(List<_Film> list, int times, int least) {
@@ -315,6 +352,13 @@ class Recogniser {
             if (l == Likeness.same && (_arabic.hasMatch(o) || article == _very(o))) f.exact = true;
           }
         }
+      }
+    }
+    // The very picture of the list, among all films of its country and year, whatever they are called there.
+    if (picture != null && t.year != null) {
+      final from = hint.from.isNotEmpty ? hint.from : _asian.hasMatch(category) ? const {'ko', 'zh', 'ja', 'th'} : const <String>{};
+      for (final language in from.take(4)) {
+        if ((await _pictures(t.kind, language, t.year!))[picture] case final f?) return _said(f, 'poster');
       }
     }
     if (_judge(t, found.values, t.year, hint, last: true) case final k? when !const {'famous', 'language'}.contains(k.how) || about == null) return k;

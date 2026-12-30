@@ -5,6 +5,8 @@ import 'package:absolute_cinema/data/tmdb_client.dart';
 import 'package:absolute_cinema/data/xtream_client.dart';
 import 'package:absolute_cinema/state/app_state.dart';
 import 'package:absolute_cinema/state/census.dart';
+import 'package:absolute_cinema/state/street.dart';
+import 'package:absolute_cinema/sync/visit.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -93,5 +95,42 @@ void main() {
     expect(yearOfList('ENGLISH 2024 - AR SUB'), 2024);
     expect(yearOfList('ENGLISH 2000-2014 - AR SUB'), isNull);
     expect(read('خان الحرير ج1 (1996)'), ('خان الحرير', 1996));
+  });
+
+  test('a film is found by its number, whatever the list calls it, until the server says no', () async {
+    final s = app(() {});
+    const wanted = Title(kind: TitleKind.movie, id: 'tmdb-949', key: 'movie/x/1995', name: 'Fuego contra fuego', year: 1995, tmdbId: 949, available: false);
+    expect(s.inSource(wanted).available, isFalse);
+    final c = Census(s, db: sqlite3.openInMemory());
+    await c.start();
+    expect(c.titleOf(wanted)?.rawName, 'EN| Heat (1995)');
+    // An exported list gives only a name and a year.
+    expect(c.titleOf(const Title(kind: TitleKind.movie, id: 'l', key: 'k', name: 'Heat', year: 1995, available: false))?.rawName, 'EN| Heat (1995)');
+    expect(c.titleOf(const Title(kind: TitleKind.movie, id: 'l', key: 'k', name: 'Heat', year: 1986, available: false)), isNull);
+    expect(c.titleOf(const Title(kind: TitleKind.series, id: 'l', key: 'k', name: 'x', tmdbId: 949, available: false)), isNull);
+    final mine = s.movies.titles.first;
+    expect(c.idOf(mine), 949);
+    c.tell('[{"enabled":false}]');
+    expect((c.idOf(mine), c.titleOf(wanted)), (null, null));
+    c.tell('{"message":"not a list"}');
+    expect(c.on, isFalse);
+    expect(Census(s, db: sqlite3.openInMemory()).on, isFalse);
+    c.tell('[{"enabled":true}]');
+    expect(c.idOf(mine), 949);
+    // Said to be wrong by hand: no page uses it.
+    c.mark(c.counted.firstWhere((x) => x.known.sure), true);
+    expect((c.idOf(mine), c.titleOf(wanted)), (null, null));
+  });
+
+  test('the pages ask the same keeper', () async {
+    final s = app(() {});
+    await s.census.openWith(sqlite3.openInMemory());
+    await s.census.start();
+    const wanted = Title(kind: TitleKind.movie, id: 'tmdb-949', key: 'movie/x/1995', name: 'Fuego contra fuego', year: 1995, tmdbId: 949, available: false);
+    expect(s.inSource(wanted).rawName, 'EN| Heat (1995)');
+    // A friend whose list calls it something else entirely.
+    final visit = Visit(s, const Viewer(id: 'x', name: 'x', avatar: 'fox'));
+    final t = await visit.find(const ShowAbout(kind: TitleKind.movie, key: 'movie/حراره/1995', name: 'حرارة', copy: 'حرارة 1995 مترجم', year: 1995, tmdbId: 949, seconds: 10200));
+    expect(t?.rawName, 'EN| Heat (1995)');
   });
 }

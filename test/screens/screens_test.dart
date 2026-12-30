@@ -44,6 +44,7 @@ import 'package:absolute_cinema/data/identity.dart';
 import 'package:absolute_cinema/state/census.dart';
 import 'package:absolute_cinema/ui/census_page.dart';
 import 'package:absolute_cinema/ui/settings_page.dart';
+import 'package:absolute_cinema/ui/vod_player_page.dart';
 import 'package:absolute_cinema/ui/shell.dart';
 import 'package:absolute_cinema/ui/title_page.dart';
 import 'package:absolute_cinema/ui/vod_chrome.dart';
@@ -363,6 +364,10 @@ void main() {
       ], on: true);
   testWidgets('how many are recognised', (t) => shoot(t, 'census', const CensusPage(), height: 1100, before: counted));
   testWidgets('the first row', (t) => shoot(t, 'hall_row', _hall(false), height: 810));
+  testWidgets('someone came in', (t) => shoot(t, 'hall_arrival', Scaffold(body: Stack(fit: StackFit.expand, children: [
+        CustomPaint(painter: _Scene('film')),
+        const PositionedDirectional(top: 24, end: 28, child: ArrivalLine('علي وزين دخلوا')),
+      ])), height: 810));
   testWidgets('the lights', (t) => shoot(t, 'hall_lights', _hall(true), height: 810));
   testWidgets('phone, the street', (t) => phone(t, 'street', const Shell(start: Section.street), before: neighbours));
   testWidgets('phone, the street, empty', (t) => phone(t, 'street_empty', const Shell(start: Section.street), before: (s) {

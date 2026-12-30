@@ -74,6 +74,7 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   late SettingsTab _tab = widget.start;
+  int _taps = 0;
   late bool _inside = widget.open;
   String _find = '';
   Health? _health;
@@ -191,6 +192,10 @@ class _SettingsPageState extends State<SettingsPage> {
               _Row('مترجم لو مدبلج', '', _pick('مترجم لو مدبلج', Pick.version)),
               _Row('نقل تلقائي إذا البث كطع', 'يجرب نسخة ثانية لوحده', _flag('نقل تلقائي', Flag.failover)),
             ]),
+            if (s.street.can)
+              _Group('الشارع', [
+                _Row('تنبيه دخول الأصدقاء', 'سطر صغير بالزاوية من واحد يدخل للصالة', _flag('تنبيه دخول الأصدقاء', Flag.arrivals)),
+              ]),
             if (Platform.isWindows)
               _Group('Discord', [
                 _Row('اعرض شنو جاي أشوف', 'يطلع تحت اسمك بـ\u2066Discord\u2069 اسم الفلم وبوستره ووين وصلت، وبدون أي شي عن اشتراكك',
@@ -296,7 +301,15 @@ class _SettingsPageState extends State<SettingsPage> {
         SettingsTab.stats => _stats(s),
         SettingsTab.about => [
             _Group('Absolute Cinema', [
-              _Row('النسخة', '', _say(appVersion, ltr: true)),
+              _Row('النسخة', '', GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    // Seven taps open what is for whoever looks after the app.
+                    if (++_taps != 7) return;
+                    s.store.setSetting('census_page', '1');
+                    s.changed();
+                  },
+                  child: _say(appVersion, ltr: true))),
               if (s.updates.enabled) _update(s.updates),
               if (Platform.isWindows && !Place.second)
                 _Row('نسخة ثانية بنفس الحاسبة', 'شباك منفصل بحساب ثاني واشتراك ثاني، حتى تجرب الشارع وحدك',
@@ -304,9 +317,9 @@ class _SettingsPageState extends State<SettingsPage> {
             ], top: const Padding(
                 padding: EdgeInsets.all(28),
                 child: Align(alignment: AlignmentDirectional.centerStart, child: Logo(width: 96, on: C.panel)))),
-            if (Platform.isWindows && s.client != null)
+            if (Platform.isWindows && s.client != null && s.census.shown)
               _Group('التجارب', [
-                _Row('قياس التعرف على الأفلام', 'يشوف كم فلم ومسلسل باشتراكك ينعرف بالضبط، وما يغيّر أي صفحة',
+                _Row('قياس التعرف على الأفلام', 'كم فلم ومسلسل باشتراكك معروف بالضبط',
                     _do('افتح', () => unawaited(push(context, const EscapeOut(child: CensusPage()))))),
               ]),
             _Group('المصادر', [

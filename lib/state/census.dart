@@ -1,12 +1,18 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io' show Platform;
+import 'dart:isolate';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart' hide Category;
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 
 import '../core/place.dart';
 import '../core/theme.dart';
+import '../data/account_client.dart';
+import '../data/finder.dart' show wordsOf;
 import '../data/identity.dart';
 import '../data/models.dart';
 import '../data/xtream_client.dart';
@@ -23,10 +29,41 @@ class Counted {
   final bool wrong;
 }
 
-/// Finds out which film every title of the subscription really is, and how often that succeeds.
-/// It only measures: no page uses what it finds. Everything it keeps is in a file of its own.
+/// What one row of the file says.
+typedef _Row = ({String key, int? tmdb, String how, String name, int? year, String poster, int others, bool wrong, int rules, int at, List<String> names});
+
+/// Finds out which film every title of the subscription really is, quietly, while nothing plays. Pages ask it before they say
+/// that a film is not in the subscription; when it does not know, they look by name as before. All it keeps is in a file of its own.
 class Census extends ChangeNotifier {
-  Census(this.app, {Database? db}) : _db = db;
+  Census(this.app, {Database? db, http.Client? client})
+      : _db = db,
+        _given = db != null,
+        _http = client;
+  bool _given;
+
+  @visibleForTesting
+  Future<void> openWith(Database db) {
+    _given = true;
+    _db = db;
+    return open();
+  }
+  final http.Client? _http;
+
+  /// Turned off from the server when something goes wrong with it. The last answer holds while the server can't be asked.
+  bool get on => !(_off ??= app.store.setting('identity_off') == '1');
+  bool? _off;
+
+  /// So far only on computers: a list of forty thousand titles is a long work for a phone.
+  static bool here = Platform.isWindows;
+
+  /// Its page is for whoever looks after the app.
+  bool get shown => app.store.setting('census_page') != null;
+
+  /// Slower while nobody looks at its page.
+  bool gentle = true;
+  final _rows = <String, _Row>{};
+  final _byId = <int, List<String>>{}, _byName = <String, int>{};
+  Timer? _next;
   final AppState app;
   Database? _db;
 
@@ -36,7 +73,7 @@ class Census extends ChangeNotifier {
   static const _fine = {'number', 'poster', 'name', 'sound', 'people', 'language', 'famous', 'category'};
 
   /// Raised when the rules change: what was not found, or by a rule that changed, is looked at again.
-  static const _rules = 3;
+  static const _rules = 4;
   static const _again = {'only', 'people', 'language', 'famous'};
 
   /// Prayers, matches, lessons and talk shows: TMDB hardly has them, and nobody looks for them by film.
@@ -57,27 +94,195 @@ class Census extends ChangeNotifier {
   int others(TitleKind k) => counted.where((c) => c.title.kind == k && !film(c)).length;
   List<Counted> get unknown => [for (final c in counted) if (!c.known.sure && film(c)) c];
 
-  Future<void> open() async {
-    if (app.client == null || (_source == app.source && _db != null)) return;
-    if (running) stop();
-    _source = app.source;
-    final db = _db ??= sqlite3.open(p.join((await Place.support()).path, 'identity.sqlite'));
+  static List<_Row> _read(Database db, String source) {
     db.execute('CREATE TABLE IF NOT EXISTS known(source TEXT, grp TEXT, tmdb INTEGER, how TEXT, name TEXT, year INTEGER, poster TEXT, others INTEGER, '
         'wrong INTEGER DEFAULT 0, at INTEGER, PRIMARY KEY(source, grp))');
-    if (!db.select('PRAGMA table_info(known)').any((r) => r['name'] == 'rules')) db.execute('ALTER TABLE known ADD COLUMN rules INTEGER DEFAULT 1');
-    _all.clear();
+    final has = {for (final r in db.select('PRAGMA table_info(known)')) r['name']};
+    if (!has.contains('rules')) db.execute('ALTER TABLE known ADD COLUMN rules INTEGER DEFAULT 1');
+    if (!has.contains('names')) db.execute("ALTER TABLE known ADD COLUMN names TEXT DEFAULT ''");
+    return [
+      for (final r in db.select('SELECT * FROM known WHERE source = ?', [source]))
+        (
+          key: r['grp'] as String, tmdb: r['tmdb'] as int?, how: r['how'] as String, name: r['name'] as String, year: r['year'] as int?, //
+          poster: r['poster'] as String, others: r['others'] as int, wrong: r['wrong'] == 1, rules: r['rules'] as int, at: r['at'] as int,
+          names: '${r['names'] ?? ''}'.split('\n').where((n) => n.isNotEmpty).toList(),
+        ),
+    ];
+  }
+
+  static String _nameKey(TitleKind k, String name, int year) => '${k.name}/${wordsOf(name).join(' ')}/$year';
+  static Iterable<String> _nameKeys(String key, String name, List<String> names, int? year) sync* {
+    if (year == null) return;
+    final k = key.startsWith('movie') ? TitleKind.movie : TitleKind.series;
+    for (final n in {name, ...names}) {
+      if (n.isNotEmpty) yield _nameKey(k, n, year);
+    }
+  }
+
+  /// All the names of a file of forty thousand, read and prepared away from the pictures.
+  static (List<_Row>, Map<String, int>) _prepare(String path, String source) {
+    final db = sqlite3.open(path);
+    try {
+      final rows = _read(db, source);
+      return (rows, _namesOf(rows));
+    } finally {
+      db.dispose();
+    }
+  }
+
+  static Map<String, int> _namesOf(List<_Row> rows) {
+    final out = <String, int>{};
+    for (final r in rows) {
+      if (r.tmdb == null || r.wrong) continue;
+      for (final k in _nameKeys(r.key, r.name, r.names, r.year)) {
+        // Two films of one name and year: the name says nothing.
+        out[k] = out[k] == null || out[k] == r.tmdb ? r.tmdb! : -1;
+      }
+    }
+    return out;
+  }
+
+  Future<void>? _opening;
+
+  /// Reads what was found before. Safe to call again and again.
+  Future<void> open() async {
+    if (app.client == null) return;
+    if (_source == app.source && _db != null) return _join();
+    return _opening ??= _open().whenComplete(() => _opening = null);
+  }
+
+  Future<void> _open() async {
+    if (running) stop();
+    final source = app.source;
+    List<_Row> rows;
+    Map<String, int> names;
+    if (_given) {
+      rows = _read(_db!, source);
+      names = _namesOf(rows);
+    } else {
+      final path = p.join((await Place.support()).path, 'identity.sqlite');
+      (rows, names) = await Isolate.run(() => _prepare(path, source));
+      _db ??= sqlite3.open(path);
+    }
+    if (app.client == null || app.source != source) return;
+    _source = source;
     _refused.clear();
-    final now = {for (final k in TitleKind.values) for (final t in app.shelf(k).titles) t.key: t};
-    for (final r in db.select('SELECT * FROM known WHERE source = ?', [_source])) {
-      final t = now[r['grp']];
-      if (t == null) continue;
-      if (r['wrong'] == 1) _refused[t.key] = r['tmdb'] as int?;
-      if ((r['rules'] as int) < _rules && (r['tmdb'] == null || r['wrong'] == 1 || ((r['rules'] as int) < 2 && _again.contains(r['how'])))) continue;
-      _all[t.key] = Counted(t, _category(t),
-          Known(r['tmdb'] as int?, r['how'] as String, name: r['name'] as String, year: r['year'] as int?, poster: r['poster'] as String, others: r['others'] as int),
-          wrong: r['wrong'] == 1);
+    _rows
+      ..clear()
+      ..addEntries([for (final r in rows) MapEntry(r.key, r)]);
+    _byName
+      ..clear()
+      ..addAll(names);
+    _join();
+  }
+
+  /// Lays what is known beside the titles of now.
+  void _join() {
+    _all.clear();
+    _byId.clear();
+    final long = DateTime.now().subtract(const Duration(days: 30)).millisecondsSinceEpoch;
+    for (final k in TitleKind.values) {
+      for (final t in app.shelf(k).titles) {
+        final r = _rows[t.key];
+        if (r == null) continue;
+        if (r.wrong) _refused[t.key] = r.tmdb;
+        if (r.rules < _rules && (r.tmdb == null || r.wrong || (r.rules < 2 && _again.contains(r.how)))) continue;
+        // TMDB grows: what it did not have a month ago is asked for again.
+        if (r.tmdb == null && r.at < long) continue;
+        _all[t.key] = Counted(t, _category(t), Known(r.tmdb, r.how, name: r.name, year: r.year, poster: r.poster, others: r.others, names: r.names), wrong: r.wrong);
+        if (r.tmdb case final id? when !r.wrong) (_byId[id * 2 + k.index] ??= []).add(t.key);
+      }
     }
     notifyListeners();
+  }
+
+  void _learn(Title t, Known k) {
+    final id = k.tmdb;
+    if (id == null) return;
+    final list = _byId[id * 2 + t.kind.index] ??= [];
+    if (!list.contains(t.key)) list.add(t.key);
+    for (final n in _nameKeys(t.key, k.name, k.names, k.year)) {
+      _byName[n] = _byName[n] == null || _byName[n] == id ? id : -1;
+    }
+  }
+
+  // What pages ask
+
+  /// The film a title of the subscription is. Null when it is not known.
+  int? idOf(Title t) {
+    final c = on ? _all[t.key] : null;
+    return c == null || c.wrong ? null : c.known.tmdb;
+  }
+
+  /// All entries of the subscription that are this film, the likeliest first: a list may hold it under several names.
+  List<Title> titlesOf(TitleKind kind, int id) {
+    if (!on || _source.isEmpty || app.client == null || app.source != _source) return const [];
+    final out = [for (final k in _byId[id * 2 + kind.index] ?? const <String>[]) if (app.byKey(k) case final t?) t];
+    if (out.length < 2) return out;
+    // "ج2" is a part of it, and a name of its own year says more.
+    int rank(Title t) => (_part.hasMatch(t.rawName) ? 4 : 0) + (t.year == null ? 1 : 0);
+    return out..sort((a, b) => rank(a) != rank(b) ? rank(a) - rank(b) : app.versions(b).length - app.versions(a).length);
+  }
+
+  static final _part = RegExp(r'(?<=\s)(?:ج|الجزء)\s*[2-9٢-٩]|^\d{1,2}\s+[ء-ي]');
+
+  /// The subscription's entry of a title that TMDB or a friend speaks of.
+  Title? titleOf(Title t) {
+    if (!on || _byId.isEmpty) return null;
+    var id = t.tmdbId;
+    if (id == null && t.year != null) {
+      final found = {
+        for (final n in {t.rawName, t.name})
+          if (n.isNotEmpty)
+            if (_byName[_nameKey(t.kind, n, t.year!)] case final i? when i > 0) i,
+      };
+      if (found.length == 1) id = found.first;
+    }
+    return id == null ? null : titlesOf(t.kind, id).firstOrNull;
+  }
+
+  // The work behind
+
+  /// Starts by itself a while after the app opened, and again after the list was fetched anew.
+  void begin({Duration after = const Duration(seconds: 45)}) {
+    if (!here) return;
+    _next?.cancel();
+    _next = Timer(after, () async {
+      try {
+        await _askServer();
+        if (on && app.client != null && app.tmdb != null && !app.refreshing) {
+          await open();
+          await start();
+        }
+      } catch (_) {
+        // Tried again below.
+      }
+      begin(after: const Duration(hours: 3));
+    });
+  }
+
+  Future<void> _askServer() async {
+    final client = _http ?? http.Client();
+    try {
+      final r = await client.get(Uri.parse('${AccountClient.server}/rest/v1/app_flags?name=eq.identity&select=enabled'), headers: AccountClient.open).timeout(const Duration(seconds: 15));
+      if (r.statusCode == 200) tell(r.body);
+    } catch (_) {
+      // The last answer holds.
+    } finally {
+      if (_http == null) client.close();
+    }
+  }
+
+  /// Takes the server's word on whether this is used.
+  @visibleForTesting
+  void tell(String body) {
+    final list = jsonDecode(body);
+    final said = list is List && list.isNotEmpty && list.first is Map ? (list.first as Map)['enabled'] : null;
+    if (said is! bool || said == on) return;
+    _off = !said;
+    app.store.setSetting('identity_off', said ? '0' : '1');
+    if (!said && running) stop();
+    app.changed();
   }
 
   String _category(Title t) => {for (final v in app.versions(t)) app.shelf(t.kind).categoryNames[v.categoryId] ?? ''}.where((c) => c.isNotEmpty).join('، ');
@@ -93,7 +298,7 @@ class Census extends ChangeNotifier {
   /// Waits for its turn, so that neither TMDB nor the source is asked too often.
   Future<void> _turn(bool source) async {
     final now = DateTime.now(), before = source ? _sourceAt : _tmdbAt;
-    final mine = before.isAfter(now) ? before : now, next = mine.add(Duration(milliseconds: source ? 450 : 55));
+    final mine = before.isAfter(now) ? before : now, next = mine.add(Duration(milliseconds: source ? (gentle ? 1500 : 450) : (gentle ? 120 : 55)));
     source ? _sourceAt = next : _tmdbAt = next;
     await Future<void>.delayed(mine.difference(now));
   }
@@ -106,8 +311,9 @@ class Census extends ChangeNotifier {
     problem = '';
     final run = ++_run;
     notifyListeners();
-    // In no order, so the part that is done tells of the whole from the first minutes.
-    final left = [for (final k in TitleKind.values) for (final t in app.shelf(k).titles) if (!_all.containsKey(t.key)) t]..shuffle();
+    // The newest first; in no order when it is watched, so the part that is done tells of the whole.
+    final left = [for (final k in TitleKind.values) for (final t in app.shelf(k).titles) if (!_all.containsKey(t.key)) t];
+    gentle ? left.sort((a, b) => a.added.compareTo(b.added)) : left.shuffle();
     Future<void> work() async {
       while (left.isNotEmpty && run == _run) {
         while (players > 0 && run == _run) {
@@ -122,6 +328,10 @@ class Census extends ChangeNotifier {
     if (run != _run) return;
     running = false;
     notifyListeners();
+    if (left.isEmpty && on) {
+      app.letterboxd.apply();
+      app.changed();
+    }
   }
 
   Future<void> _count(Title t, Ask ask, int run) async {
@@ -156,6 +366,7 @@ class Census extends ChangeNotifier {
         problem = '';
         final wrong = k.sure && _refused[t.key] == k.tmdb;
         _all[t.key] = Counted(t, category, k, wrong: wrong);
+        if (!wrong) _learn(t, k);
         // What waits for the source is asked again next time.
         if (!later || k.sure) _keep(t, k, wrong: wrong);
         _tell();
@@ -170,8 +381,8 @@ class Census extends ChangeNotifier {
     }
   }
 
-  void _keep(Title t, Known k, {bool wrong = false}) => _db?.execute('INSERT OR REPLACE INTO known VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-      [_source, t.key, k.tmdb, k.how, k.name, k.year, k.poster, k.others, wrong ? 1 : 0, DateTime.now().millisecondsSinceEpoch, _rules]);
+  void _keep(Title t, Known k, {bool wrong = false}) => _db?.execute('INSERT OR REPLACE INTO known (source, grp, tmdb, how, name, year, poster, others, wrong, at, rules, names) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+      [_source, t.key, k.tmdb, k.how, k.name, k.year, k.poster, k.others, wrong ? 1 : 0, DateTime.now().millisecondsSinceEpoch, _rules, k.names.join('\n')]);
 
   void _tell() {
     final now = DateTime.now();
@@ -190,6 +401,7 @@ class Census extends ChangeNotifier {
   void mark(Counted c, bool wrong) {
     _all[c.title.key] = Counted(c.title, c.category, c.known, wrong: wrong);
     _keep(c.title, c.known, wrong: wrong);
+    if (c.known.tmdb case final id?) wrong ? _byId[id * 2 + c.title.kind.index]?.remove(c.title.key) : _learn(c.title, c.known);
     notifyListeners();
   }
 
@@ -199,6 +411,9 @@ class Census extends ChangeNotifier {
     _source = app.source;
     _db ??= sqlite3.openInMemory();
     _all.addAll({for (final c in list) c.title.key: c});
+    for (final c in list) {
+      if (!c.wrong) _learn(c.title, c.known);
+    }
     running = on;
   }
 
@@ -242,6 +457,7 @@ class Census extends ChangeNotifier {
   @override
   void dispose() {
     _run++;
+    _next?.cancel();
     _db?.dispose();
     super.dispose();
   }
