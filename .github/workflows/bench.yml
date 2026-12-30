@@ -1,0 +1,26 @@
+# Measures how well titles are recognised, on films whose real number is known.
+name: Bench
+on:
+  push: { branches: [main], paths: ['test/bench/**', 'lib/data/identity.dart', '.github/workflows/bench.yml'] }
+concurrency: { group: bench, cancel-in-progress: true }
+permissions: { contents: write }
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libsqlite3-dev
+      - run: flutter pub get
+      - env:
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
+        run: |
+          set -o pipefail
+          flutter test --reporter expanded --dart-define=TMDB_KEY="$TMDB_KEY" test/bench/identity_bench.dart 2>&1 | tee run.txt || { grep -E 'Error|error|Expected|Actual|dart:[0-9]' run.txt | head -20 | sed 's/^ */::error::/'; exit 1; }
+      - name: Keep the list
+        if: always()
+        run: |
+          mkdir keep && cp bench.txt keep/ && cd keep && git init -q && git checkout -qb bench && git config user.name ci && git config user.email ci@localhost
+          git add -A && git commit -qm "Bench $GITHUB_SHA" && git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" bench

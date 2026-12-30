@@ -63,6 +63,20 @@ class TmdbClient {
     return json is Map<String, dynamic> ? json : null;
   }
 
+  /// Asks without keeping the answer, for work that asks thousands of times. Waits when told to slow down.
+  Future<Map<String, dynamic>?> ask(String path, Map<String, String> query) async {
+    for (var i = 0;; i++) {
+      final res = await _send(Uri.https('api.themoviedb.org', '/3$path', query));
+      if (res.statusCode == 404) return null;
+      if (res.statusCode == 200) {
+        final json = jsonDecode(utf8.decode(res.bodyBytes));
+        return json is Map<String, dynamic> ? json : null;
+      }
+      if (i > 4 || (res.statusCode != 429 && res.statusCode < 500)) throw http.ClientException('${res.statusCode}');
+      await Future<void>.delayed(Duration(seconds: int.tryParse(res.headers['retry-after'] ?? '') ?? 1 + i * 2));
+    }
+  }
+
   static List<Map<String, dynamic>> _maps(Object? v) =>
       v is List ? v.whereType<Map<String, dynamic>>().toList() : const [];
 

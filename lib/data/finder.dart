@@ -18,17 +18,18 @@ const _idle = {'the', 'a', 'an', 'and', 'مسلسل', 'فيلم', 'فلم', 'cam
 const _roman = {'ii': '2', 'iii': '3', 'iv': '4', 'vi': '6', 'vii': '7', 'viii': '8', 'ix': '9'};
 const _seasons = {'season', 'الموسم', 'موسم', 'sezon'};
 
-/// A name's words, without what differs from one list to another.
-List<String> wordsOf(String name) {
-  var s = loose(cleanTitle(name.replaceAll(_origin, ' ').replaceAll('-', ' ')).$1).replaceAll(_quote, '');
-  _folded.forEach((k, v) => s = s.replaceAll(k, v));
+/// A name's words, without what differs from one list to another. Not [plain], they keep their own letters, fit for asking others.
+List<String> wordsOf(String name, {bool plain = true}) {
+  var s = cleanTitle(name.replaceAll(_origin, ' ').replaceAll('-', ' ')).$1;
+  s = (plain ? loose(s) : s.toLowerCase()).replaceAll(_quote, '');
+  if (plain) _folded.forEach((k, v) => s = s.replaceAll(k, v));
   final all = s.split(_apart).where((w) => w.isNotEmpty).toList(), out = <String>[];
   for (var i = 0; i < all.length; i++) {
     final w = all[i];
     if (_seasons.contains(w) && i > 0) {
       i++; // And its number.
     } else if (!_idle.contains(w) && !_part.hasMatch(w)) {
-      out.add(_roman[w] ?? w);
+      out.add(plain ? _roman[w] ?? w : w);
     }
   }
   return out.isEmpty ? all : out;
