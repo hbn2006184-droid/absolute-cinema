@@ -53,7 +53,8 @@ void main() {
     p.watching(film, pos: 60, seconds: 6000);
     await _wait(1200);
     final l = lines.single;
-    expect(l.got.first, (0, {'v': 1, 'client_id': Discord.appId}));
+    expect(l.got.first.$1, 0);
+    expect(l.got.first.$2, {'v': 1, 'client_id': Discord.appId});
     expect(l.got, hasLength(2));
     final a = last(l)!;
     expect((a['type'], a['details'], a['state']), (3, 'فلم', '2020'));
