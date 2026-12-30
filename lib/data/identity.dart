@@ -35,6 +35,9 @@ class _Film {
   Likeness like = Likeness.none;
   bool poster = false;
 
+  /// The very name, its "the" and "a" too: "The Road" is not "Road".
+  bool exact = false;
+
   static int? _yearOf(Map<String, dynamic> r) {
     final d = '${r['release_date'] ?? r['first_air_date'] ?? ''}';
     return d.length >= 4 ? int.tryParse(d.substring(0, 4)) : null;
@@ -108,6 +111,8 @@ final _tmdbPicture = RegExp(r'(/[A-Za-z0-9]{20,}\.(?:jpg|jpeg|png|webp))(?:$|\?)
 /// Finds out which film each title of a source is. Two things have to agree before anything is said:
 /// a wrong answer would show in every page, while no answer leaves things as they are.
 class Recogniser {
+  static final _article = RegExp(r'^(the|an?)\s', caseSensitive: false);
+  static String _very(String s) => _article.firstMatch(s.trimLeft())?[1]?.toLowerCase() ?? '';
   Recogniser(this.ask, {this.about});
   final Ask ask;
 
@@ -169,6 +174,10 @@ class Recogniser {
     final same = fitting.isNotEmpty || year == null ? fitting : alike;
     if (year != null) {
       final right = same.where((f) => off(f) == 0).toList(), close = same.where(near).toList();
+      // The year speaks for one film and the exact name for another.
+      if (close.any((f) => f.exact) && right.isNotEmpty && !right.any((f) => f.exact)) return null;
+      // Two films of one name and one year.
+      if (right.length > 1) return switch (_far(right, 20, 100)) { final f? => _said(f, 'name'), _ => null };
       if (close.length == 1 && (off(close.first) == 0 || last)) return _said(close.first, 'name');
       if (close.length > 1) {
         // A little known film of the very year may stand beside a famous one that the list gave the next year.
@@ -191,17 +200,18 @@ class Recogniser {
       if (hint.from.isNotEmpty) return f.votes >= 5 || long ? _said(f, 'language') : null;
       // A long name that TMDB knows only once.
       if (long && list.length <= 3 && f.votes >= 3) return _said(f, 'name');
-      final rivals = list.where((o) => o != f && (o.like != Likeness.none || o.place < f.place) && fits(o) && o.votes * 5 > f.votes);
+      final rivals = list.where((o) => o != f && (o.like.index >= Likeness.likely.index || (o.like == Likeness.none && o.place < f.place)) && fits(o) && o.votes * 5 > f.votes);
       return f.votes >= 20 && rivals.isEmpty ? _said(f, 'name') : null;
     }
     if (same.length > 1) {
-      return switch (hint.from.isNotEmpty ? _far(same, 10, 20) : _far(same, 100, 1000)) { final f? => _said(f, 'famous'), _ => null };
+      return switch (hint.from.isNotEmpty ? _far(same, 10, 20) : _far(same, 100, 1000)) { final f? when f.exact => _said(f, 'famous'), _ => null };
     }
     return null;
   }
 
   Future<Known> know(Title listed, {String category = ''}) async {
     final t = tidied(listed), written = _writtenIn(listed.rawName, category);
+    final article = _very(cleanTitle((t.rawName.isEmpty ? t.name : t.rawName).replaceFirst(RegExp(r'^\s*[\[(|]*\s*[A-Z]{2,4}\s*[\])|:]+\s*'), '')).$1);
     final names = namesOf(t), picture = pictureOf(t.poster), hint = hintOf(t.rawName, category);
     final found = <int, _Film>{};
     void take(List<_Film> list) {
@@ -215,6 +225,7 @@ class Recogniser {
           for (final o in f.names) {
             final l = likeness(n, o);
             if (l.index > old.like.index) old.like = l;
+            if (l == Likeness.same && (_arabic.hasMatch(o) || article == _very(o))) old.exact = true;
           }
         }
         old.poster = old.poster || (picture != null && old.posters.contains(picture));
@@ -267,6 +278,7 @@ class Recogniser {
           for (final n in names) {
             final l = likeness(n, o);
             if (l.index > f.like.index) f.like = l;
+            if (l == Likeness.same && (_arabic.hasMatch(o) || article == _very(o))) f.exact = true;
           }
         }
       }
