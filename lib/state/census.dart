@@ -41,6 +41,10 @@ class Census extends ChangeNotifier {
         _http = client;
   bool _given;
 
+  /// Where the file is, for tests.
+  @visibleForTesting
+  static String? folder;
+
   @visibleForTesting
   Future<void> openWith(Database db) {
     _given = true;
@@ -130,6 +134,8 @@ class Census extends ChangeNotifier {
     }
   }
 
+  static Future<(List<_Row>, Map<String, int>)> _prepareAway(String path, String source) => Isolate.run(() => _prepare(path, source));
+
   static Map<String, int> _namesOf(List<_Row> rows) {
     final out = <String, int>{};
     for (final r in rows) {
@@ -160,8 +166,8 @@ class Census extends ChangeNotifier {
       rows = _read(_db!, source);
       names = _namesOf(rows);
     } else {
-      final path = p.join((await Place.support()).path, 'identity.sqlite');
-      (rows, names) = await Isolate.run(() => _prepare(path, source));
+      final path = p.join(folder ?? (await Place.support()).path, 'identity.sqlite');
+      (rows, names) = await _prepareAway(path, source);
       _db ??= sqlite3.open(path);
     }
     if (app.client == null || app.source != source) return;

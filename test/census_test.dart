@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:absolute_cinema/data/identity.dart';
 import 'package:absolute_cinema/data/models.dart';
 import 'package:absolute_cinema/data/store.dart';
@@ -132,5 +134,27 @@ void main() {
     final visit = Visit(s, const Viewer(id: 'x', name: 'x', avatar: 'fox'));
     final t = await visit.find(const ShowAbout(kind: TitleKind.movie, key: 'movie/حراره/1995', name: 'حرارة', copy: 'حرارة 1995 مترجم', year: 1995, tmdbId: 949, seconds: 10200));
     expect(t?.rawName, 'EN| Heat (1995)');
+  });
+
+  test('the file is kept between runs, and read away from the pictures', () async {
+    final dir = await Directory.systemTemp.createTemp('census');
+    Census.folder = dir.path;
+    addTearDown(() async {
+      Census.folder = null;
+      await dir.delete(recursive: true);
+    });
+    final s = app(() {});
+    final first = Census(s);
+    await first.start();
+    expect(first.known(TitleKind.movie), 1);
+    // The list fetched anew: nothing is lost.
+    await first.open();
+    expect(first.done(TitleKind.movie), 2);
+    first.dispose();
+    final again = Census(s);
+    await Future.wait([again.open(), again.open()]);
+    expect(again.idOf(s.movies.titles.first), 949);
+    expect(again.titleOf(const Title(kind: TitleKind.movie, id: 'l', key: 'k', name: 'Heat', year: 1995, available: false)), isNotNull);
+    again.dispose();
   });
 }

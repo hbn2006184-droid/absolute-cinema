@@ -36,4 +36,12 @@ void main() {
     expect(r.statusCode, 401);
   });
   test('subscriptions are closed without a pass', () => expectLater(client.subscriptions(nobody), fails(AccountProblem.signedOut)));
+  test('the switches are read by everyone and changed by nobody', () async {
+    final at = Uri.parse('${AccountClient.server}/rest/v1/app_flags?name=eq.identity&select=enabled');
+    final r = await http.get(at, headers: AccountClient.open);
+    expect(r.statusCode, 200);
+    expect(((jsonDecode(r.body) as List).single as Map)['enabled'], isA<bool>());
+    final w = await http.patch(at, headers: {...AccountClient.open, 'Content-Type': 'application/json'}, body: '{"enabled":false}');
+    expect(w.statusCode, anyOf(401, 403));
+  });
 }
