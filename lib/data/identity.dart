@@ -320,8 +320,12 @@ class Recogniser {
     if (_judge(t, found.values, t.year, hint, last: true) case final k? when !const {'famous', 'language'}.contains(k.how) || about == null) return k;
     // Without a year of its own, the year its category is for tells between films of one name.
     if (yearOfList(category) case final y? when t.year == null) {
-      final close = found.values.where((f) => f.like == Likeness.same && f.year != null && (f.year! - y).abs() <= 1 && !(hint.foreign && f.language == 'ar')).toList();
-      if (close.length == 1) return _said(close.first, 'category');
+      // Any other film of that name and time has to be seen first.
+      for (final other in [y, y - 1]) {
+        take(await _search(t, names.first, _arabic.hasMatch(names.first) ? 'ar' : 'en', year: other));
+      }
+      final close = found.values.where((f) => f.like == Likeness.same && f.exact && f.year != null && (f.year! - y).abs() <= 1 && !(hint.foreign && f.language == 'ar')).toList();
+      if (close.length == 1 && close.first.votes >= 3) return _said(close.first, 'category');
     }
     if (about != null) {
       final d = await about!(t);
