@@ -14,7 +14,7 @@ const _folded = {
 };
 // "TR", "[EN]" and the like, which say where a copy comes from and nothing about the film.
 final _origin = RegExp(r'^\s*[\[(|]*\s*[A-Z]{2,4}\s*(?:[\])|:]+|-\s)\s*|[\[(]\s*[A-Za-z]{2,5}\s*[\])]');
-final _quote = RegExp("['’‘`´]"), _apart = RegExp(r'[^\p{L}\p{N}\p{M}]+', unicode: true), _part = RegExp(r'^s\d{1,2}(e\d{1,3})?$');
+final _quote = RegExp("['’‘`´′]"), _apart = RegExp(r'[^\p{L}\p{N}\p{M}]+', unicode: true), _part = RegExp(r'^s\d{1,2}(e\d{1,3})?$');
 const _idle = {'the', 'a', 'an', 'and', 'مسلسل', 'فيلم', 'فلم', 'cam', 'hdcam', 'hdts', 'series', 'complete', 'كامل'};
 const _roman = {'ii': '2', 'iii': '3', 'iv': '4', 'vi': '6', 'vii': '7', 'viii': '8', 'ix': '9'};
 const _seasons = {'season', 'الموسم', 'موسم', 'sezon'};

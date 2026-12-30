@@ -45,13 +45,14 @@ class _Film {
 }
 
 final _arabic = RegExp('[\u0621-\u064a\u0671-\u06d3]'), _latin = RegExp('[A-Za-z\u00c0-\u024f]');
-final _marks = RegExp('[\u064b-\u0652\u0670]');
+final _marks = RegExp('[\u0640\u064b-\u0652\u0670]');
 
 /// What a tag or a category says of the language a film was made in.
 final _made = <String, RegExp>{
   'tr': RegExp(r'(?<![a-z])(tr|tur|turk\w*|türk\w*)(?![a-z])|تركي', caseSensitive: false),
   'ko': RegExp(r'(?<![a-z])(kr|kor|korea\w*|kdrama)(?![a-z])|كوري', caseSensitive: false),
-  'hi te ta ml kn pa bn': RegExp(r'(?<![a-z])(hindi|indian?|bollywood)(?![a-z])|هندي|هنديه', caseSensitive: false),
+  'hi te ta ml kn pa bn': RegExp(r'(?<![a-z])(hindi|indian?|bollywood|tamil|telugu|kannada|malayalam|punjabi|bangla|bengali|marathi|gujrati|gujarati)(?![a-z])|هندي|هنديه', caseSensitive: false),
+  'ur': RegExp(r'pakistan|باكستان', caseSensitive: false),
   'ja': RegExp(r'(?<![a-z])(jp|japan\w*|anime)(?![a-z])|ياباني|انمي|أنمي', caseSensitive: false),
   'fa': RegExp(r'(?<![a-z])(iran\w*|persian|farsi)(?![a-z])|[اإ]يران|فارسي', caseSensitive: false),
   'es': RegExp(r'(?<![a-z])(es|spanish)(?![a-z])|اسباني|إسباني', caseSensitive: false),
@@ -84,15 +85,41 @@ final _years = RegExp(r'[(\[]?\s*\b((?:19|20)\d\d)\s*[-–—]\s*(?:(?:19|20)\d\
 final _added = RegExp(r'(?<= )FR\s*$|\b(unrated|multi[- ]?sub)\b|صفحة imdb\s*\d*', caseSensitive: false);
 final _nth = RegExp(r'(?<=\s)(?:ج|الجزء)\s*[\d٠-٩]+(?=\s|$|\()');
 
+const _copyWords = 'english|hindi|tamil|telugu|telegu|kannada|malayaa?lam|bangla|bengali|marathi|guj[a]?rati|punjabi?|urdu|bhojpuri|turkish|french|freanch|spanish|german|italian|'
+    'portuguese|russian|korean|japanese|chinese|thai|arabic|persian|hin|eng|en|ar|fr|tam|tel|mal|ma|kan|kor|ban|ben|spa|tha|jap|jpn|pun|mar|multi|languages?|lang|audio|dual|'
+    'hindidub|dub|dubbed|sub|subs|subbed|hd|fhd|uhd|sd|4k|hq|pre|predvd|pre-?dvd|dvd|dvdscr|cam|hdcam|hdts|hdtc|web|complete|uncut|proper';
+final _copyBox = RegExp('[\\[({]\\s*(?:(?:$_copyWords)[\\s,+&/|-]*)+[\\])}]', caseSensitive: false);
+final _copyLoose = RegExp(r'(?<![a-z])(pre-?dvd|hdcam|hdts|dvdscr|fhd|uhd|hq|complete)(?![a-z])', caseSensitive: false);
+final _file = RegExp(r'[\s.\[(_-]+(?:480p|540p|720p|1080p|2160p|web-?dl|web-?rip|blu-?ray|b[rd]rip|hdrip|dvdrip|hdtv|x26[45]|h\.?26[45]|xvid)(?![a-z0-9]).*$', caseSensitive: false);
+final _cut = RegExp(r'(?<=[\s.])(extended|remastered|theatrical|directors? cut|akwam|yify)(?=[\s.]|$)', caseSensitive: false);
+
+/// "Walk.the.Line.EXTENDED.2005.720p.BrRip" and "Haq [Telugu PreDVD]" name a file or a copy; the film is what is left.
+String _unwrapped(String raw) {
+  var s = raw.replaceFirst(_file, ' ');
+  if (!s.trim().contains(' ') && '.'.allMatches(s).length >= 2 || RegExp(r'\w\.(19|20)\d\d(\.|\s*$)').hasMatch(s)) s = s.replaceAll('.', ' ');
+  s = s.replaceAll(_cut, ' ').replaceAll(_copyBox, ' ').replaceAll(_copyLoose, ' ');
+  // "2022 Plan A Plan B - 2022"
+  s = s.replaceFirstMapped(RegExp(r'^\s*((?:19|20)\d\d)\s+(.*\b\1\b.*)$'), (m) => m[2]!);
+  s = s.trim();
+  return s.isEmpty ? raw : s;
+}
+
+/// The one year a category is for: "ENGLISH 2024 - AR SUB". Ranges and collections say nothing.
+int? yearOfList(String category) {
+  final all = {for (final m in RegExp(r'(?<!\d)((?:19|20)\d\d)(?!\d)').allMatches(category)) int.parse(m[1]!)};
+  return all.length == 1 && !RegExp(r'\d{4}\s*[-–/]\s*\d').hasMatch(category) ? all.first : null;
+}
+
 /// The name without what lists add to it: "(2020-2026)" is when a series began and ended, "ج2" its second part.
 Title tidied(Title t) {
   final raw = t.rawName.isEmpty ? t.name : t.rawName;
-  final s = raw
+  var s = _unwrapped(raw)
       .replaceAllMapped(_years, (m) => ' (${m[1]}) ')
       .replaceAllMapped(_twoYears, (m) => ' (${m[1]}) ')
       .replaceAll(_added, ' ')
       .replaceAll(_nth, ' ')
       .trim();
+  s = t.kind == TitleKind.series ? s.replaceFirst(RegExp(r'^\d{1,2}\s+(?=[ء-ي])'), '') : s;
   if (s == raw || s.isEmpty) return t;
   return Title(kind: t.kind, id: t.id, key: t.key, name: t.name, rawName: s, poster: t.poster, year: cleanTitle(s).$2 ?? t.year, categoryId: t.categoryId, tmdbId: t.tmdbId, ext: t.ext);
 }
@@ -251,6 +278,12 @@ class Recogniser {
           take(await _search(t, name, language, year: t.year));
           if (_judge(t, found.values, t.year, hint) case final k?) return k;
         }
+        if (language == written && !_arabic.hasMatch(name)) {
+          final more = await _search(t, name, 'en');
+          take(more);
+          if (_judge(t, found.values, t.year, hint) case final k?) return k;
+          list = [...list, ...more];
+        }
         if (list.isNotEmpty) break;
       }
     }
@@ -258,7 +291,8 @@ class Recogniser {
     if (picture != null && found.isNotEmpty) {
       final type = t.kind == TitleKind.movie ? 'movie' : 'tv';
       final likely = [...found.values]..sort((a, b) => a.like != b.like ? b.like.index - a.like.index : a.place - b.place);
-      for (final f in likely.take(4)) {
+      likely.removeWhere((f) => t.year != null && f.year != null && (f.year! - t.year!).abs() > 1);
+      for (final f in likely.take(10)) {
         final j = await ask('/$type/${f.id}/images', const {});
         final all = j?['posters'];
         if (all is List && all.any((p) => p is Map && p['file_path'] == picture)) {
@@ -284,6 +318,11 @@ class Recogniser {
       }
     }
     if (_judge(t, found.values, t.year, hint, last: true) case final k? when !const {'famous', 'language'}.contains(k.how) || about == null) return k;
+    // Without a year of its own, the year its category is for tells between films of one name.
+    if (yearOfList(category) case final y? when t.year == null) {
+      final close = found.values.where((f) => f.like == Likeness.same && f.year != null && (f.year! - y).abs() <= 1 && !(hint.foreign && f.language == 'ar')).toList();
+      if (close.length == 1) return _said(close.first, 'category');
+    }
     if (about != null) {
       final d = await about!(t);
       if (d != null) {
