@@ -1,0 +1,708 @@
+
+## English, year: 520 titles, right 97.9%, not told 1.9%, wrong 1
+none  movie ar "Mosul (2019)" is 618219 Mosul 2019; unsure, 3 alike
+none  movie ar "The Message (1976)" is 881210 The Message 1976; unsure, 13 alike
+none  movie es "[REC] (2007)" is 8329 [REC] 2007; unsure, 0 alike
+none  movie es "[REC]² (2009)" is 10664 [REC]² 2009; nothing, 0 alike
+none  movie fa "Taxi (2015)" is 320006 Taxi 2015; unsure, 12 alike
+none  series tr "Legacy (2020)" is 100868 Legacy 2020; unsure, 8 alike
+none  series ar "The Choice (2020)" is 102045 The Choice 2020; unsure, 5 alike
+none  series ar "Apartment Works (2024)" is 246244 Apartment Works 2024; unsure, 2 alike
+WRONG series ar "The End (2020)" is 102049 The End 2020; said 99552 The End 2020 by name
+none  series hi "The Railway Men - The Untold Story of Bhopal 1984 (2023)" is 213895 The Railway Men - The Untold Story of Bhopal 1984 2023; unsure, 1 alike
+none  series fa "Bitter Coffee (2010)" is 34277 Bitter Coffee 2010; unsure, 2 alike
+
+## English, no year: 520 titles, right 72.1%, not told 27.7%, wrong 1
+none  movie en "EN| The Avengers FHD" is 24428 The Avengers 2012; unsure, 2 alike
+none  movie en "EN| Wonder Woman FHD" is 297762 Wonder Woman 2017; unsure, 5 alike
+none  movie en "EN| The Lion King FHD" is 8587 The Lion King 1994; unsure, 3 alike
+none  movie en "EN| Arrival FHD" is 329865 Arrival 2016; unsure, 17 alike
+none  movie en "EN| The Mask FHD" is 854 The Mask 1994; unsure, 7 alike
+none  movie en "EN| Mr. & Mrs. Smith FHD" is 787 Mr. & Mrs. Smith 2005; unsure, 2 alike
+none  movie tr "EN| Miracle in Cell No. 7 FHD" is 637920 Miracle in Cell No. 7 2019; unsure, 4 alike
+none  movie tr "EN| Winter Sleep FHD" is 265169 Winter Sleep 2014; unsure, 5 alike
+none  movie tr "EN| My Father and My Son FHD" is 13393 My Father and My Son 2005; unsure, 8 alike
+none  movie tr "EN| Baskin FHD" is 334394 Baskin 2015; unsure, 5 alike
+none  movie tr "EN| The Bandit FHD" is 26900 The Bandit 1996; unsure, 9 alike
+none  movie tr "EN| Love Tactics FHD" is 927855 Love Tactics 2022; unsure, 2 alike
+none  movie tr "EN| Honeyland FHD" is 566213 Honeyland 2019; unsure, 2 alike
+none  movie tr "EN| A.R.O.G FHD" is 24426 A.R.O.G 2008; unsure, 1 alike
+none  movie tr "EN| Distant FHD" is 31026 Distant 2002; unsure, 6 alike
+none  movie tr "EN| Losers' Club FHD" is 60228 Losers' Club 2011; unsure, 3 alike
+none  movie tr "EN| Art of Love FHD" is 1248795 Art of Love 2024; unsure, 12 alike
+none  movie tr "EN| The Breath FHD" is 27957 The Breath 2009; unsure, 13 alike
+none  movie tr "EN| Tosun Pasha FHD" is 38794 Tosun Pasha 1976; unsure, 2 alike
+none  movie tr "EN| Money Trap FHD" is 577990 Money Trap 2019; unsure, 2 alike
+none  movie tr "EN| Pardon FHD" is 64433 Pardon 2005; unsure, 7 alike
+none  movie tr "EN| Innocence FHD" is 31413 Innocence 1997; unsure, 9 alike
+none  movie tr "EN| Oh Dear FHD" is 48763 Oh Dear 2010; unsure, 4 alike
+none  movie tr "EN| The Mountain FHD" is 246871 The Mountain 2012; unsure, 4 alike
+none  movie tr "EN| The Road FHD" is 52556 The Road 1982; unsure, 1 alike
+none  movie ar "EN| Mosul FHD" is 618219 Mosul 2019; unsure, 3 alike
+none  movie ar "EN| Caramel FHD" is 7973 Caramel 2007; unsure, 5 alike
+none  movie ar "EN| Omar FHD" is 187028 Omar 2013; unsure, 5 alike
+none  movie ar "EN| The Square FHD" is 159037 The Square 2013; unsure, 7 alike
+none  movie ar "EN| In Between FHD" is 412203 In Between 2016; unsure, 16 alike
+none  movie ar "EN| The Blue Elephant FHD" is 289510 The Blue Elephant 2014; unsure, 3 alike
+none  movie ar "EN| Clash FHD" is 393184 Clash 2016; unsure, 9 alike
+none  movie ar "EN| The Perfect Candidate FHD" is 618214 The Perfect Candidate 2020; unsure, 4 alike
+none  movie ar "EN| X-Large FHD" is 103376 X-Large 2011; unsure, 3 alike
+none  movie ar "EN| Divine Intervention FHD" is 27744 Divine Intervention 2002; unsure, 13 alike
+none  movie ar "EN| The Present FHD" is 678801 The Present 2020; unsure, 12 alike
+none  movie ar "EN| The Message FHD" is 881210 The Message 1976; unsure, 13 alike
+none  movie ar "EN| Diamond Dust FHD" is 515224 Diamond Dust 2018; unsure, 2 alike
+none  movie ko "EN| Oldboy FHD" is 670 Oldboy 2003; unsure, 4 alike
+none  movie ko "EN| The Host FHD" is 1255 The Host 2006; unsure, 15 alike
+none  movie ko "EN| The Wailing FHD" is 293670 The Wailing 2016; unsure, 2 alike
+none  movie ko "EN| #Alive FHD" is 614696 #Alive 2020; unsure, 6 alike
+none  movie ko "EN| Burning FHD" is 491584 Burning 2018; unsure, 6 alike
+none  movie ko "EN| Mother FHD" is 30018 Mother 2009; unsure, 8 alike
+none  movie ko "EN| Colony FHD" is 1375646 Colony 2026; unsure, 13 alike
+none  movie ko "EN| The Man from Nowhere FHD" is 51608 The Man from Nowhere 2010; unsure, 15 alike
+none  movie hi "EN| The Lunchbox FHD" is 191714 The Lunchbox 2013; unsure, 10 alike
+none  movie hi "EN| KILL FHD" is 1160018 KILL 2024; unsure, 2 alike
+none  movie hi "EN| Drishyam FHD" is 352173 Drishyam 2015; unsure, 5 alike
+none  movie hi "EN| Ghajini FHD" is 14070 Ghajini 2008; unsure, 2 alike
+none  movie hi "EN| Kuch Kuch Hota Hai FHD" is 11854 Kuch Kuch Hota Hai 1998; unsure, 2 alike
+none  movie es "EN| The Platform FHD" is 619264 The Platform 2019; unsure, 14 alike
+none  movie es "EN| [REC] FHD" is 8329 [REC] 2007; nothing, 0 alike
+none  movie es "EN| Roma FHD" is 426426 Roma 2018; unsure, 7 alike
+none  movie es "EN| The Secret in Their Eyes FHD" is 25376 The Secret in Their Eyes 2009; unsure, 2 alike
+none  movie es "EN| [REC]² FHD" is 10664 [REC]² 2009; nothing, 0 alike
+none  movie es "EN| Mirage FHD" is 529216 Mirage 2018; unsure, 20 alike
+none  movie es "EN| I Want You FHD" is 109689 I Want You 2012; unsure, 11 alike
+none  movie ja "EN| Grave of the Fireflies FHD" is 12477 Grave of the Fireflies 1988; unsure, 2 alike
+none  movie ja "EN| Kiki's Delivery Service FHD" is 16859 Kiki's Delivery Service 1989; unsure, 2 alike
+none  movie ja "EN| Ghost in the Shell FHD" is 9323 Ghost in the Shell 1995; unsure, 3 alike
+none  movie fa "EN| A Separation FHD" is 60243 A Separation 2011; unsure, 15 alike
+none  movie fa "EN| The Salesman FHD" is 375315 The Salesman 2016; unsure, 7 alike
+none  movie fa "EN| Under the Shadow FHD" is 375012 Under the Shadow 2016; unsure, 4 alike
+none  movie fa "EN| Children of Heaven FHD" is 21334 Children of Heaven 1997; unsure, 4 alike
+none  movie fa "EN| Taste of Cherry FHD" is 30020 Taste of Cherry 1997; unsure, 2 alike
+none  movie fa "EN| Taxi FHD" is 320006 Taxi 2015; unsure, 9 alike
+none  movie fa "EN| Close-Up FHD" is 30017 Close-Up 1990; unsure, 9 alike
+none  movie fa "EN| A Hero FHD" is 672208 A Hero 2021; unsure, 11 alike
+none  movie fa "EN| The Wind Will Carry Us FHD" is 43423 The Wind Will Carry Us 1999; unsure, 2 alike
+none  movie fa "EN| And Life Goes On FHD" is 83761 And Life Goes On 1992; unsure, 19 alike
+none  movie fa "EN| There Is No Evil FHD" is 667935 There Is No Evil 2020; unsure, 2 alike
+none  movie fr "EN| Martyrs FHD" is 9539 Martyrs 2008; unsure, 6 alike
+none  movie fr "EN| Taxi FHD" is 2330 Taxi 1998; unsure, 9 alike
+none  movie fr "EN| Love FHD" is 292431 Love 2015; unsure, 1 alike
+none  series en "EN| The Flash FHD" is 60735 The Flash 2014; unsure, 5 alike
+none  series en "EN| Knight Rider FHD" is 2384 Knight Rider 1982; unsure, 2 alike
+none  series tr "EN| Endless Love FHD" is 65555 Endless Love 2015; unsure, 11 alike
+none  series tr "EN| The Protector FHD" is 79026 The Protector 2018; unsure, 7 alike
+none  series tr "EN| Woman FHD" is 77532 Woman 2017; unsure, 2 alike
+none  series tr "EN| The Gift FHD" is 96348 The Gift 2019; unsure, 10 alike
+none  series tr "EN| Persona FHD" is 77994 Persona 2018; unsure, 7 alike
+none  series tr "EN| Wolf FHD" is 75365 Wolf 2018; unsure, 4 alike
+none  series tr "EN| Legacy FHD" is 100868 Legacy 2020; unsure, 8 alike
+none  series tr "EN| Mother FHD" is 68569 Mother 2016; unsure, 3 alike
+none  series tr "EN| The Club FHD" is 136125 The Club 2021; unsure, 1 alike
+none  series tr "EN| Forbidden Love FHD" is 17635 Forbidden Love 2008; unsure, 10 alike
+none  series tr "EN| Wild heart FHD" is 231503 Wild heart 2023; unsure, 3 alike
+none  series tr "EN| The Prince FHD" is 228853 The Prince 2023; unsure, 4 alike
+none  series tr "EN| The Yard FHD" is 78058 The Yard 2018; unsure, 3 alike
+none  series ar "EN| Paranormal FHD" is 106590 Paranormal 2020; unsure, 2 alike
+none  series ar "EN| El Kebeer Awi FHD" is 52698 El Kebeer Awi 2010; unsure, 2 alike
+none  series ar "EN| The Game FHD" is 98632 The Game 2020; unsure, 2 alike
+none  series ar "EN| The Choice FHD" is 102045 The Choice 2020; unsure, 4 alike
+none  series ar "EN| Apartment Works FHD" is 246244 Apartment Works 2024; unsure, 2 alike
+none  series ar "EN| The Assassins FHD" is 224882 The Assassins 2024; unsure, 4 alike
+none  series ar "EN| Grand Hotel FHD" is 71688 Grand Hotel 2016; unsure, 6 alike
+none  series ar "EN| Family Matter FHD" is 139471 Family Matter 2021; unsure, 8 alike
+none  series ar "EN| The End FHD" is 102049 The End 2020; unsure, 1 alike
+none  series ar "EN| Khawater FHD" is 57006 Khawater 2005; unsure, 1 alike
+none  series ar "EN| Lam Shamsiya FHD" is 260658 Lam Shamsiya 2025; unsure, 1 alike
+none  series ar "EN| Catalog FHD" is 252125 Catalog 2025; unsure, 1 alike
+none  series ar "EN| El Soffara FHD" is 221075 El Soffara 2023; unsure, 3 alike
+none  series ar "EN| Lab Coat FHD" is 219256 Lab Coat 2023; unsure, 1 alike
+none  series ar "EN| Rivo FHD" is 202722 Rivo 2022; unsure, 1 alike
+WRONG series ar "EN| Suits FHD" is 194677 Suits 2022; said 37680 Suits 2011 by famous
+none  series ar "EN| The Prince FHD" is 102041 The Prince 2020; unsure, 4 alike
+none  series ar "EN| Crashing Eid FHD" is 235914 Crashing Eid 2023; unsure, 1 alike
+none  series ar "EN| Haza El-Masa' FHD" is 56451 Haza El-Masa' 2017; unsure, 1 alike
+none  series ar "EN| Echoes of the Past FHD" is 246496 Echoes of the Past 2024; unsure, 2 alike
+none  series ar "EN| Kalam Asfar FHD" is 76650 Kalam Asfar 2018; unsure, 1 alike
+none  series ko "EN| True Beauty FHD" is 112888 True Beauty 2020; unsure, 3 alike
+none  series ko "EN| Boys Over Flowers FHD" is 16420 Boys Over Flowers 2009; unsure, 4 alike
+none  series ko "EN| Kingdom FHD" is 70593 Kingdom 2019; unsure, 8 alike
+none  series ko "EN| She Was Pretty FHD" is 63767 She Was Pretty 2015; unsure, 3 alike
+none  series ko "EN| The Glory FHD" is 136283 The Glory 2022; unsure, 4 alike
+none  series hi "EN| GHOUL FHD" is 80707 GHOUL 2018; unsure, 1 alike
+none  series hi "EN| The Family Man FHD" is 93352 The Family Man 2019; unsure, 8 alike
+none  series hi "EN| Scam 1992: The Harshad Mehta Story FHD" is 111188 Scam 1992: The Harshad Mehta Story 2020; unsure, 1 alike
+none  series hi "EN| Faltu FHD" is 213713 Faltu 2022; unsure, 2 alike
+none  series hi "EN| Bhagya Lakshmi FHD" is 130542 Bhagya Lakshmi 2021; unsure, 2 alike
+none  series hi "EN| The Railway Men - The Untold Story of Bhopal 1984 FHD" is 213895 The Railway Men - The Untold Story of Bhopal 1984 2023; unsure, 1 alike
+none  series es "EN| Rebelde FHD" is 12637 Rebelde 2004; unsure, 5 alike
+none  series ja "EN| One Piece FHD" is 37854 One Piece 1999; unsure, 4 alike
+none  series ja "EN| Death Note FHD" is 13916 Death Note 2006; unsure, 2 alike
+none  series ja "EN| The Seven Deadly Sins FHD" is 62104 The Seven Deadly Sins 2014; unsure, 6 alike
+none  series ja "EN| Dragon Ball FHD" is 12609 Dragon Ball 1986; unsure, 2 alike
+none  series ja "EN| Alice in Borderland FHD" is 110316 Alice in Borderland 2020; unsure, 2 alike
+none  series fa "EN| The Monster FHD" is 90751 The Monster 2019; unsure, 2 alike
+none  series fa "EN| The Heroes FHD" is 27745 The Heroes 2008; unsure, 6 alike
+none  series fa "EN| The Frog FHD" is 114514 The Frog 2020; unsure, 2 alike
+none  series fa "EN| Romance FHD" is 71126 Romance 2017; unsure, 2 alike
+none  series fa "EN| Bitter Coffee FHD" is 34277 Bitter Coffee 2010; unsure, 2 alike
+none  series fa "EN| Paytakht FHD" is 100754 Paytakht 2011; unsure, 1 alike
+none  series fa "EN| Dogm Nabash FHD" is 328134 Dogm Nabash 2024; unsure, 1 alike
+none  series fa "EN| Kouman FHD" is 327720 Kouman 2021; unsure, 1 alike
+none  series fa "EN| Medical Center FHD" is 127407 Medical Center 2011; unsure, 3 alike
+none  series fa "EN| On Tiptoes FHD" is 69 On Tiptoes 2002; unsure, 1 alike
+none  series fa "EN| Mortal Wound FHD" is 126552 Mortal Wound 2021; unsure, 1 alike
+none  series fa "EN| Imam Ali FHD" is 44058 Imam Ali 1997; unsure, 1 alike
+none  series fr "EN| Marianne FHD" is 92916 Marianne 2019; unsure, 3 alike
+none  series fr "EN| Vampires FHD" is 99935 Vampires 2020; unsure, 4 alike
+none  series fr "EN| The Returned FHD" is 46616 The Returned 2012; unsure, 2 alike
+none  series fr "EN| The Forest FHD" is 71967 The Forest 2017; unsure, 3 alike
+none  series fr "EN| The Smurfs FHD" is 123591 The Smurfs 2021; unsure, 3 alike
+
+## English, no year, category: 520 titles, right 94.0%, not told 6.0%, wrong 0
+none  movie en "EN| The Avengers FHD" is 24428 The Avengers 2012; unsure, 2 alike
+none  movie en "EN| Wonder Woman FHD" is 297762 Wonder Woman 2017; unsure, 5 alike
+none  movie en "EN| The Lion King FHD" is 8587 The Lion King 1994; unsure, 3 alike
+none  movie en "EN| Arrival FHD" is 329865 Arrival 2016; unsure, 17 alike
+none  movie en "EN| The Mask FHD" is 854 The Mask 1994; unsure, 7 alike
+none  movie en "EN| Mr. & Mrs. Smith FHD" is 787 Mr. & Mrs. Smith 2005; unsure, 2 alike
+none  movie tr "EN| Baskin FHD" is 334394 Baskin 2015; unsure, 5 alike
+none  movie tr "EN| The Breath FHD" is 27957 The Breath 2009; unsure, 13 alike
+none  movie tr "EN| The Road FHD" is 52556 The Road 1982; unsure, 1 alike
+none  movie hi "EN| Drishyam FHD" is 352173 Drishyam 2015; unsure, 5 alike
+none  movie hi "EN| Ghajini FHD" is 14070 Ghajini 2008; unsure, 2 alike
+none  movie es "EN| [REC] FHD" is 8329 [REC] 2007; nothing, 0 alike
+none  movie es "EN| [REC]² FHD" is 10664 [REC]² 2009; nothing, 0 alike
+none  movie fr "EN| Martyrs FHD" is 9539 Martyrs 2008; unsure, 6 alike
+none  movie fr "EN| Taxi FHD" is 2330 Taxi 1998; unsure, 9 alike
+none  movie fr "EN| Love FHD" is 292431 Love 2015; unsure, 1 alike
+none  series en "EN| The Flash FHD" is 60735 The Flash 2014; unsure, 5 alike
+none  series en "EN| Knight Rider FHD" is 2384 Knight Rider 1982; unsure, 2 alike
+none  series tr "EN| Wolf FHD" is 75365 Wolf 2018; unsure, 4 alike
+none  series tr "EN| The Club FHD" is 136125 The Club 2021; unsure, 1 alike
+none  series ar "EN| The End FHD" is 102049 The End 2020; unsure, 1 alike
+none  series hi "EN| Scam 1992: The Harshad Mehta Story FHD" is 111188 Scam 1992: The Harshad Mehta Story 2020; unsure, 1 alike
+none  series hi "EN| The Railway Men - The Untold Story of Bhopal 1984 FHD" is 213895 The Railway Men - The Untold Story of Bhopal 1984 2023; unsure, 1 alike
+none  series fa "EN| The Monster FHD" is 90751 The Monster 2019; unsure, 3 alike
+none  series fa "EN| The Heroes FHD" is 27745 The Heroes 2008; unsure, 6 alike
+none  series fa "EN| Romance FHD" is 71126 Romance 2017; unsure, 2 alike
+none  series fr "EN| Marianne FHD" is 92916 Marianne 2019; unsure, 3 alike
+none  series fr "EN| Vampires FHD" is 99935 Vampires 2020; unsure, 4 alike
+none  series fr "EN| The Returned FHD" is 46616 The Returned 2012; unsure, 2 alike
+none  series fr "EN| The Forest FHD" is 71967 The Forest 2017; unsure, 3 alike
+none  series fr "EN| The Smurfs FHD" is 123591 The Smurfs 2021; unsure, 3 alike
+
+## English, no year, poster: 520 titles, right 98.1%, not told 1.9%, wrong 0
+none  movie tr "EN| The Breath FHD" is 27957 The Breath 2009; unsure, 13 alike
+none  movie tr "EN| The Road FHD" is 52556 The Road 1982; unsure, 1 alike
+none  movie es "EN| [REC] FHD" is 8329 [REC] 2007; nothing, 0 alike
+none  movie es "EN| [REC]² FHD" is 10664 [REC]² 2009; nothing, 0 alike
+none  series tr "EN| Wolf FHD" is 75365 Wolf 2018; unsure, 4 alike
+none  series tr "EN| The Club FHD" is 136125 The Club 2021; unsure, 1 alike
+none  series ar "EN| The End FHD" is 102049 The End 2020; unsure, 1 alike
+none  series fa "EN| The Monster FHD" is 90751 The Monster 2019; unsure, 2 alike
+none  series fa "EN| The Heroes FHD" is 27745 The Heroes 2008; unsure, 6 alike
+none  series fa "EN| Romance FHD" is 71126 Romance 2017; unsure, 2 alike
+
+## English, no year, page: 520 titles, right 97.3%, not told 2.1%, wrong 3
+none  movie ar "EN| Mosul FHD" is 618219 Mosul 2019; unsure, 3 alike
+none  movie ar "EN| The Message FHD" is 881210 The Message 1976; unsure, 13 alike
+none  movie es "EN| [REC] FHD" is 8329 [REC] 2007; nothing, 0 alike
+none  movie es "EN| [REC]² FHD" is 10664 [REC]² 2009; nothing, 0 alike
+none  movie fa "EN| Taxi FHD" is 320006 Taxi 2015; unsure, 12 alike
+WRONG series tr "EN| Wolf FHD" is 75365 Wolf 2018; said 88823 Wolf 2019 by name
+none  series tr "EN| Legacy FHD" is 100868 Legacy 2020; unsure, 8 alike
+none  series ar "EN| The Choice FHD" is 102045 The Choice 2020; unsure, 5 alike
+none  series ar "EN| Apartment Works FHD" is 246244 Apartment Works 2024; unsure, 2 alike
+WRONG series ar "EN| The End FHD" is 102049 The End 2020; said 99552 The End 2020 by name
+none  series hi "EN| Scam 1992: The Harshad Mehta Story FHD" is 111188 Scam 1992: The Harshad Mehta Story 2020; unsure, 1 alike
+none  series hi "EN| The Railway Men - The Untold Story of Bhopal 1984 FHD" is 213895 The Railway Men - The Untold Story of Bhopal 1984 2023; unsure, 1 alike
+WRONG series fa "EN| The Heroes FHD" is 27745 The Heroes 2008; said 5365 Heroes 2007 by name
+none  series fa "EN| Bitter Coffee FHD" is 34277 Bitter Coffee 2010; unsure, 2 alike
+
+## Arabic, year: 398 titles, right 98.7%, not told 1.3%, wrong 0
+none  movie ar "الموصل (2019)" is 618219 Mosul 2019; unsure, 2 alike
+none  movie ar "الرسالة (1976)" is 881210 The Message 1976; unsure, 2 alike
+none  series ar "هذا المساء (2017)" is 56451 Haza El-Masa' 2017; unsure, 2 alike
+none  series hi "الشيطان (2020) مترجم" is 100911 Asur 2020; unsure, 1 alike
+none  series hi "رجال السكة الحديدية: كارثة بوبال 1984 (2023) مترجم" is 213895 The Railway Men - The Untold Story of Bhopal 1984 2023; unsure, 1 alike
+
+## Arabic, no year: 398 titles, right 86.7%, not told 13.3%, wrong 0
+none  movie en "الشيء مترجم" is 346364 IT 2017; unsure, 3 alike
+none  movie ar "الموصل" is 618219 Mosul 2019; unsure, 2 alike
+none  movie ar "عمر" is 187028 Omar 2013; unsure, 2 alike
+none  movie ar "المومياء" is 46707 The Night of Counting the Years 1969; unsure, 2 alike
+none  movie ar "الهدية" is 678801 The Present 2020; unsure, 3 alike
+none  movie ar "الرسالة" is 881210 The Message 1976; unsure, 2 alike
+none  movie hi "رؤية مترجم" is 352173 Drishyam 2015; unsure, 1 alike
+none  movie fa "قهرمان مترجم" is 672208 A Hero 2021; unsure, 2 alike
+none  series tr "مسلسل المؤسس عثمان مترجم" is 95603 Kuruluş Osman 2019; unsure, 3 alike
+none  series tr "مسلسل الذئب مترجم" is 75365 Wolf 2018; unsure, 3 alike
+none  series ar "مسلسل اللعبة" is 98632 The Game 2020; unsure, 2 alike
+none  series ar "مسلسل الاختيار" is 102045 The Choice 2020; unsure, 3 alike
+none  series ar "مسلسل Bling دبي" is 213272 Dubai Bling 2022; unsure, 2 alike
+none  series ar "مسلسل النهاية" is 102049 The End 2020; unsure, 2 alike
+none  series ar "مسلسل خواطر" is 57006 Khawater 2005; unsure, 1 alike
+none  series ar "مسلسل شارع الأعشى" is 283620 Al Aasha Street 2025; unsure, 1 alike
+none  series ar "مسلسل لام شمسية" is 260658 Lam Shamsiya 2025; unsure, 1 alike
+none  series ar "مسلسل كتالوج" is 252125 Catalog 2025; unsure, 1 alike
+none  series ar "مسلسل سفاح الجيزة" is 224927 The Giza Killer 2023; unsure, 1 alike
+none  series ar "مسلسل الصفارة" is 221075 El Soffara 2023; unsure, 1 alike
+none  series ar "مسلسل بالطو" is 219256 Lab Coat 2023; unsure, 1 alike
+none  series ar "مسلسل ريفو" is 202722 Rivo 2022; unsure, 1 alike
+none  series ar "مسلسل سوتس بالعربي" is 194677 Suits 2022; unsure, 1 alike
+none  series ar "مسلسل البرنس" is 102041 The Prince 2020; unsure, 1 alike
+none  series ar "مسلسل نسر الصعيد" is 79643 Eagle of Upper Egypt 2018; unsure, 1 alike
+none  series ar "مسلسل جايبة العيد" is 235914 Crashing Eid 2023; unsure, 1 alike
+none  series ar "مسلسل البيت بيتي" is 202040 The House is My Home 2022; unsure, 1 alike
+none  series ar "مسلسل هذا المساء" is 56451 Haza El-Masa' 2017; unsure, 2 alike
+none  series ar "مسلسل تحت الوصاية" is 220993 Taht El Wesaya 2023; unsure, 1 alike
+none  series ar "مسلسل مكتوب عليا!" is 194495 Date with Destiny 2022; unsure, 1 alike
+none  series ar "مسلسل كلام أصفر" is 76650 Kalam Asfar 2018; unsure, 1 alike
+none  series ar "مسلسل خلصانة بشياكة" is 71928 Ending with Style 2017; unsure, 1 alike
+none  series hi "مسلسل رجل العائلة مترجم" is 93352 The Family Man 2019; unsure, 2 alike
+none  series hi "مسلسل الجحيم مترجم" is 103051 Paatal Lok 2020; unsure, 1 alike
+none  series hi "مسلسل الشيطان مترجم" is 100911 Asur 2020; unsure, 1 alike
+none  series hi "مسلسل رجال السكة الحديدية: كارثة بوبال 1984 مترجم" is 213895 The Railway Men - The Untold Story of Bhopal 1984 2023; unsure, 1 alike
+none  series ja "مسلسل ون بيس مترجم" is 37854 One Piece 1999; unsure, 2 alike
+none  series fa "مسلسل يوسف الصديق مترجم" is 70802 Prophet Joseph 2009; unsure, 3 alike
+none  series fa "مسلسل هیولا مترجم" is 90751 The Monster 2019; unsure, 1 alike
+none  series fa "مسلسل مرد هزارچهره مترجم" is 115610 The Man with a Thousand Faces 2008; unsure, 1 alike
+none  series fa "مسلسل پهلوانان مترجم" is 27745 The Heroes 2008; unsure, 1 alike
+none  series fa "مسلسل قورباغه مترجم" is 114514 The Frog 2020; unsure, 1 alike
+none  series fa "مسلسل عاشقانه مترجم" is 71126 Romance 2017; unsure, 1 alike
+none  series fa "مسلسل قهوه تلخ مترجم" is 34277 Bitter Coffee 2010; unsure, 1 alike
+none  series fa "مسلسل پایتخت مترجم" is 100754 Paytakht 2011; unsure, 1 alike
+none  series fa "مسلسل مردان آنجلس مترجم" is 60332 Men of Anjolos 1997; unsure, 1 alike
+none  series fa "مسلسل مختار الثقفي مترجم" is 54467 The Mokhtar Narrative 2010; unsure, 1 alike
+none  series fa "مسلسل پوست شیر مترجم" is 210798 The Lion Skin 2022; unsure, 1 alike
+none  series fa "مسلسل ساختمان پزشکان مترجم" is 127407 Medical Center 2011; unsure, 1 alike
+none  series fa "مسلسل پاورچین‎ مترجم" is 69 On Tiptoes 2002; unsure, 1 alike
+none  series fa "مسلسل زخم کاری مترجم" is 126552 Mortal Wound 2021; unsure, 1 alike
+none  series fa "مسلسل امام علی مترجم" is 44058 Imam Ali 1997; unsure, 1 alike
+none  series fr "مسلسل الغابة مترجم" is 71967 The Forest 2017; unsure, 3 alike
+
+## Arabic, no year, category: 398 titles, right 98.0%, not told 2.0%, wrong 0
+none  movie en "الشيء مترجم" is 346364 IT 2017; unsure, 3 alike
+none  series tr "مسلسل الذئب مترجم" is 75365 Wolf 2018; unsure, 3 alike
+none  series ar "مسلسل النهاية" is 102049 The End 2020; unsure, 2 alike
+none  series ar "مسلسل هذا المساء" is 56451 Haza El-Masa' 2017; unsure, 2 alike
+none  series hi "مسلسل الشيطان مترجم" is 100911 Asur 2020; unsure, 1 alike
+none  series hi "مسلسل رجال السكة الحديدية: كارثة بوبال 1984 مترجم" is 213895 The Railway Men - The Untold Story of Bhopal 1984 2023; unsure, 1 alike
+none  series fa "مسلسل يوسف الصديق مترجم" is 70802 Prophet Joseph 2009; unsure, 1 alike
+none  series fr "مسلسل الغابة مترجم" is 71967 The Forest 2017; unsure, 3 alike
+
+## Arabic, no year, poster: 398 titles, right 99.7%, not told 0.3%, wrong 0
+none  series hi "مسلسل الشيطان مترجم" is 100911 Asur 2020; unsure, 1 alike
+
+## Arabic, no year, page: 398 titles, right 98.7%, not told 1.3%, wrong 0
+none  movie ar "الموصل" is 618219 Mosul 2019; unsure, 2 alike
+none  movie ar "الرسالة" is 881210 The Message 1976; unsure, 2 alike
+none  series ar "مسلسل هذا المساء" is 56451 Haza El-Masa' 2017; unsure, 2 alike
+none  series hi "مسلسل الشيطان مترجم" is 100911 Asur 2020; unsure, 1 alike
+none  series hi "مسلسل رجال السكة الحديدية: كارثة بوبال 1984 مترجم" is 213895 The Railway Men - The Untold Story of Bhopal 1984 2023; unsure, 1 alike
+
+## Both names: 302 titles, right 96.4%, not told 3.6%, wrong 0
+none  movie en "Deadpool 2 - ديدبول ٢ 2018" is 383498 Deadpool 2 2018; unsure, 0 alike
+none  movie en "Furious 7 - غاضب ٧ 2015" is 168259 Furious 7 2015; unsure, 0 alike
+none  movie tr "Miracle in Cell No. 7 - معجزة في الزنزانة ٧ 2019" is 637920 Miracle in Cell No. 7 2019; unsure, 0 alike
+none  movie tr "Recep Ivedik 3 - رجب إفديك 3 2010" is 32926 Recep Ivedik 3 2010; unsure, 0 alike
+none  movie tr "Recep Ivedik 4 - رجب إفديك 4 2014" is 257343 Recep Ivedik 4 2014; unsure, 0 alike
+none  movie ar "1000 Mabrouk - ١٠٠٠ مبروك 2009" is 44090 1000 Mabrouk 2009; unsure, 0 alike
+none  movie ar "The Message - الرسالة 1976" is 881210 The Message 1976; unsure, 13 alike
+none  movie hi "3 Idiots - 3 بلهاء 2009" is 20453 3 Idiots 2009; unsure, 0 alike
+none  series tr "Love 101 - عشق 101 2020" is 100897 Love 101 2020; unsure, 0 alike
+none  series ar "Dubai Bling - Bling دبي 2022" is 213272 Dubai Bling 2022; unsure, 0 alike
+none  series hi "The Railway Men - The Untold Story of Bhopal 1984 - رجال السكة الحديدية: كارثة بوبال 1984 2023" is 213895 The Railway Men - The Untold Story of Bhopal 1984 2023; unsure, 0 alike
+
+## French, no year: 308 titles, right 79.2%, not told 20.8%, wrong 0
+none  movie en "Avengers" is 24428 The Avengers 2012; unsure, 3 alike
+none  movie en "Le Roi lion" is 8587 The Lion King 1994; unsure, 2 alike
+none  movie tr "Winter Sleep" is 265169 Winter Sleep 2014; unsure, 6 alike
+none  movie tr "Honeyland" is 566213 Honeyland 2019; unsure, 2 alike
+none  movie tr "Uzak" is 31026 Distant 2002; unsure, 3 alike
+none  movie tr "Constantinople" is 89584 Conquest 1453 2012; unsure, 5 alike
+none  movie tr "Le Souffle" is 27957 The Breath 2009; unsure, 2 alike
+none  movie tr "Innocence" is 31413 Innocence 1997; unsure, 10 alike
+none  movie ar "Mosul" is 618219 Mosul 2019; unsure, 3 alike
+none  movie ar "Caramel" is 7973 Caramel 2007; unsure, 5 alike
+none  movie ar "Omar" is 187028 Omar 2013; unsure, 6 alike
+none  movie ar "Clash" is 393184 Clash 2016; unsure, 9 alike
+none  movie ar "La momie" is 46707 The Night of Counting the Years 1969; unsure, 7 alike
+none  movie ar "X Large" is 103376 X-Large 2011; unsure, 3 alike
+none  movie ar "Intervention Divine" is 27744 Divine Intervention 2002; unsure, 2 alike
+none  movie ar "The Present" is 678801 The Present 2020; unsure, 12 alike
+none  movie ar "No Surrender" is 521784 Karmouz War 2018; unsure, 5 alike
+none  movie ar "Le Message" is 881210 The Message 1976; unsure, 5 alike
+none  movie ko "Old Boy" is 670 Oldboy 2003; unsure, 7 alike
+none  movie ko "Mademoiselle" is 290098 The Handmaiden 2016; unsure, 11 alike
+none  movie ko "The Host" is 1255 The Host 2006; unsure, 18 alike
+none  movie ko "The Strangers" is 293670 The Wailing 2016; unsure, 10 alike
+none  movie ko "#Alive" is 614696 #Alive 2020; unsure, 8 alike
+none  movie ko "Burning" is 491584 Burning 2018; unsure, 6 alike
+none  movie ko "Mother" is 30018 Mother 2009; unsure, 8 alike
+none  movie ko "Colony" is 1375646 Colony 2026; unsure, 13 alike
+none  movie ko "The Man From Nowhere" is 51608 The Man from Nowhere 2010; unsure, 15 alike
+none  movie hi "The Lunchbox" is 191714 The Lunchbox 2013; unsure, 10 alike
+none  movie hi "Drishyam" is 352173 Drishyam 2015; unsure, 5 alike
+none  movie hi "Ghajini" is 14070 Ghajini 2008; unsure, 2 alike
+none  movie es "Roma" is 426426 Roma 2018; unsure, 9 alike
+none  movie es "Mirage" is 529216 Mirage 2018; unsure, 22 alike
+none  movie ja "Le Tombeau des Lucioles" is 12477 Grave of the Fireflies 1988; unsure, 3 alike
+none  movie ja "Kiki la petite sorcière" is 16859 Kiki's Delivery Service 1989; unsure, 2 alike
+none  movie ja "Le Vaisseau fantôme" is 81 Warriors of the Wind 1984; unsure, 5 alike
+none  movie ja "Ghost in the Shell" is 9323 Ghost in the Shell 1995; unsure, 3 alike
+none  movie ja "Le Vent se lève" is 149870 The Wind Rises 2013; unsure, 4 alike
+none  movie fa "Le Client" is 375315 The Salesman 2016; unsure, 4 alike
+none  movie fa "Under The Shadow" is 375012 Under the Shadow 2016; unsure, 4 alike
+none  movie fa "Le goût de la cerise" is 30020 Taste of Cherry 1997; unsure, 2 alike
+none  movie fa "Close-up" is 30017 Close-Up 1990; unsure, 11 alike
+none  movie fa "Un héros" is 672208 A Hero 2021; unsure, 1 alike
+none  movie fa "Et la vie continue" is 83761 And Life Goes On 1992; unsure, 2 alike
+none  series en "Flash" is 60735 The Flash 2014; unsure, 6 alike
+none  series tr "Tel père, telle fille" is 82369 My Little Girl 2018; unsure, 2 alike
+none  series tr "Wolf" is 75365 Wolf 2018; unsure, 5 alike
+none  series tr "Mother" is 68569 Mother 2016; unsure, 3 alike
+none  series tr "The Club" is 136125 The Club 2021; unsure, 1 alike
+none  series ar "Paranormal" is 106590 Paranormal 2020; unsure, 3 alike
+none  series ar "Echoes of the Past" is 246496 Echoes of the Past 2024; unsure, 2 alike
+none  series ko "True Beauty" is 112888 True Beauty 2020; unsure, 3 alike
+none  series ko "Boys Over Flowers" is 16420 Boys Over Flowers 2009; unsure, 4 alike
+none  series ko "Kingdom" is 70593 Kingdom 2019; unsure, 8 alike
+none  series ko "She Was Pretty" is 63767 She Was Pretty 2015; unsure, 3 alike
+none  series ko "W-Two Worlds" is 66330 W 2016; unsure, 2 alike
+none  series ko "The Glory" is 136283 The Glory 2022; unsure, 4 alike
+none  series hi "The Family Man" is 93352 The Family Man 2019; unsure, 8 alike
+none  series hi "Vetâla" is 103759 Betaal 2020; unsure, 2 alike
+none  series ja "One Piece" is 37854 One Piece 1999; unsure, 4 alike
+none  series ja "Death Note" is 13916 Death Note 2006; unsure, 2 alike
+none  series ja "The Seven Deadly Sins" is 62104 The Seven Deadly Sins 2014; unsure, 6 alike
+none  series ja "Dragon Ball" is 12609 Dragon Ball 1986; unsure, 2 alike
+none  series ja "Alice in Borderland" is 110316 Alice in Borderland 2020; unsure, 2 alike
+none  series fa "Kouman" is 327720 Kouman 2021; unsure, 1 alike
+
+## Romaji, no year: 33 titles, right 97.0%, not told 3.0%, wrong 0
+none  series ja "Imawa no Kuni no Alice" is 110316 Alice in Borderland 2020; unsure, 1 alike
+
+## Persian, no year: 38 titles, right 100.0%, not told 0.0%, wrong 0
+
+## Begun and ended: 260 titles, right 97.7%, not told 1.9%, wrong 1
+none  series tr "Legacy (2020-2024)" is 100868 Legacy 2020; unsure, 8 alike
+none  series ar "The Choice (2020-2024)" is 102045 The Choice 2020; unsure, 5 alike
+none  series ar "Apartment Works (2024-2028)" is 246244 Apartment Works 2024; unsure, 2 alike
+WRONG series ar "The End (2020-2024)" is 102049 The End 2020; said 99552 The End 2020 by name
+none  series hi "The Railway Men - The Untold Story of Bhopal 1984 (2023-2027)" is 213895 The Railway Men - The Untold Story of Bhopal 1984 2023; unsure, 1 alike
+none  series fa "Bitter Coffee (2010-2014)" is 34277 Bitter Coffee 2010; unsure, 2 alike
+
+## Copy after, no year: 520 titles, right 72.1%, not told 27.7%, wrong 1
+none  movie en "The Avengers (Telugu)" is 24428 The Avengers 2012; unsure, 2 alike
+none  movie en "Wonder Woman (Telugu)" is 297762 Wonder Woman 2017; unsure, 5 alike
+none  movie en "The Lion King (Telugu)" is 8587 The Lion King 1994; unsure, 3 alike
+none  movie en "Arrival (Telugu)" is 329865 Arrival 2016; unsure, 17 alike
+none  movie en "The Mask (Telugu)" is 854 The Mask 1994; unsure, 7 alike
+none  movie en "Mr. & Mrs. Smith (Telugu)" is 787 Mr. & Mrs. Smith 2005; unsure, 2 alike
+none  movie tr "Miracle in Cell No. 7 (Telugu)" is 637920 Miracle in Cell No. 7 2019; unsure, 4 alike
+none  movie tr "Winter Sleep (Telugu)" is 265169 Winter Sleep 2014; unsure, 5 alike
+none  movie tr "My Father and My Son (Telugu)" is 13393 My Father and My Son 2005; unsure, 8 alike
+none  movie tr "Baskin (Telugu)" is 334394 Baskin 2015; unsure, 5 alike
+none  movie tr "The Bandit (Telugu)" is 26900 The Bandit 1996; unsure, 9 alike
+none  movie tr "Love Tactics (Telugu)" is 927855 Love Tactics 2022; unsure, 2 alike
+none  movie tr "Honeyland (Telugu)" is 566213 Honeyland 2019; unsure, 2 alike
+none  movie tr "A.R.O.G (Telugu)" is 24426 A.R.O.G 2008; unsure, 1 alike
+none  movie tr "Distant (Telugu)" is 31026 Distant 2002; unsure, 6 alike
+none  movie tr "Losers' Club (Telugu)" is 60228 Losers' Club 2011; unsure, 3 alike
+none  movie tr "Art of Love (Telugu)" is 1248795 Art of Love 2024; unsure, 12 alike
+none  movie tr "The Breath (Telugu)" is 27957 The Breath 2009; unsure, 13 alike
+none  movie tr "Tosun Pasha (Telugu)" is 38794 Tosun Pasha 1976; unsure, 2 alike
+none  movie tr "Money Trap (Telugu)" is 577990 Money Trap 2019; unsure, 2 alike
+none  movie tr "Pardon (Telugu)" is 64433 Pardon 2005; unsure, 7 alike
+none  movie tr "Innocence (Telugu)" is 31413 Innocence 1997; unsure, 9 alike
+none  movie tr "Oh Dear (Telugu)" is 48763 Oh Dear 2010; unsure, 4 alike
+none  movie tr "The Mountain (Telugu)" is 246871 The Mountain 2012; unsure, 4 alike
+none  movie tr "The Road (Telugu)" is 52556 The Road 1982; unsure, 1 alike
+none  movie ar "Mosul (Telugu)" is 618219 Mosul 2019; unsure, 3 alike
+none  movie ar "Caramel (Telugu)" is 7973 Caramel 2007; unsure, 5 alike
+none  movie ar "Omar (Telugu)" is 187028 Omar 2013; unsure, 5 alike
+none  movie ar "The Square (Telugu)" is 159037 The Square 2013; unsure, 7 alike
+none  movie ar "In Between (Telugu)" is 412203 In Between 2016; unsure, 16 alike
+none  movie ar "The Blue Elephant (Telugu)" is 289510 The Blue Elephant 2014; unsure, 3 alike
+none  movie ar "Clash (Telugu)" is 393184 Clash 2016; unsure, 9 alike
+none  movie ar "The Perfect Candidate (Telugu)" is 618214 The Perfect Candidate 2020; unsure, 4 alike
+none  movie ar "X-Large (Telugu)" is 103376 X-Large 2011; unsure, 3 alike
+none  movie ar "Divine Intervention (Telugu)" is 27744 Divine Intervention 2002; unsure, 13 alike
+none  movie ar "The Present (Telugu)" is 678801 The Present 2020; unsure, 12 alike
+none  movie ar "The Message (Telugu)" is 881210 The Message 1976; unsure, 13 alike
+none  movie ar "Diamond Dust (Telugu)" is 515224 Diamond Dust 2018; unsure, 2 alike
+none  movie ko "Oldboy (Telugu)" is 670 Oldboy 2003; unsure, 4 alike
+none  movie ko "The Host (Telugu)" is 1255 The Host 2006; unsure, 15 alike
+none  movie ko "The Wailing (Telugu)" is 293670 The Wailing 2016; unsure, 2 alike
+none  movie ko "#Alive (Telugu)" is 614696 #Alive 2020; unsure, 6 alike
+none  movie ko "Burning (Telugu)" is 491584 Burning 2018; unsure, 6 alike
+none  movie ko "Mother (Telugu)" is 30018 Mother 2009; unsure, 8 alike
+none  movie ko "Colony (Telugu)" is 1375646 Colony 2026; unsure, 13 alike
+none  movie ko "The Man from Nowhere (Telugu)" is 51608 The Man from Nowhere 2010; unsure, 15 alike
+none  movie hi "The Lunchbox (Telugu)" is 191714 The Lunchbox 2013; unsure, 10 alike
+none  movie hi "KILL (Telugu)" is 1160018 KILL 2024; unsure, 2 alike
+none  movie hi "Drishyam (Telugu)" is 352173 Drishyam 2015; unsure, 5 alike
+none  movie hi "Ghajini (Telugu)" is 14070 Ghajini 2008; unsure, 2 alike
+none  movie hi "Kuch Kuch Hota Hai (Telugu)" is 11854 Kuch Kuch Hota Hai 1998; unsure, 2 alike
+none  movie es "The Platform (Telugu)" is 619264 The Platform 2019; unsure, 14 alike
+none  movie es "[REC] (Telugu)" is 8329 [REC] 2007; nothing, 0 alike
+none  movie es "Roma (Telugu)" is 426426 Roma 2018; unsure, 7 alike
+none  movie es "The Secret in Their Eyes (Telugu)" is 25376 The Secret in Their Eyes 2009; unsure, 2 alike
+none  movie es "[REC]² (Telugu)" is 10664 [REC]² 2009; nothing, 0 alike
+none  movie es "Mirage (Telugu)" is 529216 Mirage 2018; unsure, 20 alike
+none  movie es "I Want You (Telugu)" is 109689 I Want You 2012; unsure, 11 alike
+none  movie ja "Grave of the Fireflies (Telugu)" is 12477 Grave of the Fireflies 1988; unsure, 2 alike
+none  movie ja "Kiki's Delivery Service (Telugu)" is 16859 Kiki's Delivery Service 1989; unsure, 2 alike
+none  movie ja "Ghost in the Shell (Telugu)" is 9323 Ghost in the Shell 1995; unsure, 3 alike
+none  movie fa "A Separation (Telugu)" is 60243 A Separation 2011; unsure, 15 alike
+none  movie fa "The Salesman (Telugu)" is 375315 The Salesman 2016; unsure, 7 alike
+none  movie fa "Under the Shadow (Telugu)" is 375012 Under the Shadow 2016; unsure, 4 alike
+none  movie fa "Children of Heaven (Telugu)" is 21334 Children of Heaven 1997; unsure, 4 alike
+none  movie fa "Taste of Cherry (Telugu)" is 30020 Taste of Cherry 1997; unsure, 2 alike
+none  movie fa "Taxi (Telugu)" is 320006 Taxi 2015; unsure, 9 alike
+none  movie fa "Close-Up (Telugu)" is 30017 Close-Up 1990; unsure, 9 alike
+none  movie fa "A Hero (Telugu)" is 672208 A Hero 2021; unsure, 11 alike
+none  movie fa "The Wind Will Carry Us (Telugu)" is 43423 The Wind Will Carry Us 1999; unsure, 2 alike
+none  movie fa "And Life Goes On (Telugu)" is 83761 And Life Goes On 1992; unsure, 19 alike
+none  movie fa "There Is No Evil (Telugu)" is 667935 There Is No Evil 2020; unsure, 2 alike
+none  movie fr "Martyrs (Telugu)" is 9539 Martyrs 2008; unsure, 6 alike
+none  movie fr "Taxi (Telugu)" is 2330 Taxi 1998; unsure, 9 alike
+none  movie fr "Love (Telugu)" is 292431 Love 2015; unsure, 1 alike
+none  series en "The Flash (Telugu)" is 60735 The Flash 2014; unsure, 5 alike
+none  series en "Knight Rider (Telugu)" is 2384 Knight Rider 1982; unsure, 2 alike
+none  series tr "Endless Love (Telugu)" is 65555 Endless Love 2015; unsure, 11 alike
+none  series tr "The Protector (Telugu)" is 79026 The Protector 2018; unsure, 7 alike
+none  series tr "Woman (Telugu)" is 77532 Woman 2017; unsure, 2 alike
+none  series tr "The Gift (Telugu)" is 96348 The Gift 2019; unsure, 10 alike
+none  series tr "Persona (Telugu)" is 77994 Persona 2018; unsure, 7 alike
+none  series tr "Wolf (Telugu)" is 75365 Wolf 2018; unsure, 4 alike
+none  series tr "Legacy (Telugu)" is 100868 Legacy 2020; unsure, 8 alike
+none  series tr "Mother (Telugu)" is 68569 Mother 2016; unsure, 3 alike
+none  series tr "The Club (Telugu)" is 136125 The Club 2021; unsure, 1 alike
+none  series tr "Forbidden Love (Telugu)" is 17635 Forbidden Love 2008; unsure, 10 alike
+none  series tr "Wild heart (Telugu)" is 231503 Wild heart 2023; unsure, 3 alike
+none  series tr "The Prince (Telugu)" is 228853 The Prince 2023; unsure, 4 alike
+none  series tr "The Yard (Telugu)" is 78058 The Yard 2018; unsure, 3 alike
+none  series ar "Paranormal (Telugu)" is 106590 Paranormal 2020; unsure, 2 alike
+none  series ar "El Kebeer Awi (Telugu)" is 52698 El Kebeer Awi 2010; unsure, 2 alike
+none  series ar "The Game (Telugu)" is 98632 The Game 2020; unsure, 2 alike
+none  series ar "The Choice (Telugu)" is 102045 The Choice 2020; unsure, 4 alike
+none  series ar "Apartment Works (Telugu)" is 246244 Apartment Works 2024; unsure, 2 alike
+none  series ar "The Assassins (Telugu)" is 224882 The Assassins 2024; unsure, 4 alike
+none  series ar "Grand Hotel (Telugu)" is 71688 Grand Hotel 2016; unsure, 6 alike
+none  series ar "Family Matter (Telugu)" is 139471 Family Matter 2021; unsure, 8 alike
+none  series ar "The End (Telugu)" is 102049 The End 2020; unsure, 1 alike
+none  series ar "Khawater (Telugu)" is 57006 Khawater 2005; unsure, 1 alike
+none  series ar "Lam Shamsiya (Telugu)" is 260658 Lam Shamsiya 2025; unsure, 1 alike
+none  series ar "Catalog (Telugu)" is 252125 Catalog 2025; unsure, 1 alike
+none  series ar "El Soffara (Telugu)" is 221075 El Soffara 2023; unsure, 3 alike
+none  series ar "Lab Coat (Telugu)" is 219256 Lab Coat 2023; unsure, 1 alike
+none  series ar "Rivo (Telugu)" is 202722 Rivo 2022; unsure, 1 alike
+WRONG series ar "Suits (Telugu)" is 194677 Suits 2022; said 37680 Suits 2011 by famous
+none  series ar "The Prince (Telugu)" is 102041 The Prince 2020; unsure, 4 alike
+none  series ar "Crashing Eid (Telugu)" is 235914 Crashing Eid 2023; unsure, 1 alike
+none  series ar "Haza El-Masa' (Telugu)" is 56451 Haza El-Masa' 2017; unsure, 1 alike
+none  series ar "Echoes of the Past (Telugu)" is 246496 Echoes of the Past 2024; unsure, 2 alike
+none  series ar "Kalam Asfar (Telugu)" is 76650 Kalam Asfar 2018; unsure, 1 alike
+none  series ko "True Beauty (Telugu)" is 112888 True Beauty 2020; unsure, 3 alike
+none  series ko "Boys Over Flowers (Telugu)" is 16420 Boys Over Flowers 2009; unsure, 4 alike
+none  series ko "Kingdom (Telugu)" is 70593 Kingdom 2019; unsure, 8 alike
+none  series ko "She Was Pretty (Telugu)" is 63767 She Was Pretty 2015; unsure, 3 alike
+none  series ko "The Glory (Telugu)" is 136283 The Glory 2022; unsure, 4 alike
+none  series hi "GHOUL (Telugu)" is 80707 GHOUL 2018; unsure, 1 alike
+none  series hi "The Family Man (Telugu)" is 93352 The Family Man 2019; unsure, 8 alike
+none  series hi "Scam 1992: The Harshad Mehta Story (Telugu)" is 111188 Scam 1992: The Harshad Mehta Story 2020; unsure, 1 alike
+none  series hi "Faltu (Telugu)" is 213713 Faltu 2022; unsure, 2 alike
+none  series hi "Bhagya Lakshmi (Telugu)" is 130542 Bhagya Lakshmi 2021; unsure, 2 alike
+none  series hi "The Railway Men - The Untold Story of Bhopal 1984 (Telugu)" is 213895 The Railway Men - The Untold Story of Bhopal 1984 2023; unsure, 1 alike
+none  series es "Rebelde (Telugu)" is 12637 Rebelde 2004; unsure, 5 alike
+none  series ja "One Piece (Telugu)" is 37854 One Piece 1999; unsure, 4 alike
+none  series ja "Death Note (Telugu)" is 13916 Death Note 2006; unsure, 2 alike
+none  series ja "The Seven Deadly Sins (Telugu)" is 62104 The Seven Deadly Sins 2014; unsure, 6 alike
+none  series ja "Dragon Ball (Telugu)" is 12609 Dragon Ball 1986; unsure, 2 alike
+none  series ja "Alice in Borderland (Telugu)" is 110316 Alice in Borderland 2020; unsure, 2 alike
+none  series fa "The Monster (Telugu)" is 90751 The Monster 2019; unsure, 2 alike
+none  series fa "The Heroes (Telugu)" is 27745 The Heroes 2008; unsure, 6 alike
+none  series fa "The Frog (Telugu)" is 114514 The Frog 2020; unsure, 2 alike
+none  series fa "Romance (Telugu)" is 71126 Romance 2017; unsure, 2 alike
+none  series fa "Bitter Coffee (Telugu)" is 34277 Bitter Coffee 2010; unsure, 2 alike
+none  series fa "Paytakht (Telugu)" is 100754 Paytakht 2011; unsure, 1 alike
+none  series fa "Dogm Nabash (Telugu)" is 328134 Dogm Nabash 2024; unsure, 1 alike
+none  series fa "Kouman (Telugu)" is 327720 Kouman 2021; unsure, 1 alike
+none  series fa "Medical Center (Telugu)" is 127407 Medical Center 2011; unsure, 3 alike
+none  series fa "On Tiptoes (Telugu)" is 69 On Tiptoes 2002; unsure, 1 alike
+none  series fa "Mortal Wound (Telugu)" is 126552 Mortal Wound 2021; unsure, 1 alike
+none  series fa "Imam Ali (Telugu)" is 44058 Imam Ali 1997; unsure, 1 alike
+none  series fr "Marianne (Telugu)" is 92916 Marianne 2019; unsure, 3 alike
+none  series fr "Vampires (Telugu)" is 99935 Vampires 2020; unsure, 4 alike
+none  series fr "The Returned (Telugu)" is 46616 The Returned 2012; unsure, 2 alike
+none  series fr "The Forest (Telugu)" is 71967 The Forest 2017; unsure, 3 alike
+none  series fr "The Smurfs (Telugu)" is 123591 The Smurfs 2021; unsure, 3 alike
+
+## Copy after: 520 titles, right 98.1%, not told 1.7%, wrong 1
+none  movie ar "Mosul 2019 FHD [Hin+Tamil PreDVD]" is 618219 Mosul 2019; unsure, 3 alike
+none  movie ar "The Message 1976 FHD [Hin+Tamil PreDVD]" is 881210 The Message 1976; unsure, 13 alike
+none  movie es "[REC] 2007 FHD [Hin+Tamil PreDVD]" is 8329 [REC] 2007; unsure, 0 alike
+none  movie es "[REC]² 2009 FHD [Hin+Tamil PreDVD]" is 10664 [REC]² 2009; nothing, 0 alike
+none  movie fa "Taxi 2015 FHD [Hin+Tamil PreDVD]" is 320006 Taxi 2015; unsure, 12 alike
+none  series tr "Legacy 2020 FHD [Hin+Tamil PreDVD]" is 100868 Legacy 2020; unsure, 8 alike
+none  series ar "The Choice 2020 FHD [Hin+Tamil PreDVD]" is 102045 The Choice 2020; unsure, 5 alike
+none  series ar "Apartment Works 2024 FHD [Hin+Tamil PreDVD]" is 246244 Apartment Works 2024; unsure, 2 alike
+WRONG series ar "The End 2020 FHD [Hin+Tamil PreDVD]" is 102049 The End 2020; said 99552 The End 2020 by name
+none  series fa "Bitter Coffee 2010 FHD [Hin+Tamil PreDVD]" is 34277 Bitter Coffee 2010; unsure, 2 alike
+
+## File name: 520 titles, right 98.1%, not told 1.7%, wrong 1
+none  movie ar "Mosul.2019.720p.BluRay.x264.AAC-[YTS.MX]" is 618219 Mosul 2019; unsure, 3 alike
+none  movie ar "The.Message.1976.720p.BluRay.x264.AAC-[YTS.MX]" is 881210 The Message 1976; unsure, 13 alike
+none  movie es "[REC].2007.720p.BluRay.x264.AAC-[YTS.MX]" is 8329 [REC] 2007; unsure, 0 alike
+none  movie es "[REC]².2009.720p.BluRay.x264.AAC-[YTS.MX]" is 10664 [REC]² 2009; nothing, 0 alike
+none  movie fa "Taxi.2015.720p.BluRay.x264.AAC-[YTS.MX]" is 320006 Taxi 2015; unsure, 12 alike
+none  series tr "Legacy.2020.720p.BluRay.x264.AAC-[YTS.MX]" is 100868 Legacy 2020; unsure, 8 alike
+none  series ar "The.Choice.2020.720p.BluRay.x264.AAC-[YTS.MX]" is 102045 The Choice 2020; unsure, 5 alike
+none  series ar "Apartment.Works.2024.720p.BluRay.x264.AAC-[YTS.MX]" is 246244 Apartment Works 2024; unsure, 2 alike
+WRONG series ar "The.End.2020.720p.BluRay.x264.AAC-[YTS.MX]" is 102049 The End 2020; said 99552 The End 2020 by name
+none  series fa "Bitter.Coffee.2010.720p.BluRay.x264.AAC-[YTS.MX]" is 34277 Bitter Coffee 2010; unsure, 2 alike
+
+## Year of its list, no year: 520 titles, right 79.2%, not told 19.6%, wrong 6
+none  movie en "Arrival HD" is 329865 Arrival 2016; unsure, 17 alike
+none  movie tr "Miracle in Cell No. 7 HD" is 637920 Miracle in Cell No. 7 2019; unsure, 4 alike
+none  movie tr "Art of Love HD" is 1248795 Art of Love 2024; unsure, 12 alike
+none  movie tr "The Mountain HD" is 246871 The Mountain 2012; unsure, 8 alike
+none  movie ar "Capernaum HD" is 517814 Capernaum 2018; unsure, 1 alike
+none  movie ar "Wadjda HD" is 129112 Wadjda 2012; unsure, 1 alike
+none  movie ar "The Voice of Hind Rajab HD" is 1480382 The Voice of Hind Rajab 2025; unsure, 1 alike
+WRONG movie ar "Mosul HD" is 618219 Mosul 2019; said 594082 Mosul 2019 by category
+none  movie ar "No Other Land HD" is 1232493 No Other Land 2024; unsure, 1 alike
+none  movie ar "Caramel HD" is 7973 Caramel 2007; unsure, 5 alike
+none  movie ar "Where Do We Go Now? HD" is 77461 Where Do We Go Now? 2011; unsure, 1 alike
+none  movie ar "The White Helmets HD" is 416211 The White Helmets 2016; unsure, 1 alike
+none  movie ar "Theeb HD" is 287628 Theeb 2014; unsure, 1 alike
+none  movie ar "The Blue Caftan HD" is 958279 The Blue Caftan 2023; unsure, 1 alike
+none  movie ar "Omar HD" is 187028 Omar 2013; unsure, 5 alike
+none  movie ar "The Square HD" is 159037 The Square 2013; unsure, 8 alike
+none  movie ar "The Man Who Sold His Skin HD" is 669363 The Man Who Sold His Skin 2021; unsure, 1 alike
+none  movie ar "Cairo Station HD" is 47324 Cairo Station 1958; unsure, 1 alike
+none  movie ar "Much Loved HD" is 336805 Much Loved 2015; unsure, 1 alike
+none  movie ar "In Between HD" is 412203 In Between 2016; unsure, 18 alike
+none  movie ar "When Pigs Have Wings HD" is 77458 When Pigs Have Wings 2011; unsure, 1 alike
+none  movie ar "The Blue Elephant HD" is 289510 The Blue Elephant 2014; unsure, 3 alike
+none  movie ar "Clash HD" is 393184 Clash 2016; unsure, 9 alike
+none  movie ar "The Perfect Candidate HD" is 618214 The Perfect Candidate 2020; unsure, 4 alike
+none  movie ar "Halfaouine: Boy of the Terraces HD" is 44281 Halfaouine: Boy of the Terraces 1990; unsure, 1 alike
+none  movie ar "Tarek's Situation HD" is 42322 Tarek's Situation 2006; unsure, 1 alike
+none  movie ar "Zaki Chan HD" is 191159 Zaki Chan 2005; unsure, 1 alike
+none  movie ar "The Night of Counting the Years HD" is 46707 The Night of Counting the Years 1969; unsure, 1 alike
+none  movie ar "1000 Mabrouk HD" is 44090 1000 Mabrouk 2009; unsure, 1 alike
+none  movie ar "X-Large HD" is 103376 X-Large 2011; unsure, 3 alike
+none  movie ar "Bewildered Bolbol HD" is 57773 Bewildered Bolbol 2010; unsure, 1 alike
+none  movie ar "She Made Me a Criminal HD" is 48658 She Made Me a Criminal 2006; unsure, 1 alike
+none  movie ar "Divine Intervention HD" is 27744 Divine Intervention 2002; unsure, 13 alike
+none  movie ar "Maroun Returns to Beirut HD" is 1320485 Maroun Returns to Beirut 2024; unsure, 1 alike
+none  movie ar "200 Meters HD" is 727012 200 Meters 2020; unsure, 1 alike
+none  movie ar "The Present HD" is 678801 The Present 2020; unsure, 14 alike
+none  movie ar "Karmouz War HD" is 521784 Karmouz War 2018; unsure, 1 alike
+none  movie ar "Wajib HD" is 467263 Wajib 2017; unsure, 1 alike
+none  movie ar "Life's Speed Bump HD" is 191146 Life's Speed Bump 2006; unsure, 1 alike
+WRONG movie ar "The Message HD" is 881210 The Message 1976; said 26842 The Message 1976 by category
+none  movie ar "Layla M. HD" is 411038 Layla M. 2016; unsure, 1 alike
+none  movie ar "Diamond Dust HD" is 515224 Diamond Dust 2018; unsure, 2 alike
+none  movie ar "Sorry For Disturbance HD" is 60700 Sorry For Disturbance 2008; unsure, 1 alike
+none  movie ar "122 HD" is 512959 122 2019; unsure, 1 alike
+none  movie ko "#Alive HD" is 614696 #Alive 2020; unsure, 13 alike
+none  movie ko "Burning HD" is 491584 Burning 2018; unsure, 8 alike
+none  movie ko "Mother HD" is 30018 Mother 2009; unsure, 11 alike
+none  movie ko "The Man from Nowhere HD" is 51608 The Man from Nowhere 2010; unsure, 15 alike
+none  movie hi "KILL HD" is 1160018 KILL 2024; unsure, 2 alike
+none  movie es "[REC] HD" is 8329 [REC] 2007; unsure, 1 alike
+none  movie es "Roma HD" is 426426 Roma 2018; unsure, 9 alike
+none  movie es "[REC]² HD" is 10664 [REC]² 2009; nothing, 0 alike
+none  movie es "Mirage HD" is 529216 Mirage 2018; unsure, 21 alike
+none  movie es "I Want You HD" is 109689 I Want You 2012; unsure, 11 alike
+none  movie fa "Taxi HD" is 320006 Taxi 2015; unsure, 13 alike
+none  movie fr "Love HD" is 292431 Love 2015; unsure, 3 alike
+none  series tr "Endless Love HD" is 65555 Endless Love 2015; unsure, 11 alike
+none  series tr "Woman HD" is 77532 Woman 2017; unsure, 3 alike
+none  series tr "The Gift HD" is 96348 The Gift 2019; unsure, 10 alike
+none  series tr "Persona HD" is 77994 Persona 2018; unsure, 7 alike
+none  series tr "Wolf HD" is 75365 Wolf 2018; unsure, 5 alike
+none  series tr "Legacy HD" is 100868 Legacy 2020; unsure, 8 alike
+none  series ar "AlRawabi School for Girls HD" is 88516 AlRawabi School for Girls 2021; unsure, 1 alike
+none  series ar "Paranormal HD" is 106590 Paranormal 2020; unsure, 2 alike
+none  series ar "El Kebeer Awi HD" is 52698 El Kebeer Awi 2010; unsure, 2 alike
+none  series ar "Jinn HD" is 88589 Jinn 2019; unsure, 1 alike
+none  series ar "Omar HD" is 58887 Omar 2012; unsure, 1 alike
+none  series ar "Al Hayba HD" is 84299 Al Hayba 2017; unsure, 1 alike
+none  series ar "The Game HD" is 98632 The Game 2020; unsure, 3 alike
+none  series ar "Hidden Worlds HD" is 79640 Hidden Worlds 2018; unsure, 1 alike
+none  series ar "The Choice HD" is 102045 The Choice 2020; unsure, 6 alike
+none  series ar "Finding Ola HD" is 154810 Finding Ola 2022; unsure, 1 alike
+none  series ar "Apartment Works HD" is 246244 Apartment Works 2024; unsure, 2 alike
+none  series ar "Multifaceted HD" is 102376 Multifaceted 2020; unsure, 1 alike
+none  series ar "Autumn of the Heart HD" is 251691 Autumn of the Heart 2024; unsure, 1 alike
+none  series ar "The Assassins HD" is 224882 The Assassins 2024; unsure, 4 alike
+WRONG series ar "Grand Hotel HD" is 71688 Grand Hotel 2016; said 75221 Grand Hotel 2015 by category
+none  series ar "Family Matter HD" is 139471 Family Matter 2021; unsure, 8 alike
+none  series ar "Dubai Bling HD" is 213272 Dubai Bling 2022; unsure, 1 alike
+none  series ar "Fi Kol Osboa' Youm Gom'a HD" is 98793 Fi Kol Osboa' Youm Gom'a 2020; unsure, 1 alike
+WRONG series ar "The End HD" is 102049 The End 2020; said 99552 The End 2020 by category
+none  series ar "Khawater HD" is 57006 Khawater 2005; unsure, 1 alike
+none  series ar "Al Aasha Street HD" is 283620 Al Aasha Street 2025; unsure, 1 alike
+none  series ar "Lam Shamsiya HD" is 260658 Lam Shamsiya 2025; unsure, 1 alike
+none  series ar "Catalog HD" is 252125 Catalog 2025; unsure, 1 alike
+none  series ar "The Giza Killer HD" is 224927 The Giza Killer 2023; unsure, 1 alike
+none  series ar "El Soffara HD" is 221075 El Soffara 2023; unsure, 3 alike
+none  series ar "Lab Coat HD" is 219256 Lab Coat 2023; unsure, 1 alike
+none  series ar "Rivo HD" is 202722 Rivo 2022; unsure, 1 alike
+none  series ar "From El Haram Street To... HD" is 195504 From El Haram Street To... 2022; unsure, 1 alike
+WRONG series ar "Suits HD" is 194677 Suits 2022; said 37680 Suits 2011 by famous
+none  series ar "Abla Fahita: Drama Queen HD" is 104043 Abla Fahita: Drama Queen 2021; unsure, 1 alike
+WRONG series ar "The Prince HD" is 102041 The Prince 2020; said 98315 The Prince 2021 by category
+none  series ar "Eagle of Upper Egypt HD" is 79643 Eagle of Upper Egypt 2018; unsure, 1 alike
+none  series ar "Crashing Eid HD" is 235914 Crashing Eid 2023; unsure, 1 alike
+none  series ar "The House is My Home HD" is 202040 The House is My Home 2022; unsure, 1 alike
+none  series ar "Haza El-Masa' HD" is 56451 Haza El-Masa' 2017; unsure, 1 alike
+none  series ar "Echoes of the Past HD" is 246496 Echoes of the Past 2024; unsure, 2 alike
+none  series ar "Taht El Wesaya HD" is 220993 Taht El Wesaya 2023; unsure, 1 alike
+none  series ar "Date with Destiny HD" is 194495 Date with Destiny 2022; unsure, 1 alike
+none  series ar "Kalam Asfar HD" is 76650 Kalam Asfar 2018; unsure, 1 alike
+none  series ar "Ending with Style HD" is 71928 Ending with Style 2017; unsure, 1 alike
+none  series hi "Scam 1992: The Harshad Mehta Story HD" is 111188 Scam 1992: The Harshad Mehta Story 2020; unsure, 1 alike
+none  series hi "Faltu HD" is 213713 Faltu 2022; unsure, 2 alike
+none  series hi "Bhagya Lakshmi HD" is 130542 Bhagya Lakshmi 2021; unsure, 2 alike
+none  series hi "The Railway Men - The Untold Story of Bhopal 1984 HD" is 213895 The Railway Men - The Untold Story of Bhopal 1984 2023; unsure, 1 alike
+none  series fa "Bitter Coffee HD" is 34277 Bitter Coffee 2010; unsure, 2 alike
+none  series fr "The Forest HD" is 71967 The Forest 2017; unsure, 4 alike
+
+## Year one off: 520 titles, right 94.2%, not told 4.4%, wrong 7
+WRONG movie tr "The Breath (2010)" is 27957 The Breath 2009; said 1458511 Breath 2010 by name
+none  movie tr "The Mountain (2013)" is 246871 The Mountain 2012; unsure, 6 alike
+WRONG movie tr "The Road (1983)" is 52556 The Road 1982; said 517263 Road 1983 by name
+none  movie ar "Mosul (2020)" is 618219 Mosul 2019; unsure, 3 alike
+none  movie ar "The Square (2014)" is 159037 The Square 2013; unsure, 8 alike
+none  movie ar "The Present (2021)" is 678801 The Present 2020; unsure, 12 alike
+none  movie ar "The Message (1977)" is 881210 The Message 1976; unsure, 13 alike
+none  movie ko "#Alive (2021)" is 614696 #Alive 2020; unsure, 8 alike
+none  movie es "The Platform (2020)" is 619264 The Platform 2019; unsure, 14 alike
+none  movie es "[REC] (2008)" is 8329 [REC] 2007; unsure, 2 alike
+none  movie es "[REC]² (2010)" is 10664 [REC]² 2009; nothing, 0 alike
+none  movie fa "Taxi (2016)" is 320006 Taxi 2015; unsure, 9 alike
+none  movie fa "A Hero (2022)" is 672208 A Hero 2021; unsure, 16 alike
+none  movie fr "Mommy (2015)" is 265177 Mommy 2014; unsure, 13 alike
+none  series en "The Good Doctor (2018)" is 71712 The Good Doctor 2017; unsure, 4 alike
+WRONG series tr "Persona (2019)" is 77994 Persona 2018; said 87811 Persona 2019 by name
+WRONG series tr "Wolf (2019)" is 75365 Wolf 2018; said 88823 Wolf 2019 by name
+none  series tr "Legacy (2021)" is 100868 Legacy 2020; unsure, 8 alike
+none  series tr "Mother (2017)" is 68569 Mother 2016; unsure, 3 alike
+none  series tr "The Club (2022)" is 136125 The Club 2021; unsure, 1 alike
+none  series ar "The Game (2021)" is 98632 The Game 2020; unsure, 4 alike
+none  series ar "The Choice (2021)" is 102045 The Choice 2020; unsure, 4 alike
+none  series ar "Apartment Works (2025)" is 246244 Apartment Works 2024; unsure, 2 alike
+WRONG series ar "The End (2021)" is 102049 The End 2020; said 99552 The End 2020 by name
+WRONG series ar "The Prince (2021)" is 102041 The Prince 2020; said 98315 The Prince 2021 by name
+none  series hi "The Railway Men - The Untold Story of Bhopal 1984 (2024)" is 213895 The Railway Men - The Untold Story of Bhopal 1984 2023; unsure, 1 alike
+none  series fa "The Monster (2020)" is 90751 The Monster 2019; unsure, 2 alike
+WRONG series fa "The Heroes (2009)" is 27745 The Heroes 2008; said 39406 Heroes 2010 by name
+none  series fa "Romance (2018)" is 71126 Romance 2017; unsure, 2 alike
+none  series fa "Bitter Coffee (2011)" is 34277 Bitter Coffee 2010; unsure, 2 alike
