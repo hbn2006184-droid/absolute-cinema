@@ -49,7 +49,8 @@ void main() {
       return [for (final r in (j?['results'] as List? ?? const []).cast<Map<String, dynamic>>()) (l, r)];
     })) {
       final full = await _many(found, (x) async {
-        final ((kind, language, _), r) = x, type = kind == TitleKind.movie ? 'movie' : 'tv';
+        final ((kind, language, _), r) = x;
+        final type = kind == TitleKind.movie ? 'movie' : 'tv';
         final j = await db.ask('/$type/${r['id']}/translations', const {});
         final ar = [
           for (final t in (j?['translations'] as List? ?? const []).cast<Map<String, dynamic>>())
