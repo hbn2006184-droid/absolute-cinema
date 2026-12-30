@@ -381,8 +381,14 @@ class Census extends ChangeNotifier {
     }
   }
 
-  void _keep(Title t, Known k, {bool wrong = false}) => _db?.execute('INSERT OR REPLACE INTO known (source, grp, tmdb, how, name, year, poster, others, wrong, at, rules, names) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
-      [_source, t.key, k.tmdb, k.how, k.name, k.year, k.poster, k.others, wrong ? 1 : 0, DateTime.now().millisecondsSinceEpoch, _rules, k.names.join('\n')]);
+  void _keep(Title t, Known k, {bool wrong = false}) {
+    final at = DateTime.now().millisecondsSinceEpoch;
+    _rows[t.key] = (
+      key: t.key, tmdb: k.tmdb, how: k.how, name: k.name, year: k.year, poster: k.poster, others: k.others, wrong: wrong, rules: _rules, at: at, names: k.names, //
+    );
+    _db?.execute('INSERT OR REPLACE INTO known (source, grp, tmdb, how, name, year, poster, others, wrong, at, rules, names) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+      [_source, t.key, k.tmdb, k.how, k.name, k.year, k.poster, k.others, wrong ? 1 : 0, at, _rules, k.names.join('\n')]);
+  }
 
   void _tell() {
     final now = DateTime.now();
