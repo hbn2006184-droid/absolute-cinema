@@ -69,21 +69,25 @@ void main() {
     final ways = <String, String Function(_Real)>{
       'English, year': (r) => '${r.en} (${r.year})',
       'English, no year': (r) => 'EN| ${r.en} FHD',
-      'Arabic, year': (r) => r.ar.isEmpty ? '' : '${r.ar} (${r.year}) مترجم',
-      'Arabic, no year': (r) => r.ar.isEmpty ? '' : '${r.kind == TitleKind.series ? 'مسلسل ' : ''}${r.ar} مترجم',
+      'Arabic, year': (r) => r.ar.isEmpty ? '' : '${r.ar} (${r.year})${r.language == 'ar' ? '' : ' مترجم'}',
+      'Arabic, no year': (r) => r.ar.isEmpty ? '' : '${r.kind == TitleKind.series ? 'مسلسل ' : ''}${r.ar}${r.language == 'ar' ? '' : ' مترجم'}',
       'Both names': (r) => r.ar.isEmpty || r.ar == r.own ? '' : '${r.en} - ${r.ar} ${r.year}',
       'Year one off': (r) => '${r.en} (${(r.year ?? 2000) + 1})',
     };
+    const categories = {'en': 'ENGLISH MOVIES - أجنبي', 'tr': 'تركي', 'ar': 'أفلام عربية', 'ko': 'KOREAN', 'hi': 'هندي', 'es': 'SPANISH', 'ja': 'أنمي ياباني'};
     final out = StringBuffer();
     var allWrong = 0, all = 0;
     for (final w in ways.entries) {
-      for (final pictured in w.key == 'Arabic, no year' ? const [false, true] : const [false]) {
+      final no = w.key.endsWith('no year');
+      // What else the source may tell: a category by language, a picture of TMDB's, its own page with the year.
+      for (final more in [if (no) ...['', 'category', 'poster', 'page'] else '']) {
+        final pictured = more == 'poster';
         final list = real.where((r) => w.value(r).isNotEmpty && r.year != null).toList();
-        final said = await _many(list, (r) => me.know(_listed(r.kind, w.value(r), poster: pictured ? 'https://image.tmdb.org/t/p/w600_and_h900_bestv2${r.poster}' : '')));
+        final said = await _many(list, (r) => (more == 'page' ? Recogniser(db.ask, about: (_) async => Details(year: r.year)) : me).know(category: more == 'category' ? categories[r.language]! : '', _listed(r.kind, w.value(r), poster: pictured ? 'https://image.tmdb.org/t/p/w600_and_h900_bestv2${r.poster}' : '')));
         final right = [for (final (i, k) in said.indexed) if (k.tmdb == list[i].id) i].length, none = said.where((k) => !k.sure).length, wrong = list.length - right - none;
         all += list.length;
         allWrong += wrong;
-        final line = '${w.key}${pictured ? ', TMDB poster' : ''}: ${list.length} titles, right ${(right / list.length * 100).toStringAsFixed(1)}%, not told ${(none / list.length * 100).toStringAsFixed(1)}%, wrong $wrong';
+        final line = '${w.key}${more.isEmpty ? '' : ', $more'}: ${list.length} titles, right ${(right / list.length * 100).toStringAsFixed(1)}%, not told ${(none / list.length * 100).toStringAsFixed(1)}%, wrong $wrong';
         print('::notice::$line');
         out.writeln('\n## $line');
         for (final (i, k) in said.indexed) {

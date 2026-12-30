@@ -25,9 +25,11 @@ class _Film {
         names = {for (final n in [r['title'], r['name'], r['original_title'], r['original_name']]) if (n is String && n.trim().isNotEmpty) n},
         year = _yearOf(r),
         posters = {if (r['poster_path'] case final String p) p},
-        votes = (r['vote_count'] as num?)?.toInt() ?? 0;
+        votes = (r['vote_count'] as num?)?.toInt() ?? 0,
+        language = '${r['original_language'] ?? ''}';
   final int id, votes, place;
   final int? year;
+  final String language;
   final Set<String> names, posters;
   Likeness like = Likeness.none;
   bool poster = false;
@@ -39,6 +41,30 @@ class _Film {
 }
 
 final _arabic = RegExp('[\u0621-\u064a\u0671-\u06d3]'), _latin = RegExp('[A-Za-z\u00c0-\u024f]');
+final _marks = RegExp('[\u064b-\u0652\u0670]');
+
+/// What a tag or a category says of the language a film was made in.
+final _made = <String, RegExp>{
+  'tr': RegExp(r'(?<![a-z])(tr|tur|turk\w*|türk\w*)(?![a-z])|تركي', caseSensitive: false),
+  'ko': RegExp(r'(?<![a-z])(kr|kor|korea\w*|kdrama)(?![a-z])|كوري', caseSensitive: false),
+  'hi te ta ml kn pa bn': RegExp(r'(?<![a-z])(hindi|indian?|bollywood)(?![a-z])|هندي|هنديه', caseSensitive: false),
+  'ja': RegExp(r'(?<![a-z])(jp|japan\w*|anime)(?![a-z])|ياباني|انمي|أنمي', caseSensitive: false),
+  'fr': RegExp(r'(?<![a-z])(fr|french)(?![a-z])|فرنسي', caseSensitive: false),
+  'es': RegExp(r'(?<![a-z])(es|spanish)(?![a-z])|اسباني|إسباني', caseSensitive: false),
+  'ar': RegExp(r'(?<![a-z])(egypt\w*|syria\w*|iraq\w*|khal[iy]e?j\w*)(?![a-z])|عربي|مصري|سوري|عراقي|خليجي|لبناني|مغربي|كويتي|سعودي', caseSensitive: false),
+};
+final _translated = RegExp(r'مترجم|مدبلج|(?<![a-z])(sub|subs|subbed|dubbed)(?![a-z])', caseSensitive: false);
+
+/// The languages it may be from, and whether it is surely not an Arabic one. A list in many languages says nothing.
+({Set<String> from, bool foreign}) hintOf(String raw, String category) {
+  final tag = RegExp(r'^\s*[\[(|]*\s*([A-Z]{2,3})\s*[\])|:\-]').firstMatch(raw)?[1] ?? '';
+  final said = [for (final e in _made.entries) if (e.value.hasMatch(category) || (e.key != 'ar' && e.value.hasMatch(tag))) e.key];
+  // "Arabic subtitles" is no Arabic film.
+  final foreign = _translated.hasMatch('$raw $category');
+  if (foreign) said.remove('ar');
+  return (from: said.length == 1 ? said.first.split(' ').toSet() : const {}, foreign: foreign);
+}
+
 final _tmdbPicture = RegExp(r'(/[A-Za-z0-9]{20,}\.(?:jpg|jpeg|png|webp))(?:$|\?)');
 
 /// Finds out which film each title of a source is. Two things have to agree before anything is said:
@@ -85,8 +111,8 @@ class Recogniser {
     return by.first.votes >= least && (by.length < 2 || by.first.votes >= by[1].votes * times) ? by.first : null;
   }
 
-  /// What the films found say together. [alone] tells that the search gave one answer only.
-  Known? _judge(Title t, Iterable<_Film> all, int? year, {bool alone = false}) {
+  /// What the films found say together. [last] is when nothing more will be asked, so less sure ways may speak.
+  Known? _judge(Title t, Iterable<_Film> all, int? year, ({Set<String> from, bool foreign}) hint, {bool last = false, int? only}) {
     int? off(_Film f) => year == null || f.year == null ? null : (f.year! - year).abs();
     bool near(_Film f) => (off(f) ?? 9) <= 1;
     final list = all.toList();
@@ -98,36 +124,54 @@ class Recogniser {
     }
     if (pictured.length == 1) return _said(pictured.first, 'poster');
     if (pictured.length > 1) return null;
-    final same = list.where((f) => f.like == Likeness.same).toList();
+    // A film made in another language than the list says is another film of the same name.
+    bool fits(_Film f) => (hint.from.isEmpty || hint.from.contains(f.language)) && !(hint.foreign && f.language == 'ar');
+    final same = list.where((f) => f.like == Likeness.same && fits(f)).toList();
     if (year != null) {
       final right = same.where((f) => off(f) == 0).toList(), close = same.where(near).toList();
-      for (final l in [right, close]) {
-        if (l.length == 1) return _said(l.first, 'name');
-        if (l.length > 1) return switch (_far(l, 10, 20)) { final f? => _said(f, 'name'), _ => null };
+      if (close.length == 1 && (off(close.first) == 0 || last)) return _said(close.first, 'name');
+      if (close.length > 1) {
+        // A little known film of the very year may stand beside a famous one that the list gave the next year.
+        if (right.length == 1 && close.every((f) => identical(f, right.first) || f.votes < 20 * (right.first.votes + 5))) return _said(right.first, 'name');
+        return switch (_far(close, 20, 100)) { final f? => _said(f, 'name'), _ => null };
       }
-      final heard = list.where((f) => f.like == Likeness.likely && off(f) == 0).toList();
+      if (!last) return null;
+      final heard = list.where((f) => f.like == Likeness.likely && off(f) == 0 && fits(f)).toList();
       if (same.isEmpty && heard.length == 1) return _said(heard.first, 'sound');
-      // TMDB found it under a name that it does not show, and the year agrees.
-      if (alone && list.length == 1 && off(list.first) == 0) return _said(list.first, 'only');
-      // Lists give films a wrong year seldom, series often.
-      if (t.kind == TitleKind.movie) return null;
+      // TMDB found it alone under a name that it does not show, and the year agrees.
+      if (only != null && same.isEmpty) {
+        if (list.where((f) => f.id == only && off(f) == 0 && fits(f)).firstOrNull case final f?) return _said(f, 'only');
+      }
+      // Lists give films a wrong year seldom; series often carry the year of their newest season.
+      if (t.kind == TitleKind.movie || list.any((f) => off(f) == 0)) return null;
+      final before = same.where((f) => f.year != null && f.year! < year).toList();
+      return before.length == 1 && before.first.votes >= 20 && before.first.names.any((n) => n.trim().contains(' ')) ? _said(before.first, 'name') : null;
     }
-    if (same.length == 1 && (same.first.votes >= 50 || list.length == 1)) return _said(same.first, 'name');
-    if (same.length > 1) return switch (_far(same, 20, 200)) { final f? => _said(f, 'name'), _ => null };
+    if (!last) return null;
+    // Without a year the name must be a rare one, or the language must agree too.
+    if (same.length == 1) {
+      final f = same.first;
+      if (hint.from.isNotEmpty) return _said(f, 'language');
+      final rivals = list.where((o) => o != f && (o.like != Likeness.none || o.place < f.place) && fits(o) && o.votes * 5 > f.votes);
+      return f.votes >= 20 && rivals.isEmpty ? _said(f, 'name') : null;
+    }
+    if (same.length > 1) {
+      return switch (hint.from.isNotEmpty ? _far(same, 10, 20) : _far(same, 100, 1000)) { final f? => _said(f, 'famous'), _ => null };
+    }
     return null;
   }
 
-  Future<Known> know(Title t) async {
-    final names = namesOf(t), picture = pictureOf(t.poster);
+  Future<Known> know(Title t, {String category = ''}) async {
+    final names = namesOf(t), picture = pictureOf(t.poster), hint = hintOf(t.rawName, category);
     final found = <int, _Film>{};
-    void take(List<_Film> list, List<String> mine) {
+    void take(List<_Film> list) {
       for (final f in list) {
         final old = found.putIfAbsent(f.id, () => f);
         if (!identical(old, f)) {
           old.names.addAll(f.names);
           old.posters.addAll(f.posters);
         }
-        for (final n in mine) {
+        for (final n in names) {
           for (final o in f.names) {
             final l = likeness(n, o);
             if (l.index > old.like.index) old.like = l;
@@ -137,21 +181,23 @@ class Recogniser {
       }
     }
 
-    Known? answer;
-    for (final name in names) {
-      final ar = _arabic.hasMatch(name), language = ar ? 'ar' : 'en';
-      if (name.trim().isEmpty) continue;
-      // With the year first: it brings the right one up among many of the same name.
-      if (t.year != null) {
-        final list = await _search(t, name, language, year: t.year);
-        take(list, names);
-        answer = _judge(t, found.values, t.year, alone: name.contains(' '));
-        if (answer != null) return answer;
+    int? only;
+    for (final whole in names) {
+      final bare = whole.replaceAll(_marks, '');
+      for (final name in {whole, bare}) {
+        if (name.trim().isEmpty) continue;
+        final language = _arabic.hasMatch(name) ? 'ar' : 'en';
+        final list = await _search(t, name, language);
+        take(list);
+        if (_judge(t, found.values, t.year, hint) case final k?) return k;
+        // With the year it comes up among many of the same name.
+        if (t.year != null && (list.length > 8 || list.isEmpty)) {
+          take(await _search(t, name, language, year: t.year));
+          if (_judge(t, found.values, t.year, hint) case final k?) return k;
+        }
+        if (list.length == 1 && name.contains(' ')) only ??= list.first.id;
+        if (list.isNotEmpty) break;
       }
-      final list = await _search(t, name, language);
-      take(list, names);
-      answer = _judge(t, found.values, t.year, alone: list.length == 1 && name.contains(' '));
-      if (answer != null) return answer;
     }
     // Many lists take their pictures from TMDB. One film alone has each picture.
     if (picture != null && found.isNotEmpty) {
@@ -166,16 +212,22 @@ class Recogniser {
         }
       }
     }
+    if (_judge(t, found.values, t.year, hint, last: true, only: only) case final k? when k.how != 'famous' || about == null) return k;
     if (about != null) {
-      if (await _deep(t, found, names) case final k?) return k;
+      final d = await about!(t);
+      if (d != null) {
+        if (await _deep(t, d, found, names, hint, only) case final k?) return k;
+      }
+      // Its own page gives no year either, so nothing speaks against the famous one.
+      if (d?.year == null) {
+        if (_judge(t, found.values, t.year, hint, last: true, only: only) case final k?) return k;
+      }
     }
     return Known(null, found.isEmpty ? 'nothing' : 'unsure', others: found.values.where((f) => f.like.index >= Likeness.likely.index).length);
   }
 
   /// With the source's own page of the title: its number, its people, its year and length.
-  Future<Known?> _deep(Title t, Map<int, _Film> found, List<String> names) async {
-    final d = await about!(t);
-    if (d == null) return null;
+  Future<Known?> _deep(Title t, Details d, Map<int, _Film> found, List<String> names, ({Set<String> from, bool foreign}) hint, int? only) async {
     final type = t.kind == TitleKind.movie ? 'movie' : 'tv', year = t.year ?? d.year;
     bool lasts(Object? minutes) => minutes is num && d.minutes > 0 && (minutes - d.minutes).abs() <= 3;
     if (d.tmdbId ?? t.tmdbId case final id?) {
@@ -189,7 +241,19 @@ class Recogniser {
       }
     }
     if (d.year != null && t.year == null) {
-      if (_judge(t, found.values, d.year) case final k?) return k;
+      if (_judge(t, found.values, d.year, hint, last: true, only: only) case final k?) return k;
+      for (final n in names) {
+        for (final f in await _search(t, n, _arabic.hasMatch(n) ? 'ar' : 'en', year: d.year)) {
+          final old = found.putIfAbsent(f.id, () => f);
+          for (final o in f.names) {
+            for (final m in names) {
+              final l = likeness(m, o);
+              if (l.index > old.like.index) old.like = l;
+            }
+          }
+        }
+      }
+      if (_judge(t, found.values, d.year, hint, last: true, only: only) case final k?) return k;
     }
     if (t.kind != TitleKind.movie || year == null) return null;
     for (final (person, job) in [if (d.director.isNotEmpty) (d.director.split(RegExp('[,،/&]')).first.trim(), true), for (final p in d.cast.take(2)) (p.name, false)]) {
