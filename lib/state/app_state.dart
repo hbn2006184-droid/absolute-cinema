@@ -15,6 +15,7 @@ import '../data/xtream_client.dart';
 import '../data/account_client.dart';
 import 'account.dart';
 import 'bells.dart';
+import 'census.dart';
 import 'imdb.dart';
 import 'letterboxd.dart';
 import 'matches.dart';
@@ -94,6 +95,7 @@ class AppState extends ChangeNotifier {
   TmdbClient? tmdb;
   late final imdb = Imdb(this);
   late final tips = Tips(this);
+  late final census = Census(this);
   bool ready = false, refreshing = false;
 
   /// True while the very first download of a subscription runs, and how many of its three parts are done.

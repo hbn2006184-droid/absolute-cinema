@@ -7,6 +7,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../data/models.dart';
 import '../data/xtream_client.dart';
 import 'app_state.dart';
+import 'census.dart';
 import 'failover.dart';
 import 'prefs.dart';
 import 'tuning.dart';
@@ -16,6 +17,7 @@ enum PlaybackStatus { connecting, playing, reconnecting, failed }
 /// Plays one channel at a time and keeps it alive.
 class Playback extends ChangeNotifier {
   Playback(this.app) {
+    Census.players++;
     video = VideoController(player);
     _subs = [
       // Player error text can contain the stream address, so it is never shown or logged.
@@ -155,6 +157,7 @@ class Playback extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    Census.players--;
     _watch.cancel();
     _pending?.cancel();
     for (final s in _subs) {

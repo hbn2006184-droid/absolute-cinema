@@ -18,6 +18,7 @@ import '../state/prefs.dart';
 import '../state/updates.dart';
 import 'account_page.dart';
 import 'arrange_dialogs.dart';
+import 'census_page.dart';
 import 'first_run.dart';
 import 'link_page.dart';
 import 'login_page.dart';
@@ -298,6 +299,11 @@ class _SettingsPageState extends State<SettingsPage> {
             ], top: const Padding(
                 padding: EdgeInsets.all(28),
                 child: Align(alignment: AlignmentDirectional.centerStart, child: Logo(width: 96, on: C.panel)))),
+            if (Platform.isWindows && s.client != null)
+              _Group('التجارب', [
+                _Row('قياس التعرف على الأفلام', 'يشوف كم فلم ومسلسل باشتراكك ينعرف بالضبط، وما يغيّر أي صفحة',
+                    _do('افتح', () => unawaited(push(context, const EscapeOut(child: CensusPage()))))),
+              ]),
             _Group('المصادر', [
               _Row('معلومات الأفلام والصور', '\u2066This product uses the TMDB API but is not endorsed or certified by TMDB.\u2069',
                   _say('TMDB', ltr: true)),

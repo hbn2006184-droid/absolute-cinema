@@ -40,6 +40,9 @@ import 'package:absolute_cinema/ui/logo.dart';
 import 'package:absolute_cinema/ui/street_page.dart';
 import 'package:absolute_cinema/ui/person_page.dart';
 import 'package:absolute_cinema/ui/search_page.dart';
+import 'package:absolute_cinema/data/identity.dart';
+import 'package:absolute_cinema/state/census.dart';
+import 'package:absolute_cinema/ui/census_page.dart';
 import 'package:absolute_cinema/ui/settings_page.dart';
 import 'package:absolute_cinema/ui/shell.dart';
 import 'package:absolute_cinema/ui/title_page.dart';
@@ -354,6 +357,11 @@ void main() {
   ];
   testWidgets('choosing the film at the door', (t) => shoot(t, 'hall_choose', HallDoorPage(host: _zain, maybe: maybe, posed: const (VisitStep.film, 'ما تأكدنا يا واحد هو "أشرف تك" عندك، اختاره')), before: neighbours));
   testWidgets('phone, choosing the film at the door', (t) => phone(t, 'hall_choose', HallDoorPage(host: _zain, maybe: maybe, posed: const (VisitStep.film, 'ما تأكدنا يا واحد هو "أشرف تك" عندك، اختاره')), before: neighbours));
+  void counted(AppState s) => s.census.pose([
+        for (final (i, t) in [...s.movies.titles.take(24), ...s.series.titles.take(16)].indexed)
+          Counted(t, 'أكشن', i % 9 == 4 ? const Known(null, 'unsure') : Known(i, 'name', name: t.name, year: 2025, poster: '/p$i'), wrong: i == 5),
+      ], on: true);
+  testWidgets('how many are recognised', (t) => shoot(t, 'census', const CensusPage(), height: 1100, before: counted));
   testWidgets('the first row', (t) => shoot(t, 'hall_row', _hall(false), height: 810));
   testWidgets('the lights', (t) => shoot(t, 'hall_lights', _hall(true), height: 810));
   testWidgets('phone, the street', (t) => phone(t, 'street', const Shell(start: Section.street), before: neighbours));

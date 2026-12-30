@@ -12,6 +12,7 @@ import '../data/finder.dart' show placeOfEpisode;
 import '../data/models.dart';
 import '../data/xtream_client.dart';
 import '../state/app_state.dart';
+import '../state/census.dart';
 import '../state/prefs.dart';
 import '../state/street.dart';
 import '../state/tuning.dart';
@@ -109,6 +110,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
   @override
   void initState() {
     super.initState();
+    Census.players++;
     _subs = [
       // Player error text can contain the stream address, so it is never shown or logged.
       player.stream.error.listen((_) {
@@ -175,6 +177,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
   @override
   void dispose() {
     _closed = true;
+    Census.players--;
     widget.curtain?.filmReady();
     _save();
     _tick.cancel();
