@@ -155,6 +155,13 @@ jobs:
           if (State 'back') { Write-Host "::error::F11 did not bring the window back"; $bad = $true }
           $app.Refresh()
           if ($app.HasExited) { Write-Output "::error::The app closed by itself with code $($app.ExitCode)"; exit 1 }
+          # A second window beside it, with a place of its own.
+          $two = Start-Process $exe '--second' -PassThru; Start-Sleep 12; Shot 'second'
+          $app.Refresh(); $two.Refresh()
+          $own = Get-ChildItem $env:APPDATA -Recurse -Filter library.sqlite -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName.Substring($env:APPDATA.Length) }
+          Write-Host "::notice::Places: $($own -join ' | ')"
+          if ($app.HasExited -or $two.HasExited -or -not ($own -match 'absolute_cinema_second')) { Write-Host "::error::The second window did not open with a place of its own"; $bad = $true }
+          Stop-Process $two -ErrorAction SilentlyContinue
           Write-Output "::notice::Installer $([int]($setup.Length / 1MB)) MB, memory $([int]($app.WorkingSet64 / 1MB)) MB"
           Stop-Process $app
           # An update over the running app: it closes, and the new copy opens.

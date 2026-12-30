@@ -6,7 +6,6 @@ import 'package:flutter/material.dart' hide Title;
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../core/theme.dart';
 import '../data/finder.dart' show placeOfEpisode;
@@ -33,6 +32,7 @@ import 'player_panels.dart';
 import 'ticket.dart' show Curtain, stillRoute;
 import 'vod_chrome.dart';
 import 'widgets.dart' show Btn, Tone, say;
+import '../core/place.dart';
 
 /// Movies and episodes: remembers the place, retries, and moves on to the next episode.
 class VodPlayerPage extends StatefulWidget {
@@ -389,7 +389,7 @@ class _VodPlayerPageState extends State<VodPlayerPage> with PlayerHost<VodPlayer
       _since = at.inMilliseconds / 1000;
       // Straight from the source when anything went wrong before.
       if (_shared && _retries == 0) {
-        _tap = await Tap.open(url, agent: XtreamClient.userAgent, folder: '${(await getTemporaryDirectory()).path}/absolute_cinema_tap');
+        _tap = await Tap.open(url, agent: XtreamClient.userAgent, folder: '${(await Place.temp()).path}/absolute_cinema_tap');
         if (_closed || id != _openId) return _tap?.close();
         if (_listens && _tap != null) _opening = OpeningWatch(app.store, _title.key, e!.season, e.number, _hearBetween);
       }

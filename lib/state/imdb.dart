@@ -5,10 +5,10 @@ import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 import '../data/models.dart';
 import 'app_state.dart';
+import '../core/place.dart';
 
 /// What people on IMDb think of a title.
 typedef Score = ({double rating, int votes});
@@ -33,7 +33,7 @@ class Imdb extends ChangeNotifier {
   Future<void> start() async {
     _numbers = app.store.imdbNumbers();
     try {
-      final file = File(p.join((await getApplicationSupportDirectory()).path, 'imdb.bin'));
+      final file = File(p.join((await Place.support()).path, 'imdb.bin'));
       if (file.existsSync()) await _read(file);
       if (_all.isEmpty || DateTime.now().difference(file.lastModifiedSync()) > _fresh) {
         await fetch(file);

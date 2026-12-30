@@ -3,12 +3,12 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_windows/webview_windows.dart';
 
 import 'logo.dart';
 import 'widgets.dart';
+import '../core/place.dart';
 
 /// Plays a YouTube trailer inside the app, or in the browser when this device has no web view.
 Future<void> showTrailer(BuildContext context, String id) async {
@@ -52,7 +52,7 @@ class _TrailerState extends State<_Trailer> {
       await _web.setPopupWindowPolicy(WebviewPopupWindowPolicy.deny);
       await _web.setBackgroundColor(Colors.black);
       // YouTube only plays inside a page that has an address, so a small local page gets one.
-      final dir = Directory(p.join((await getApplicationSupportDirectory()).path, 'trailer'));
+      final dir = Directory(p.join((await Place.support()).path, 'trailer'));
       await dir.create(recursive: true);
       await File(p.join(dir.path, 'index.html')).writeAsString(_page);
       await _web.addVirtualHostNameMapping('trailer.example', dir.path, WebviewHostResourceAccessKind.allow);

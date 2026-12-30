@@ -6,15 +6,15 @@ import 'package:cinema_phone/cinema_phone.dart';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 import '../core/theme.dart' show appVersion;
+import '../core/place.dart';
 
 /// Keeps the installed app current: finds a newer version, fetches it quietly, and installs it when the viewer says so.
 class Updates {
   Updates(this._changed, {http.Client? client, Future<Directory> Function()? folder, bool? enabled, bool? phone, this.current = appVersion})
       : _http = client ?? http.Client(),
-        _folder = folder ?? getTemporaryDirectory,
+        _folder = folder ?? Place.temp,
         phone = phone ?? Platform.isAndroid,
         enabled = enabled ?? (Platform.isWindows || Platform.isAndroid);
   final void Function() _changed;

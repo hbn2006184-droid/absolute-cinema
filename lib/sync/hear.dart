@@ -6,10 +6,10 @@ import 'dart:typed_data';
 
 import 'package:media_kit/media_kit.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 import 'soundprint.dart';
 import 'tap.dart';
+import '../core/place.dart';
 
 /// A stretch of a film's sound, and how long the whole film is.
 class Heard {
@@ -30,7 +30,7 @@ Future<(double, Heard)?> hearKept(Tap tap, double from, double to) async {
 }
 
 Future<Heard?> _hear(Uri film, {double? start, double? length, int? track, Duration limit = const Duration(seconds: 20)}) async {
-  final dir = await Directory(p.join((await getTemporaryDirectory()).path, 'absolute_cinema_sound')).create(recursive: true);
+  final dir = await Directory(p.join((await Place.temp()).path, 'absolute_cinema_sound')).create(recursive: true);
   final out = File(p.join(dir.path, 'heard${pid}_${_count++}.raw'));
   final player = Player();
   final done = Completer<bool>();

@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart' hide Title;
 
+import '../core/place.dart';
 import '../core/theme.dart';
 import '../data/account_client.dart';
 import '../data/grouping.dart';
@@ -290,6 +292,9 @@ class _SettingsPageState extends State<SettingsPage> {
             _Group('Absolute Cinema', [
               _Row('النسخة', '', _say(appVersion, ltr: true)),
               if (s.updates.enabled) _update(s.updates),
+              if (Platform.isWindows && !Place.second)
+                _Row('نسخة ثانية بنفس الحاسبة', 'شباك منفصل بحساب ثاني واشتراك ثاني، حتى تجرب الشارع وحدك',
+                    _do('افتحها', () => unawaited(Place.openSecond()))),
             ], top: const Padding(
                 padding: EdgeInsets.all(28),
                 child: Align(alignment: AlignmentDirectional.centerStart, child: Logo(width: 96, on: C.panel)))),

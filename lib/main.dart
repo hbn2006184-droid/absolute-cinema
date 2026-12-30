@@ -4,7 +4,6 @@ import 'package:flutter/material.dart' hide Title;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'core/theme.dart';
@@ -21,6 +20,7 @@ import 'ui/window.dart';
 // Holds what Android starts while the app is closed.
 import 'state/bells.dart' show lookForEpisodes;
 import 'state/prefs.dart';
+import 'core/place.dart';
 
 /// Kept in the built app, though only Android calls it.
 @pragma('vm:entry-point')
@@ -29,12 +29,12 @@ const backgroundWork = lookForEpisodes;
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
-  final dir = await getApplicationSupportDirectory();
-  await dir.create(recursive: true);
+  Place.second = Platform.isWindows && args.contains(Place.flag);
+  final dir = await Place.support();
   final store = Store.open(p.join(dir.path, 'library.sqlite'));
   if (Platform.isWindows) {
     await windowManager.ensureInitialized();
-    const options = WindowOptions(size: Size(1440, 880), minimumSize: Size(640, 480), center: true, title: appName, backgroundColor: C.bg);
+    final options = WindowOptions(size: const Size(1440, 880), minimumSize: const Size(640, 480), center: true, title: Place.second ? '$appName 2' : appName, backgroundColor: C.bg);
     AppWindow.watchKeys();
     await windowManager.waitUntilReadyToShow(options, () async {
       await AppWindow.restore(store);
