@@ -84,7 +84,7 @@ const KEYS = { 37: 'left', 38: 'up', 39: 'right', 40: 'down', 13: 'ok', 10009: '
   417: 'fast', 412: 'slow', 427: 'chup', 428: 'chdown', 33: 'chup', 34: 'chdown', 32: 'toggle' };
 const Keys = {
   start() {
-    let since = 0, timer = 0, held = false, last = 0;
+    let since = 0, timer = 0, held = false, last = 0, pressed = -1000;
     document.addEventListener('keydown', (e) => {
       const k = KEYS[e.keyCode];
       if (!k) return;
@@ -93,6 +93,10 @@ const Keys = {
       if (!p) return;
       if (k === 'ok') {
         if (again) return;
+        // Some remotes send one press twice.
+        const t = performance.now(), twice = t - pressed < 160;
+        pressed = t;
+        if (twice) return;
         since = now; held = false;
         if (p.holds && p.holds()) { timer = setTimeout(() => { held = true; Pages.top.key('hold', 0); }, 650); } else { held = true; p.key('ok', 0); }
         return;
@@ -452,6 +456,7 @@ class Keyboard {
   }
   can() { return true; }
   focus(on) { this.lit = on; this.draw(); }
+  light(t) { this.at = this.keys.find((k) => k.t === t) || this.at; this.draw(); }
   draw() { for (const k of this.keys) k.e.classList.toggle('on', this.lit && k === this.at); }
   key(k) {
     if (k === 'ok') { this.at.act ? this.at.act() : this.typed(this.at.t); return true; }

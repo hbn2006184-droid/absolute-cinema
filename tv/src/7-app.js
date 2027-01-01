@@ -60,23 +60,42 @@ class MailPage {
     this.keys = new Keyboard({ x: 360, top: 400, width: 1200, kind: 'mail', typed: (c) => this.type(this.text + c),
       last: (kind) => (kind === 'num' ? [['تم', () => this.done()], ['مسح', () => this.wipe()]] : [['دز الكود', () => this.done()], ['مسح', () => this.wipe()], ['hotmail.com@', () => this.end('@hotmail.com')], ['gmail.com@', () => this.end('@gmail.com')]]) });
     this.keys.focus(true);
-    this.el.append(this.head, this.field, this.note, this.keys.el);
+    this.boxes = at(el('div', 'six'), { left: '360px', top: '204px', width: '1200px' });
+    for (let i = 0; i < 6; i++) this.boxes.append(el('div'));
+    this.el.append(this.head, this.field, this.boxes, this.note, this.keys.el);
     this.step('mail');
   }
   step(s) {
     this.now = s;
+    this.born = performance.now(); this.wrong = false;
+    this.field.style.display = s === 'mail' ? '' : 'none';
+    this.boxes.style.display = s === 'mail' ? 'none' : '';
     this.head.textContent = s === 'mail' ? 'اكتب إيميلك' : 'اكتب الكود';
-    this.note.textContent = s === 'mail' ? 'نفس إيميل حسابك بالحاسبة والتلفون' : `دزينا كود من 6 أرقام على ${this.email}`;
+    this.note.textContent = s === 'mail' ? 'نفس إيميل حسابك بالحاسبة والتلفون' : `دزينا كود من 6 أرقام على ${this.email}، اكتبه ودوس تم`;
     this.keys.lay(s === 'mail' ? 'mail' : 'num');
     this.type('');
   }
   type(t) {
-    this.text = this.now === 'num' ? t.slice(0, 6) : t;
+    if (this.now === 'num') return this.digits(t);
+    this.text = t;
     this.field.textContent = '';
     this.field.append(el('span', '', this.text), el('i'));
-    if (this.now === 'num' && this.text.length === 6) this.done();
   }
-  wipe() { this.type(this.text.slice(0, -1)); }
+  /** Every digit in a box of its own, so one too many is seen. Nothing is sent before the viewer says so. */
+  digits(t) {
+    const now = performance.now();
+    if (t.length > this.text.length) {
+      // A press left over from the page before, or from the wait, is no digit.
+      if (this.busy || now - this.born < 700) return;
+      if (this.wrong) t = t.slice(-1);
+      else if (this.text.length === 6) return;
+    }
+    this.wrong = false;
+    this.text = t;
+    [...this.boxes.children].forEach((b, i) => { b.textContent = t[i] || ''; b.className = i === t.length ? 'now' : t[i] ? 'full' : ''; });
+    if (t.length === 6) this.keys.light('تم');
+  }
+  wipe() { if (!this.busy) this.type(this.text.slice(0, -1)); }
   end(s) { this.type(this.text.split('@')[0] + s); }
   async done() {
     if (this.busy) return;
@@ -86,7 +105,11 @@ class MailPage {
     this.note.textContent = 'لحظة...';
     try {
       if (mail) { this.email = this.text; await Cloud.sendCode(this.email); this.step('num'); } else { await Cloud.enter(this.email, this.text); App.signedIn(); }
-    } catch (e) { if (!mail) this.type(''); this.note.textContent = e.message; }
+    } catch (e) {
+      this.note.textContent = e.message;
+      // The digits stay, to be compared with the letter. The next one begins anew, or the last ones are wiped.
+      if (!mail) { this.wrong = e.problem === 'badCode'; this.born = performance.now(); for (const b of this.boxes.children) b.className = 'bad'; }
+    }
     this.busy = false;
   }
   key(k, run) { if (k === 'back') { this.now === 'num' ? this.step('mail') : Pages.pop(this); return; } this.keys.key(k, run); }

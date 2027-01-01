@@ -144,3 +144,7 @@ nav .t svg{width:34px;height:34px}
 .chan .row{position:absolute;right:72px;left:72px;bottom:150px;display:flex;align-items:center;gap:32px}
 .chan b{font-size:48px;display:block}
 .chan .keys{position:absolute;right:72px;bottom:46px;display:flex;gap:44px;font-size:25px;color:#CFCBC6}
+
+.six{position:absolute;display:flex;direction:ltr;justify-content:center;gap:22px}
+.six div{width:120px;height:110px;border:3px solid #3A3A40;border-radius:18px;background:#141416;font-size:64px;font-weight:700;line-height:106px;text-align:center}
+.six .now{border-color:#EFEAE3}.six .full{border-color:#77757a}.six .bad{border-color:#E0242F}
