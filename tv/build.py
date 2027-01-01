@@ -11,7 +11,7 @@ head = f"const AC_VERSION={json.dumps(version)},AC_TMDB={json.dumps(key)};"
 # The look travels with the code, so an update can change both.
 code = "(()=>{'use strict';\n" + head + "\ndocument.querySelector('style').textContent=" + json.dumps(style, ensure_ascii=False) + ";\n" + \
     '\n'.join(read(os.path.relpath(p, here)) for p in sorted(glob.glob(os.path.join(here, 'src/*.js')))) + \
-    ("\nObject.assign(window,{App,Pages,Marks,Library,Source,Cloud,Engine,Tuner,Work,Info,Tmdb,small,Db,Imdb,Trend,openTitle2:()=>openTitle(Library.byKey('series/الجنوب سوق/2024'))});" if test else '') + "\nwindow.AC_SHA=sha256;App.start();})();\n"
+    ("\nObject.assign(window,{SourcePage,App,Pages,Marks,Library,Source,Cloud,Engine,Tuner,Work,Info,Tmdb,small,Db,Imdb,Trend,openTitle2:()=>openTitle(Library.byKey('series/الجنوب سوق/2024'))});" if test else '') + "\nwindow.AC_SHA=sha256;App.start();})();\n"
 w = lambda n, t: open(os.path.join(out, n), 'w', encoding='utf-8').write(t)
 w('app.js', code)
 w('shipped.js', f"window.AC_SHIPPED={json.dumps(version)};\n")

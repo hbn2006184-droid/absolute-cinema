@@ -5,7 +5,7 @@ const PROBLEMS = {
   offline: 'ما كدرنا نوصل للسيرفر، تأكد من النت', badEmail: 'الإيميل مو صحيح، تأكد منه',
   badCode: 'الكود غلط أو خلص وقته، اطلب كود جديد', tooSoon: 'طلبت كود قبل شوية، انتظر دقيقة وجرب مرة ثانية',
   notSent: 'السيرفر ما كدر يدز الكود لهذا الإيميل', signedOut: 'طلعت من حسابك على هاي الشاشة، ادخل مرة ثانية',
-  linkOver: 'الباركود خلص وقته', server: 'صار خطأ بالسيرفر، جرب بعد شوية',
+  linkOver: 'الباركود خلص وقته', badAddress: 'الرابط مو صحيح، تأكد منه', tooMany: 'وصلت لأكثر عدد اشتراكات بالحساب، امسح واحد', server: 'صار خطأ بالسيرفر، جرب بعد شوية',
 };
 /** Never carries an address, since that can hold the login. */
 class Problem extends Error {
@@ -62,6 +62,18 @@ const Db = {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // The source
+
+/** What was typed, as the computer and the phone keep it: the same key means the same subscription everywhere. */
+const readLogin = (address, user, pass) => {
+  let u;
+  const text = address.trim();
+  try { u = new URL(text.includes('://') ? text : 'http://' + text); } catch (_) { throw new Problem('badAddress'); }
+  if (!text || !u.hostname || !/^https?:$/.test(u.protocol)) throw new Problem('badAddress');
+  const path = u.pathname.split('/').filter((s) => s && !s.endsWith('.php')).join('/');
+  const server = `${u.protocol}//${u.host}${path ? '/' + path : ''}`, username = user.trim() || u.searchParams.get('username') || '', password = pass || u.searchParams.get('password') || '';
+  if (!username || !password) throw new Problem('badLogin');
+  return { key: sha256(`${server}|${username}`).slice(0, 32), login: { server, username, password } };
+};
 
 const Source = {
   login: null, key: '', info: null,
@@ -271,11 +283,11 @@ const Cloud = {
     if (r.code >= 200 && r.code < 300) return j;
     const code = j ? String(j.error_code || j.code || '') : '', said = j ? String(j.message || j.msg || '') : '';
     const at = (p) => path.startsWith(p);
-    throw new Problem(
+    throw Object.assign(new Problem(
       at('/auth/v1/token') && r.code >= 400 && r.code < 404 ? 'signedOut' : r.code === 410 ? 'linkOver' : code === 'otp_expired' ? 'badCode'
         : code === 'validation_failed' || code === 'email_address_invalid' ? 'badEmail' : code === 'email_address_not_authorized' ? 'notSent'
         : r.code === 429 ? 'tooSoon' : said === 'session_over' || said === 'not_signed_in' || r.code === 401 || /^(refresh_token|session|user)_(not_found|expired|already_used)$/.test(code) ? 'signedOut'
-        : at('/auth/v1/otp') && r.code >= 500 ? 'notSent' : 'server');
+        : at('/auth/v1/otp') && r.code >= 500 ? 'notSent' : 'server'), { said });
   },
   keep(j) {
     this.session = { access: j.access_token, refresh: j.refresh_token, until: Date.now() + (j.expires_in || 3600) * 1000, user: j.user.id, email: j.user.email || '' };
@@ -366,6 +378,10 @@ const Cloud = {
       if (since > 90000 || (since > 20000 && Marks.unsent(1).length)) this.sync();
     }, 5000);
   },
+  async saveSubscription(s) {
+    try { await this.call('subscription_save', { source_key: s.key, login: s.login }); } catch (e) { throw e.said === 'too_many' ? new Problem('tooMany') : e; }
+  },
+  removeSubscription(key) { return this.call('subscription_remove', { source_key: key }); },
   async subscriptions() { return (await this.call('subscription_list')).map((r) => ({ key: r.source_key, login: r.login })); },
   async signOut() {
     await this.sync();

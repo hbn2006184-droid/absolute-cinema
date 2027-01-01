@@ -429,6 +429,9 @@ const LETTERS = {
   ar: { rtl: true, rows: ['ابتثجحخ', 'دذرزسشص', 'ضطظعغفق', 'كلمنهوي'] },
   en: { rows: ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm'] },
   mail: { rows: ['1234567890', 'qwertyuiop', 'asdfghjkl.', 'zxcvbnm_-@'] },
+  url: { rows: ['1234567890', 'qwertyuiop', 'asdfghjkl.', 'zxcvbnm:/-'] },
+  low: { rows: ['1234567890', 'qwertyuiop', 'asdfghjkl@', 'zxcvbnm._-'] },
+  up: { rows: ['!#$%&*+=?~', 'QWERTYUIOP', 'ASDFGHJKL@', 'ZXCVBNM._-'] },
   num: { rows: ['123', '456', '789', '0'] },
 };
 class Keyboard {
@@ -438,7 +441,9 @@ class Keyboard {
     this.lit = false;
     this.lay(kind);
   }
-  lay(kind) {
+  /** [stay] keeps the light where it is, for a change of letters only. */
+  lay(kind, stay) {
+    const was = stay ? this.keys.indexOf(this.at) : 0;
     this.kind = kind;
     this.el.textContent = '';
     const { rows, rtl } = LETTERS[kind], g = 12, most = Math.max(...rows.map((r) => [...r].length)), w = (this.width - g * (most - 1)) / most;
@@ -451,7 +456,7 @@ class Keyboard {
     rows.forEach((r, i) => [...r].forEach((t, n) => add(t, i, (rtl ? most - 1 - n : n) * (w + g), w)));
     const last = this.last(kind), lw = (this.width - g * (last.length - 1)) / last.length;
     last.forEach(([t, act], n) => add(t, rows.length, (last.length - 1 - n) * (lw + g), lw, act));
-    this.at = this.keys[0];
+    this.at = this.keys[was] || this.keys[0];
     this.draw();
   }
   can() { return true; }

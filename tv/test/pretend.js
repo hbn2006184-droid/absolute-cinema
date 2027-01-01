@@ -56,6 +56,8 @@ module.exports = function pretend({ app, film, many = 400 }) {
         if (p.endsWith('/sync_pull')) return say(S.marks.filter((m) => m.rev > b.since).slice(0, b.most));
         if (p.endsWith('/sync_push')) { for (const m of b.items) { const o = S.marks.find((x) => x.source_key === m.source_key && x.kind === m.kind && x.item === m.item); if (o && o.at >= m.at) continue; if (o) S.marks.splice(S.marks.indexOf(o), 1); S.marks.push({ ...m, rev: ++S.rev }); } return say(S.rev); }
         if (p.endsWith('/subscription_list')) return say(S.subs);
+        if (p.endsWith('/subscription_save')) { S.subs = [{ source_key: b.source_key, login: b.login }, ...S.subs.filter((x) => x.source_key !== b.source_key)]; return say(null); }
+        if (p.endsWith('/subscription_remove')) { S.subs = S.subs.filter((x) => x.source_key !== b.source_key); return say(null); }
         return say(null);
       });
       return;

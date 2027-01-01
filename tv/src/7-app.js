@@ -123,7 +123,7 @@ class WaitPage {
     this.s = el('div', '', text);
     this.el.append(el('div', 'mid2', at(el('div', '', [at(el('div', 'spin'), { margin: '0 auto 50px' }), this.t, this.s]), { fontSize: '34px', lineHeight: '1.8' })));
   }
-  key(k) { if (k === 'back') App.ask(); }
+  key(k) { if (k === 'back') App.ask(); else if (k === 'ok' && this.add) Pages.push(new SourcePage()); }
 }
 
 const TABS = [['home', 'الرئيسية'], ['movie', 'أفلام'], ['series', 'مسلسلات'], ['live', 'مباشر'], ['fav', 'المفضلة'], ['search', 'search'], ['account', 'user']];
@@ -221,7 +221,7 @@ const App = {
     for (;;) {
       const ok = await this.checkSource();
       if (ok || !Cloud.session) break;
-      if (this.wait) { this.wait.t.textContent = this.reached ? 'ماكو اشتراك بحسابك' : 'ماكو نت'; this.wait.s.textContent = this.reached ? 'ضيفه من الحاسبة أو التلفون واحفظه بحسابك، ويوصل هنا وحده' : 'تأكد من نت الشاشة'; }
+      if (this.wait) { this.wait.t.textContent = this.reached ? 'ماكو اشتراك بحسابك' : 'ماكو نت'; this.wait.s.textContent = this.reached ? 'دوس OK حتى تضيفه من هنا، أو ضيفه من الحاسبة واحفظه بحسابك' : 'تأكد من نت الشاشة'; this.wait.add = this.reached; }
       await sleep(8000);
     }
   },
@@ -236,6 +236,16 @@ const App = {
     if (JSON.stringify(same.login) !== JSON.stringify(Source.login)) { Source.login = same.login; small.set('source', same); Library.refresh(); } else this.fresh();
     if (!this.shell) this.use(same);
     return true;
+  },
+  /** The subscription in use was removed: another one takes its place, or the viewer is asked for one. */
+  without(rest) {
+    if (rest.length) return this.use(rest[0]);
+    Tuner.close();
+    this.shell = null;
+    Source.key = ''; Source.login = null; Source.info = null;
+    small.set('source', null);
+    Info.kept.clear(); Library.reset();
+    return this.signedIn();
   },
   fresh() { if (Date.now() - Library.kinds.movie.at > 6 * 36e5) Library.refresh(); },
   async use(s) {

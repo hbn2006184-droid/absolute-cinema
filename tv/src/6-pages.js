@@ -407,6 +407,66 @@ class SearchPage {
 
 // Account
 
+const ltr = (v) => `\u2066${v}\u2069`;
+/** Where a subscription is, without anything that may stand before or behind the address. */
+const hostOf = (l) => { const h = String((l && l.server) || '').trim().replace(/^\w+:\/\//, '').replace(/[/?#].*$/, '').replace(/^.*@/, ''); return h && ltr(h); };
+
+/** Adding a subscription with the remote: address, name, password. */
+class SourcePage {
+  constructor() {
+    this.el = el('div', 'page');
+    this.now = 0; this.words = ['', '', ''];
+    this.fields = ['الرابط', 'اليوزر', 'الباسورد'].map((t, i) => {
+      const f = at(el('div', 'field'), { left: '360px', top: 128 + i * 106 + 'px', width: '1200px', direction: 'ltr' });
+      this.el.append(at(el('div', 'soft', t), { position: 'absolute', left: '1590px', width: '250px', top: 150 + i * 106 + 'px', fontSize: '32px' }), f);
+      return f;
+    });
+    this.note = at(el('div', 'soft'), { position: 'absolute', right: '360px', top: '446px', fontSize: '28px' });
+    this.keys = new Keyboard({ x: 360, top: 508, width: 1200, kind: 'url', typed: (c) => this.type(this.words[this.now] + c),
+      last: (kind) => [[this.now === 2 ? 'ضيف' : 'التالي', () => this.next()], ['مسح', () => this.type(this.words[this.now].slice(0, -1))], ...(kind === 'url' ? [['.com', () => this.type(this.words[0] + '.com')], ['http://', () => this.type('http://' + this.words[0].replace(/^\w+:\/\//, ''))]] : [[kind === 'up' ? 'abc' : 'ABC', () => this.keys.lay(kind === 'up' ? 'low' : 'up', true)]])] });
+    this.keys.focus(true);
+    this.el.append(at(el('div', 'title', 'ضيف اشتراك'), { top: '36px', right: '360px' }), this.note, this.keys.el);
+    this.go(0);
+  }
+  go(i) {
+    this.now = i;
+    this.keys.lay(i ? 'low' : 'url');
+    this.note.textContent = ['مثل http://example.com:8080', 'انتبه للحروف الجبيرة والصغيرة', 'انتبه للحروف الجبيرة والصغيرة'][i];
+    this.draw();
+  }
+  type(t) { if (this.busy) return; this.words[this.now] = t.slice(0, 300); this.draw(); }
+  draw() {
+    this.fields.forEach((f, i) => {
+      // The end of a long address is what is being typed.
+      f.textContent = '';
+      f.append(el('span', '', this.words[i].slice(-52)));
+      if (i === this.now) f.append(el('i'));
+      f.style.borderColor = i === this.now ? '#EFEAE3' : '#3A3A40';
+    });
+  }
+  async next() {
+    if (this.busy) return;
+    if (this.now < 2) { if (this.words[this.now].trim()) this.go(this.now + 1); else this.note.textContent = 'اكتبه أول'; return; }
+    this.busy = true;
+    this.note.textContent = 'دا نتأكد من الاشتراك...';
+    try {
+      const s = readLogin(...this.words), probe = Object.create(Source);
+      probe.login = s.login;
+      await probe.signIn();
+      await Cloud.saveSubscription(s);
+      if (!this.gone) { Toast('انضاف لحسابك'); App.use(s); }
+    } catch (e) {
+      if (!this.gone) { if (e.problem === 'badAddress') this.go(0); this.note.textContent = e.message; }
+    }
+    this.busy = false;
+  }
+  closed() { this.gone = true; }
+  key(k, run) {
+    if (k === 'back') { if (this.busy || !this.now) return Pages.pop(this); return this.go(this.now - 1); }
+    if (!this.keys.key(k, run) && k === 'up' && this.now && !this.busy) this.go(this.now - 1);
+  }
+}
+
 class AccountTab {
   constructor() {
     this.el = el('div', 'fill');
@@ -424,9 +484,9 @@ class AccountTab {
   update() {
     const until = Source.info && Source.info.until, all = [];
     const now = { key: Source.key, login: Source.login }, others = this.subs.filter((s) => s.key !== Source.key);
-    // The address and the name tell two subscriptions of one source apart. The password is never shown.
-    const ltr = (v) => `\u2066${v}\u2069`, host = (l) => String((l && l.server) || '').trim().replace(/^\w+:\/\//, '').replace(/^[^@/]*@/, '').replace(/[/?#].*$/, '');
-    [now, ...others].forEach((s, i) => all.push({ t: host(s.login) ? ltr(host(s.login)) : `اشتراك ${i + 1}`, sub: `اليوزر ${ltr((s.login && s.login.username) || '؟')}، ` + (i === 0 ? (until ? `شغال هسة، يخلص ${new Date(until * 1000).toLocaleDateString('en-GB')}` : 'شغال هسة') : 'دوس OK حتى تنتقل عليه'), ok: () => { if (i) App.use(s); } }));
+    [now, ...others].filter((s) => s.login).forEach((s, i) => all.push({ t: hostOf(s.login) || `اشتراك ${i + 1}`,
+      sub: `اليوزر ${ltr(s.login.username || '؟')}، ` + (s.key === Source.key ? (until ? `يخلص ${new Date(until * 1000).toLocaleDateString('en-GB')}` : 'شغال هسة') : 'مو شغال'), on: s.key === Source.key, ok: () => this.ask(s) }));
+    all.push({ t: 'ضيف اشتراك', sub: 'الرابط واليوزر والباسورد', ok: () => Pages.push(new SourcePage()) });
     all.push({ t: 'حدّث القوائم', sub: Library.loading ? 'دا يتحدث...' : Library.problem || (Library.kinds.movie.at ? `آخر تحديث ${hour(new Date(Library.kinds.movie.at))}` : ''), ok: () => { Library.refresh(); this.update(); } });
     all.push({ t: 'اطلع من الحساب', sub: Cloud.session ? Cloud.session.email : '', ok: async () => {
       if ((await choose('تطلع من حسابك على هاي الشاشة؟', [{ t: 'لا، ابقى' }, { t: 'اي، اطلع' }])) === 1) { await Cloud.signOut(); App.leave(); }
@@ -434,13 +494,29 @@ class AccountTab {
     this.all = all;
     this.i = Math.min(this.i, all.length - 1);
     this.list.textContent = '';
-    all.forEach((x, n) => { x.el = at(el('div', 'card', el('div', '', [el('b', '', x.t), el('div', 'soft', x.sub)])), { top: 280 + n * 156 + 'px', right: 'auto', left: '964px' }); this.list.append(x.el); });
+    all.forEach((x, n) => { x.el = at(el('div', 'card', [x.on ? icon('check') : null, el('div', 'words', [el('b', 'cut', x.t), el('div', 'soft cut', x.sub)])]), { top: 280 + n * 156 + 'px', right: 'auto', left: '964px' }); this.list.append(x.el); });
     this.side.textContent = '';
-    this.side.append(at(el('b', '', 'من تبدّل الاشتراك'), { fontSize: '38px', color: '#EFEAE3' }), el('div', '', 'عدّله من الحاسبة أو التلفون ويوصل هنا وحده. شنو شايف، والمفضلة، ووين واصل كلها تبقى.'),
+    this.side.append(at(el('b', '', 'من تبدّل الاشتراك'), { fontSize: '38px', color: '#EFEAE3' }), el('div', '', 'دوس OK على اشتراك حتى تنتقل عليه أو تمسحه. شنو شايف، والمفضلة، ووين واصل كلها تبقى.'),
       at(el('div', 'mute', `نسخة الشاشة ${AC_VERSION}. المعلومات والصور من TMDB.`), { fontSize: '25px', marginTop: '40px' }), at(el('div', 'mute num', 'Information courtesy of IMDb (https://www.imdb.com). Used with permission.'), { fontSize: '21px' }));
     this.draw();
   }
-  draw() { (this.all || []).forEach((x, i) => x.el.classList.toggle('on', this.lit && i === this.i)); }
+  async ask(s) {
+    const mine = s.key === Source.key, name = hostOf(s.login) || 'الاشتراك';
+    const what = await choose(name, [...(mine ? [] : [{ t: 'انتقل عليه' }]), { t: 'امسحه من حسابك' }, { t: 'رجوع' }]);
+    if (what === null || what === (mine ? 1 : 2)) return;
+    if (!mine && what === 0) return App.use(s);
+    if ((await choose('تمسح هذا الاشتراك؟', [{ t: 'لا، خليه' }, { t: 'اي، امسحه' }])) !== 1) return;
+    try { await Cloud.removeSubscription(s.key); } catch (e) { return Toast(e.message); }
+    Toast('انمسح من حسابك');
+    this.i = 0;
+    if (mine) return App.without(this.subs.filter((x) => x.key !== s.key));
+    await this.load();
+  }
+  draw() {
+    const all = this.all || [], from = Math.max(0, this.i - 4);
+    this.list.style.transform = `translateY(${-from * 156}px)`;
+    all.forEach((x, i) => { x.el.classList.toggle('on', this.lit && i === this.i); x.el.style.opacity = i < from ? 0 : 1; });
+  }
   can() { return true; }
   focus(on) { this.lit = on; this.draw(); }
   key(k) {
