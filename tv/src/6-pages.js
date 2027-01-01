@@ -424,7 +424,9 @@ class AccountTab {
   update() {
     const until = Source.info && Source.info.until, all = [];
     const now = { key: Source.key, login: Source.login }, others = this.subs.filter((s) => s.key !== Source.key);
-    [now, ...others].forEach((s, i) => all.push({ t: `اشتراك ${i + 1}`, sub: i === 0 ? (until ? `شغال هسة، يخلص ${new Date(until * 1000).toLocaleDateString('en-GB')}` : 'شغال هسة') : 'دوس OK حتى تنتقل عليه', ok: () => { if (i) App.use(s); } }));
+    // The address and the name tell two subscriptions of one source apart. The password is never shown.
+    const ltr = (v) => `\u2066${v}\u2069`, host = (l) => String((l && l.server) || '').trim().replace(/^\w+:\/\//, '').replace(/^[^@/]*@/, '').replace(/[/?#].*$/, '');
+    [now, ...others].forEach((s, i) => all.push({ t: host(s.login) ? ltr(host(s.login)) : `اشتراك ${i + 1}`, sub: `اليوزر ${ltr((s.login && s.login.username) || '؟')}، ` + (i === 0 ? (until ? `شغال هسة، يخلص ${new Date(until * 1000).toLocaleDateString('en-GB')}` : 'شغال هسة') : 'دوس OK حتى تنتقل عليه'), ok: () => { if (i) App.use(s); } }));
     all.push({ t: 'حدّث القوائم', sub: Library.loading ? 'دا يتحدث...' : Library.problem || (Library.kinds.movie.at ? `آخر تحديث ${hour(new Date(Library.kinds.movie.at))}` : ''), ok: () => { Library.refresh(); this.update(); } });
     all.push({ t: 'اطلع من الحساب', sub: Cloud.session ? Cloud.session.email : '', ok: async () => {
       if ((await choose('تطلع من حسابك على هاي الشاشة؟', [{ t: 'لا، ابقى' }, { t: 'اي، اطلع' }])) === 1) { await Cloud.signOut(); App.leave(); }

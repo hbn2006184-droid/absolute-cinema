@@ -148,6 +148,8 @@ const [app, film, out] = process.argv.slice(2);
     await ev(() => Pages.top.toNav()); await press('left', 'ok'); await ev(() => Pages.top.page.type('رمل')); await shot('36-search', 900);
     await press('left*7'); await shot('37-search-lit', 400);
     await ev(() => Pages.top.toNav()); await press('left', 'ok'); await shot('38-account', 900);
+    const said = await ev(() => document.querySelector('.fill .card').textContent);
+    ok(said.includes('127.0.0.1') && /اليوزر \u2066u\u2069/.test(said) && !/\/\//.test(said), 'the subscription by address and name: ' + said);
     // The subscription changes on the computer; the marks came under the new one.
     const next = 'b'.repeat(32);
     for (const x of [...S.marks]) if (x.source_key === src) S.mark(x.kind, x.item, x.data, next);
